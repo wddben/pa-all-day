@@ -955,7 +955,7 @@ export default function App() {
                     </div>
                   )}
 
-                {/* Desktop / iPad Landscape Floating Calibration Card — left-aligned with right runway so rightmost target candle stays 100% unobstructed! */}
+                {/* Desktop / iPad Landscape Floating Calibration Card — sleek vertical stack, left-aligned with right runway */}
                 {quizNode && (
                   <div
                     className="hidden lg:block"
@@ -963,7 +963,7 @@ export default function App() {
                       position: 'absolute',
                       left: '16px',
                       bottom: '92px',
-                      width: 'min(500px, calc(100% - 210px))',
+                      width: 'min(436px, calc(100% - 210px))',
                       zIndex: 26,
                     }}
                   >

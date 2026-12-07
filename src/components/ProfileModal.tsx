@@ -82,8 +82,8 @@ export function ProfileModal({
 
   const toggleRows: { key: keyof UserPreferences; label: string; desc: string }[] = [
     { key: 'liveTickSim', label: '盘中多 Tick 呼吸生长', desc: '模拟真实盘口影线拉扯与收盘定型节奏' },
-    { key: 'showEma20', label: '显示 20 EMA 均线', desc: 'Brooks 体系核心均线（二境起生效）' },
-    { key: 'showEma200', label: '显示 200 EMA 均线', desc: '大周期多空分水岭参考' },
+    { key: 'showEma20', label: '显示 20 EMA 均线', desc: 'Al Brooks 核心 20 周期指数均线，全境界随时开关' },
+    { key: 'showEma200', label: '显示 200 EMA 均线', desc: '大周期多空分水岭参考，全境界随时开关' },
     { key: 'showOverlays', label: '显示 PA 结构与波段标注', desc: '关闭后即进入纯裸 K 读图模式' },
     { key: 'showBubbles', label: '近端结构速览气泡', desc: '在触发 K 线附近展示「看盘面 + 盯下步」双行要点' },
     { key: 'soundEnabled', label: '触觉微音效', desc: '步进 K 线与直觉校准时的轻声反馈' },

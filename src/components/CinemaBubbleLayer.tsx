@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ChartViewport } from '../canvas/paChartRenderer';
 import type { PAColumnarBars } from '../types/schema';
@@ -47,9 +48,9 @@ function overlapArea(
 }
 
 /**
- * Near-Bar Self-Contained Callout Card Layer:
- * Always stays tethered close to its target candle (NEVER flies 1,000px to the far corner!),
- * clears the top X-Ray HUD bar cleanly, and displays a complete 2-point PA insight without "..." clipping.
+ * Refined Near-Bar Editorial Callout Card Layer:
+ * Soft frosted glass card tethered close to its target candle via a delicate curved hairline
+ * and jewel-ring anchor — never flies to far corners, never uses harsh thick colored borders.
  */
 export function CinemaBubbleLayer({
   enabled,
@@ -87,7 +88,6 @@ export function CinemaBubbleLayer({
 
     const uid = uidRef.current++;
     const ttlMs = latestBubble.ttlMs ?? 11000;
-    // Keep only the latest crisp callout card so the stage stays calm, uncluttered, and near-bar
     setBubbles([{ ...latestBubble, uid, elapsedMs: 0, ttlMs }]);
   }, [enabled, suppressed, bundleId, latestBubble]);
 
@@ -119,7 +119,16 @@ export function CinemaBubbleLayer({
       ? 'var(--ict)'
       : t === 'accent'
       ? 'var(--accent)'
-      : 'var(--border-strong)';
+      : 'var(--ink-secondary)';
+
+  const toneSoft = (t: AnchoredBubbleSignal['tone']) =>
+    t === 'bull'
+      ? 'var(--bull-soft)'
+      : t === 'bear'
+      ? 'var(--bear-soft)'
+      : t === 'ict'
+      ? 'var(--ict-soft)'
+      : 'var(--accent-soft)';
 
   const candleHalfW = Math.max(4, viewport.candleWidth * 0.6) + 4;
   const candleBoxes: { left: number; right: number; top: number; bottom: number; weight: number }[] = [];
@@ -147,26 +156,23 @@ export function CinemaBubbleLayer({
     ay: number;
   }[] = [];
 
-  const minX = viewport.plotLeft + 12;
-  const maxX = viewport.plotLeft + viewport.plotWidth - 12;
-  // Stay cleanly BELOW the top X-Ray HUD strip (~42px) so it never collides with hover/symbol header
-  const minY = viewport.plotTop + 48;
-  // Stay strictly above floating dock + subtitle overlay
-  const bottomReserved = viewport.width >= 768 ? 196 : 24;
-  const maxY = Math.max(minY + 96, viewport.plotTop + viewport.plotHeight - bottomReserved);
+  const minX = viewport.plotLeft + 14;
+  const maxX = viewport.plotLeft + viewport.plotWidth - 14;
+  const minY = viewport.plotTop + 46;
+  const bottomReserved = viewport.width >= 768 ? 116 : 24;
+  const maxY = Math.max(minY + 110, viewport.plotTop + viewport.plotHeight - bottomReserved);
 
   for (const item of bubbles) {
     if (item.barIdx < viewport.startIdx || item.barIdx > viewport.endIdx) continue;
     const ax = viewport.indexToX(item.barIdx);
     const ay = viewport.priceToY(item.price);
-    const bw = Math.min(296, Math.max(246, viewport.plotWidth * 0.34));
-    const bh = item.watchNext ? 102 : 76;
+    const bw = Math.min(286, Math.max(244, viewport.plotWidth * 0.31));
+    const bh = item.watchNext ? 112 : 80;
 
-    // Strictly local neighborhood candidates anchored close to (ax, ay) — ZERO far-corner flying!
     const candidates: [number, number][] = [
-      [ax - bw - 26, ay - bh - 18],
-      [ax - bw - 26, ay + 20],
-      [ax - bw - 30, ay - bh * 0.5],
+      [ax - bw - 28, ay - bh - 18],
+      [ax - bw - 28, ay + 20],
+      [ax - bw - 32, ay - bh * 0.5],
       [ax - bw * 0.68, ay - bh - 34],
       [ax - bw * 0.68, ay + 34],
       [ax - bw - 64, ay - bh - 48],
@@ -178,7 +184,7 @@ export function CinemaBubbleLayer({
     ];
 
     let bestPos: [number, number] = [
-      Math.max(minX, Math.min(maxX - bw, ax - bw - 26)),
+      Math.max(minX, Math.min(maxX - bw, ax - bw - 28)),
       Math.max(minY, Math.min(maxY - bh, ay - bh * 0.5)),
     ];
     let bestCost = Infinity;
@@ -188,13 +194,11 @@ export function CinemaBubbleLayer({
       const top = Math.max(minY, Math.min(maxY - bh, ry));
       const box = { left, top, right: left + bw, bottom: top + bh };
 
-      // Strong proximity pull: penalize distance heavily so leader line stays short & immediately readable!
       const nearestX = Math.max(left, Math.min(left + bw, ax));
       const nearestY = Math.max(top, Math.min(top + bh, ay));
       const edgeDist = Math.hypot(nearestX - ax, nearestY - ay);
       let cost = edgeDist * 6.5 + (edgeDist > 210 ? (edgeDist - 210) * 18 : 0);
 
-      // Avoid covering the target candle itself
       const targetBox = { left: ax - 14, right: ax + 14, top: ay - 26, bottom: ay + 26 };
       cost += overlapArea(box, targetBox) * 35;
 
@@ -225,24 +229,26 @@ export function CinemaBubbleLayer({
     <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 14, overflow: 'hidden' }}>
       <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
         {placed.map(({ item, left, top, w, h, ax, ay }) => {
-          // Connect leader cleanly from the target bar to the closest point on the bubble perimeter
           const cx = Math.max(left + 12, Math.min(left + w - 12, ax));
-          const cy = Math.max(top + 10, Math.min(top + h - 10, ay));
+          const cy = Math.max(top + 12, Math.min(top + h - 12, ay));
+          // Gentle curved quadratic Bézier tether
+          const midX = (ax + cx) * 0.5;
+          const ctrlX = midX;
+          const ctrlY = ay;
           const col = toneColor(item.tone);
           const fade = item.elapsedMs > item.ttlMs - 900 ? Math.max(0.15, (item.ttlMs - item.elapsedMs) / 900) : 1;
           return (
             <g key={`l_${item.uid}`} opacity={fade}>
-              <line
-                x1={ax}
-                y1={ay}
-                x2={cx}
-                y2={cy}
+              <path
+                d={`M ${ax} ${ay} Q ${ctrlX} ${ctrlY} ${cx} ${cy}`}
+                fill="none"
                 stroke={col}
-                strokeWidth={1.35}
-                strokeDasharray="3 3"
-                opacity={0.82}
+                strokeWidth={1.15}
+                strokeDasharray="2.5 3"
+                opacity={0.62}
               />
-              <circle cx={ax} cy={ay} r={4.2} fill="var(--bg-canvas)" stroke={col} strokeWidth={2} />
+              <circle cx={ax} cy={ay} r={6.5} fill={col} opacity={0.16} />
+              <circle cx={ax} cy={ay} r={3} fill={col} stroke="var(--bg-canvas)" strokeWidth={1.5} />
             </g>
           );
         })}
@@ -250,6 +256,7 @@ export function CinemaBubbleLayer({
 
       {placed.map(({ item, left, top, w }) => {
         const col = toneColor(item.tone);
+        const soft = toneSoft(item.tone);
         const fade = item.elapsedMs > item.ttlMs - 900 ? Math.max(0.15, (item.ttlMs - item.elapsedMs) / 900) : 1;
         return (
           <button
@@ -266,29 +273,59 @@ export function CinemaBubbleLayer({
               pointerEvents: 'auto',
               textAlign: 'left',
               cursor: 'pointer',
-              backgroundColor: 'var(--bg-dock)',
-              backdropFilter: 'blur(16px)',
-              WebkitBackdropFilter: 'blur(16px)',
-              border: `1px solid ${col}`,
-              borderLeftWidth: '3.5px',
-              borderRadius: '11px',
-              padding: '8px 11px',
-              boxShadow: 'var(--shadow-dock)',
+              backgroundColor: 'var(--bg-card-glass)',
+              backdropFilter: 'blur(22px) saturate(1.15)',
+              WebkitBackdropFilter: 'blur(22px) saturate(1.15)',
+              border: '1px solid var(--border-hairline)',
+              borderRadius: '13px',
+              padding: '10px 12px',
+              boxShadow: 'var(--shadow-card)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '4px',
+              gap: '6px',
             }}
           >
             {item.badge && (
-              <div className="type-meta" style={{ color: col, fontWeight: 700, fontSize: '12px', lineHeight: 1.3 }}>
-                {item.badge}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '6px',
+                }}
+              >
+                <span
+                  className="type-meta"
+                  style={{
+                    color: 'var(--ink-primary)',
+                    fontWeight: 680,
+                    fontSize: '12px',
+                    lineHeight: 1.3,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '6px',
+                      height: '6px',
+                      borderRadius: '99px',
+                      backgroundColor: col,
+                      boxShadow: `0 0 0 3px ${soft}`,
+                      flexShrink: 0,
+                    }}
+                  />
+                  {item.badge}
+                </span>
+                <ChevronRight size={13} style={{ color: 'var(--ink-muted)', opacity: 0.7, flexShrink: 0 }} />
               </div>
             )}
             <div
               className="type-meta"
               style={{
-                color: 'var(--ink-primary)',
-                lineHeight: 1.48,
+                color: 'var(--ink-secondary)',
+                lineHeight: 1.5,
                 fontSize: '12px',
               }}
             >
@@ -298,15 +335,19 @@ export function CinemaBubbleLayer({
               <div
                 className="type-meta"
                 style={{
-                  color: 'var(--ink-secondary)',
+                  color: 'var(--ink-primary)',
                   lineHeight: 1.45,
                   fontSize: '11.5px',
-                  paddingTop: '3px',
-                  borderTop: '1px dashed var(--border-hairline)',
+                  padding: '6px 8px',
+                  borderRadius: '8px',
+                  backgroundColor: 'var(--bg-surface)',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '5px',
                 }}
               >
-                <strong style={{ color: col, fontWeight: 650 }}>盯下步：</strong>
-                {item.watchNext}
+                <span style={{ color: col, fontWeight: 700, flexShrink: 0 }}>→</span>
+                <span>{item.watchNext}</span>
               </div>
             )}
           </button>

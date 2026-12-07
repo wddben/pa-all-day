@@ -353,10 +353,12 @@ export function renderPACandlestickFrame(
     const bl = i === snap.cursorIdx ? liveBar.l : bars.l[i];
     if (bh > hi) hi = bh;
     if (bl < lo) lo = bl;
-    if (opts.showEma20 && effectiveRealm >= 2) {
+    if (opts.showEma20) {
       const e20 = bars.ema20[i];
-      if (e20 > hi) hi = e20;
-      if (e20 < lo) lo = e20;
+      if (Number.isFinite(e20) && e20 > 0) {
+        if (e20 > hi) hi = e20;
+        if (e20 < lo) lo = e20;
+      }
     }
   }
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) {
@@ -678,34 +680,66 @@ export function renderPACandlestickFrame(
     }
   }
 
-  // 5. EMA20 & EMA200 curves
-  const drawLine = (arr: number[], color: string, width: number, alpha: number) => {
+  // 5. EMA20 & EMA200 curves (always respect user toggles in ALL realms — 20 EMA is core from Bar 1!)
+  const drawLine = (arr: number[], color: string, width: number, alpha: number, endLabel?: string) => {
     ctx.save();
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
     ctx.globalAlpha = alpha;
     ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     ctx.beginPath();
     let started = false;
+    let lastX = 0;
+    let lastY = 0;
     for (let i = startIdx; i <= endIdx; i++) {
+      const val = arr[i];
+      if (!Number.isFinite(val) || val <= 0) continue;
       const x = indexToX(i);
-      const y = priceToY(arr[i]);
+      const y = priceToY(val);
       if (!started) {
         ctx.moveTo(x, y);
         started = true;
       } else {
         ctx.lineTo(x, y);
       }
+      lastX = x;
+      lastY = y;
     }
-    ctx.stroke();
+    if (started) {
+      ctx.stroke();
+      if (endLabel && lastY >= plotTop + 12 && lastY <= plotTop + plotHeight - 12) {
+        ctx.font = '600 10px Inter, -apple-system, sans-serif';
+        ctx.fillStyle = color;
+        ctx.globalAlpha = Math.min(1, alpha + 0.08);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const lx = Math.min(plotLeft + plotWidth - 28, lastX + Math.max(10, candleWidth * 0.95));
+        ctx.fillText(endLabel, lx, lastY);
+      } else if (endLabel === '200' && Number.isFinite(arr[endIdx]) && arr[endIdx] > 0) {
+        // When 200 EMA is toggled ON but outside current Y-zoom, show a subtle edge compass indicator
+        const isAbove = arr[endIdx] > targetMax;
+        const edgeY = isAbove ? plotTop + 14 : plotTop + plotHeight - 14;
+        ctx.font = '600 10px Inter, -apple-system, sans-serif';
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.78;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          `200 EMA ${isAbove ? '↑' : '↓'} ${formatPrice(arr[endIdx], meta.digits)}`,
+          plotLeft + plotWidth - 8,
+          edgeY,
+        );
+      }
+    }
     ctx.restore();
   };
 
-  if (opts.showEma200 && effectiveRealm >= 2) {
-    drawLine(bars.ema200, pal.ema200, 1.35, 0.52);
+  if (opts.showEma200) {
+    drawLine(bars.ema200, pal.ema200, 1.45, 0.62, '200');
   }
-  if (opts.showEma20 && effectiveRealm >= 2) {
-    drawLine(bars.ema20, pal.ema20, 1.75, 0.9);
+  if (opts.showEma20) {
+    drawLine(bars.ema20, pal.ema20, 1.85, 0.92, '20');
   }
 
   // 6. Candlesticks (with crisp Brooks anatomy nuance & live developing candle!)

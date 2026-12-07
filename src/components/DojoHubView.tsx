@@ -30,7 +30,7 @@ import {
   MARKET_CYCLE_ATLAS,
   type CycleAtlasPhase,
 } from '../content/paMasterclassNotes';
-import { getWeakestCores, REALM_DEFS } from '../engine/progressionEngine';
+import { getWeakestCores, REALM_DEFS, TOTAL_PA_BUDGET_HOURS } from '../engine/progressionEngine';
 import { CandleAnatomySandbox } from './CandleAnatomySandbox';
 import type { DojoMode } from './FlashcardDojoView';
 
@@ -486,11 +486,11 @@ export function DojoHubView({
                 }}
               >
                 <div style={{ maxWidth: '640px' }}>
-                  <div className="type-meta" style={{ color: 'var(--accent)', fontWeight: 700, marginBottom: '4px' }}>
-                    六境阶梯成长地图
+                  <div className="type-meta num-tabular" style={{ color: 'var(--accent)', fontWeight: 700, marginBottom: '4px' }}>
+                    48 小时价格行为精修地图 · 已专注 {((progress.totalWatchSec ?? 0) / 3600).toFixed(1)} / {TOTAL_PA_BUDGET_HOURS} 小时
                   </div>
                   <h1 className="type-serif-heading" style={{ margin: 0, color: 'var(--ink-primary)', fontSize: '21px', lineHeight: 1.38 }}>
-                    从看懂一根 K 线的情绪，到在真实盘面形成稳定盘感
+                    六境分配 5h → 7h → 9h → 10h → 9h → 8h，把看盘直觉练扎实
                   </h1>
                 </div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -589,8 +589,8 @@ export function DojoHubView({
                           }}
                         />
                       </div>
-                      <div className="type-meta num-tabular" style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>
-                        六卷 {rs.chDone}/{rs.chTotal} · 剧场 {rs.thDone}/{rs.thTotal}
+                      <div className="type-meta num-tabular" style={{ fontSize: '11px', color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>
+                        {rs.def.budgetHours}h · 六卷 {rs.chDone}/{rs.chTotal} · 剧场 {rs.thDone}/{rs.thTotal}
                       </div>
                     </button>
                   );

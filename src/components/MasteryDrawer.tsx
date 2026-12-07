@@ -21,6 +21,7 @@ import {
   formatWatchDuration,
   getProgressToNextRealm,
   REALM_DEFS,
+  TOTAL_PA_BUDGET_HOURS,
 } from '../engine/progressionEngine';
 
 interface MasteryDrawerProps {
@@ -127,7 +128,7 @@ export function MasteryDrawer({
               {prog.current.badge} · {prog.current.name}
             </h2>
             <div className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', marginTop: '2px' }}>
-              累计看盘 {formatWatchDuration(progress.totalWatchSec)} · 盘感核验 {breakdown.total} · 39 项核心能力稳固 {radar.solidCount}/39
+              48 小时精修进度 {prog.hoursNow.toFixed(1)} / {TOTAL_PA_BUDGET_HOURS}h · 核验 {breakdown.total} · 核心稳固 {radar.solidCount}/39
             </div>
           </div>
           <button
@@ -231,6 +232,62 @@ export function MasteryDrawer({
         <div className="editorial-scroll" style={{ flex: 1, padding: '16px 20px 32px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           {tab === 'REALMS' && (
             <>
+              {/* 48-Hour Global Study Budget Bar */}
+              <div
+                style={{
+                  padding: '12px 15px',
+                  borderRadius: '11px',
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-hairline)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' }}>
+                  <span className="type-meta" style={{ color: 'var(--ink-primary)', fontWeight: 650 }}>
+                    48 小时全局精修刻度
+                  </span>
+                  <span className="type-meta num-tabular" style={{ color: 'var(--accent)', fontWeight: 650 }}>
+                    {prog.hoursNow.toFixed(1)}h / {TOTAL_PA_BUDGET_HOURS}h（{Math.min(100, Math.round((prog.hoursNow / TOTAL_PA_BUDGET_HOURS) * 100))}%）
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: '3px', height: '6px' }}>
+                  {REALM_DEFS.map((r) => {
+                    const segFill = Math.max(0, Math.min(100, ((prog.hoursNow - r.requiredHours) / r.budgetHours) * 100));
+                    return (
+                      <div
+                        key={`bar_${r.realm}`}
+                        title={`${r.badge} · ${r.hourRangeLabel}（建议 ${r.budgetHours}h）`}
+                        style={{
+                          flex: r.budgetHours,
+                          borderRadius: '99px',
+                          backgroundColor: 'var(--border-hairline)',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${segFill}%`,
+                            height: '100%',
+                            backgroundColor: r.realm === earnedRealm ? 'var(--accent)' : 'var(--bull)',
+                            transition: 'width 0.3s ease',
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '11.5px', display: 'flex', justifyContent: 'space-between' }}>
+                  <span>一境 5h</span>
+                  <span>二境 7h</span>
+                  <span>三境 9h</span>
+                  <span>四境 10h</span>
+                  <span>五境 9h</span>
+                  <span>六境 8h</span>
+                </div>
+              </div>
+
               {/* Current Dual-Gate Progress */}
               {prog.next && (
                 <div
@@ -300,8 +357,8 @@ export function MasteryDrawer({
                             {r.badge} · {r.name}
                           </span>
                         </div>
-                        <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)' }}>
-                          {r.requiredHours > 0 ? `${r.requiredHours}h · ${r.requiredScore}分` : '起始境'}
+                        <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '12px' }}>
+                          {r.hourRangeLabel} · 建议 {r.budgetHours}h
                         </span>
                       </div>
                       <div className="type-meta" style={{ color: 'var(--ink-secondary)', marginBottom: '8px' }}>

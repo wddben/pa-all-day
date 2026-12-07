@@ -76,9 +76,9 @@ export function ChartAnnotationPopover({
   const dockSafeBottom = isCompact ? 14 : 90;
   const maxPopH = Math.max(260, Math.min(680, containerHeight - dockSafeBottom - 20));
 
-  let left = isCompact ? (containerWidth - popW) * 0.5 : card.anchorX + 18;
+  let left = isCompact ? (containerWidth - popW) * 0.5 : card.anchorX + 24;
   if (!isCompact && left + popW > containerWidth - 14) {
-    left = Math.max(12, card.anchorX - popW - 18);
+    left = Math.max(12, card.anchorX - popW - 44);
   }
   const top = Math.max(14, Math.min(containerHeight - maxPopH - dockSafeBottom, card.anchorY - 220));
 
@@ -90,6 +90,15 @@ export function ChartAnnotationPopover({
       : card.tone === 'ict'
       ? 'var(--ict)'
       : 'var(--accent)';
+
+  const accentSoft =
+    card.tone === 'bull'
+      ? 'var(--bull-soft)'
+      : card.tone === 'bear'
+      ? 'var(--bear-soft)'
+      : card.tone === 'ict'
+      ? 'var(--ict-soft)'
+      : 'var(--accent-soft)';
 
   return (
     <div
@@ -106,20 +115,41 @@ export function ChartAnnotationPopover({
         flexDirection: 'column',
         overflow: 'hidden',
         zIndex: 32,
-        backgroundColor: 'var(--bg-surface)',
-        border: '1px solid var(--border-strong)',
-        borderTop: `2.5px solid ${accent}`,
-        borderRadius: '12px',
-        padding: '10px 13px 10px',
-        boxShadow: 'var(--shadow-dock)',
+        backgroundColor: 'var(--bg-card-glass)',
+        backdropFilter: 'blur(24px) saturate(1.18)',
+        WebkitBackdropFilter: 'blur(24px) saturate(1.18)',
+        border: '1px solid var(--border-hairline)',
+        borderRadius: '16px',
+        padding: '12px 15px 12px',
+        boxShadow: 'var(--shadow-card)',
       }}
     >
       <div style={{ flexShrink: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
         <div>
-          <div className="type-meta" style={{ color: accent, fontWeight: 700, marginBottom: '1px' }}>
+          <div
+            className="type-meta"
+            style={{
+              color: accent,
+              fontWeight: 680,
+              fontSize: '11.5px',
+              marginBottom: '2px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            <span
+              style={{
+                width: '6px',
+                height: '6px',
+                borderRadius: '99px',
+                backgroundColor: accent,
+                boxShadow: `0 0 0 3px ${accentSoft}`,
+              }}
+            />
             {card.kindLabel}
           </div>
-          <div className="type-body" style={{ fontWeight: 650, color: 'var(--ink-primary)', lineHeight: 1.3 }}>
+          <div className="type-body" style={{ fontWeight: 650, color: 'var(--ink-primary)', lineHeight: 1.32, fontSize: '14.5px' }}>
             {card.title}
           </div>
         </div>
