@@ -100,6 +100,7 @@ function buildLiveAnatomyAndChecks(
   bundle: PAMarketBundle,
   barIdx: number,
   side: 1 | 0 | -1,
+  kind?: PAEvent['kind'],
 ): {
   anatomy: LiveBarAnatomy;
   checks: LiveDiagnosticCheck[];
@@ -132,79 +133,208 @@ function buildLiveAnatomyAndChecks(
     atrRatio: Number((rng / atr).toFixed(2)),
   };
 
-  // Strictly causal lookback (bars[max(0,i-10) .. i-1])
+  // Strictly causal prior-10 lookback (bars[max(0,i-10) .. i-1], NEVER seeded with bar i!)
   const prevStart = Math.max(0, i - 10);
-  let prevHi = h;
-  let prevLo = l;
+  let prevHi = -Infinity;
+  let prevLo = Infinity;
   for (let k = prevStart; k < i; k++) {
     if (b.h[k] > prevHi) prevHi = b.h[k];
     if (b.l[k] < prevLo) prevLo = b.l[k];
   }
+  if (!Number.isFinite(prevHi)) prevHi = h;
+  if (!Number.isFinite(prevLo)) prevLo = l;
+
   const dir = side !== 0 ? side : c >= o ? 1 : -1;
-  const priorSwingAtr = dir > 0 ? (prevHi - l) / atr : (h - prevLo) / atr;
+  const priorSwingAtr = dir > 0 ? Math.max(0, (prevHi - l) / atr) : Math.max(0, (h - prevLo) / atr);
   const nearKeyLevel =
     dir > 0
-      ? l <= prevLo + 0.25 * atr || Math.abs(l - e20) <= 0.45 * atr
-      : h >= prevHi - 0.25 * atr || Math.abs(h - e20) <= 0.45 * atr;
+      ? l <= prevLo + 0.3 * atr || Math.abs(l - e20) <= 0.45 * atr
+      : h >= prevHi - 0.3 * atr || Math.abs(h - e20) <= 0.45 * atr;
   const goodClose = dir > 0 ? closePos >= 0.62 : closePos <= 0.38;
   const favTailPct = dir > 0 ? anatomy.lowerTailPct : anatomy.upperTailPct;
   const oppTailPct = dir > 0 ? anatomy.upperTailPct : anatomy.lowerTailPct;
   const prevH = i > 0 ? b.h[i - 1] : h;
   const prevL = i > 0 ? b.l[i - 1] : l;
-  const overlap = Math.max(0, Math.min(h, prevH) - Math.max(l, prevL)) / rng;
+  const prevRng = Math.max(1e-9, prevH - prevL);
+  const overlap = Math.max(0, Math.min(h, prevH) - Math.max(l, prevL)) / Math.max(rng, prevRng);
 
-  const checks: LiveDiagnosticCheck[] = [
-    {
-      label: '① 背景动能',
-      detail:
-        priorSwingAtr >= 2.0
-          ? `左侧已走出 ${priorSwingAtr.toFixed(1)}×ATR 推进，具备清晰博弈结构`
-          : `左侧振幅仅 ${priorSwingAtr.toFixed(1)}×ATR，偏窄幅震荡需防假动作`,
-      status: priorSwingAtr >= 2.0 ? 'pass' : 'warn',
-    },
-    {
-      label: '② 关键位置',
-      detail: nearKeyLevel ? '精准触及近 10 根极值或 20 EMA 磁力区' : '位于区间中段，边缘优势不足',
-      status: nearKeyLevel ? 'pass' : 'warn',
-    },
-    {
-      label: '③ 收盘站位',
-      detail: goodClose
-        ? `收盘落于全幅 ${anatomy.closePosPct}%（${dir > 0 ? '强势收高' : '强势收低'}）`
-        : `收盘落于全幅 ${anatomy.closePosPct}%，偏向居中犹豫`,
-      status: goodClose ? 'pass' : 'warn',
-    },
-    {
-      label: '④ 影线与拒斥',
-      detail:
-        oppTailPct <= 24
-          ? `${dir > 0 ? '下' : '上'}影 ${favTailPct}% / 反向影线仅 ${oppTailPct}%，尾端干净`
-          : `反向影线偏长（${oppTailPct}%），说明对手盘仍有反扑阻力`,
-      status: oppTailPct <= 24 ? 'pass' : 'warn',
-    },
-    {
-      label: '⑤ 重叠与套牢',
-      detail:
-        overlap <= 0.55
-          ? `与前一根仅重叠 ${Math.round(overlap * 100)}%，价格脱离干脆`
-          : `与前一根重叠高达 ${Math.round(overlap * 100)}%，警惕双边拉锯`,
-      status: overlap <= 0.55 ? 'pass' : 'warn',
-    },
-  ];
+  const isTrendKind =
+    kind === 'STRONG_TREND_BAR' ||
+    kind === 'BREAKOUT_FT_OK' ||
+    kind === 'BREAKOUT_FT_WEAK' ||
+    kind === 'SPIKE_LAUNCH' ||
+    kind === 'ALWAYS_IN_FLIP' ||
+    kind === 'ICT_MSS_DISPLACEMENT' ||
+    kind === 'MEASURING_GAP' ||
+    kind === 'CLIMAX_EXHAUSTION';
+  const isCompressionKind =
+    kind === 'II_IOI_MODE' ||
+    kind === 'TIGHT_TR_BARBWIRE' ||
+    (kind === 'OUTSIDE_BAR' && side === 0);
+
+  let checks: LiveDiagnosticCheck[];
+
+  if (isTrendKind) {
+    const bodyStrong = anatomy.bodyPct >= 55;
+    const extClose = dir > 0 ? anatomy.closePosPct >= 75 : anatomy.closePosPct <= 25;
+    const healthySize = anatomy.atrRatio >= 0.75 && anatomy.atrRatio <= 2.35;
+    const emaSideOk = (dir > 0 && c >= e20) || (dir < 0 && c <= e20);
+    checks = [
+      {
+        label: '① 实体占比',
+        detail: bodyStrong
+          ? `实体占全幅 ${anatomy.bodyPct}%，主动市价单占主导`
+          : `实体仅占 ${anatomy.bodyPct}%，影线干扰偏多`,
+        status: bodyStrong ? 'pass' : 'warn',
+      },
+      {
+        label: '② 极值收盘',
+        detail: extClose
+          ? `收盘位于全幅 ${anatomy.closePosPct}%（紧贴${dir > 0 ? '顶端' : '底端'}无回吐）`
+          : `收盘落于 ${anatomy.closePosPct}%，尾盘出现一定反拉`,
+        status: extClose ? 'pass' : 'warn',
+      },
+      {
+        label: '③ 相对振幅',
+        detail:
+          anatomy.atrRatio > 2.35
+            ? `振幅达 ${anatomy.atrRatio.toFixed(2)}×ATR，体量异常偏大需防高潮回抽`
+            : healthySize
+            ? `振幅 ${anatomy.atrRatio.toFixed(2)}×ATR，力度饱满且止损可控`
+            : `振幅仅 ${anatomy.atrRatio.toFixed(2)}×ATR，动能相对温和`,
+        status: healthySize ? 'pass' : 'warn',
+      },
+      {
+        label: '④ 脱离重叠',
+        detail:
+          overlap <= 0.5
+            ? `与前根重叠仅 ${Math.round(overlap * 100)}%，价格脱离干脆`
+            : `与前根重叠 ${Math.round(overlap * 100)}%，仍在旧区换手`,
+        status: overlap <= 0.5 ? 'pass' : 'warn',
+      },
+      {
+        label: '⑤ 均线与大势',
+        detail: emaSideOk
+          ? `收盘站稳 20 EMA ${dir > 0 ? '上方' : '下方'}，结构方向明确`
+          : `仍处在 20 EMA 反向一侧，需盯紧次根跟进验真伪`,
+        status: emaSideOk ? 'pass' : 'warn',
+      },
+    ];
+  } else if (isCompressionKind) {
+    const tightRisk = anatomy.atrRatio <= 1.1;
+    const emaDist = Math.abs(c - e20) / atr;
+    checks = [
+      {
+        label: '① 振幅与压缩',
+        detail: tightRisk
+          ? `当前振幅 ${anatomy.atrRatio.toFixed(2)}×ATR，属于窄幅蓄势（止损距离小）`
+          : `当前振幅 ${anatomy.atrRatio.toFixed(2)}×ATR，宽幅拉锯止损偏宽`,
+        status: tightRisk ? 'pass' : 'warn',
+      },
+      {
+        label: '② 均线粘合度',
+        detail:
+          emaDist <= 0.65
+            ? `紧贴 20 EMA（偏离 ${emaDist.toFixed(1)}×ATR），多空均衡`
+            : `远离 20 EMA（偏离 ${emaDist.toFixed(1)}×ATR），谨防演变为最后旗形`,
+        status: emaDist <= 0.65 ? 'pass' : 'warn',
+      },
+      {
+        label: '③ 实体表态',
+        detail:
+          anatomy.bodyPct <= 25
+            ? `十字星（实体 ${anatomy.bodyPct}%），方向完全未决`
+            : `实体占 ${anatomy.bodyPct}%，收盘位于全幅 ${anatomy.closePosPct}%`,
+        status: anatomy.bodyPct <= 25 ? 'warn' : 'pass',
+      },
+      {
+        label: '④ 重叠结构',
+        detail: `与前根重叠 ${Math.round(overlap * 100)}%，属于典型双边平衡区`,
+        status: reg === 9 ? 'danger' : 'warn',
+      },
+      {
+        label: '⑤ 执行边界',
+        detail:
+          reg === 9
+            ? '处于铁丝网停手区：禁止在内部追单，必须等强实体脱离箱体'
+            : '突破模式未分胜负：等待次根明确越过边界并收出实体再顺势跟随',
+        status: reg === 9 ? 'danger' : 'pass',
+      },
+    ];
+  } else {
+    checks = [
+      {
+        label: '① 左侧摆动',
+        detail:
+          priorSwingAtr >= 1.8
+            ? `左侧已走出 ${priorSwingAtr.toFixed(1)}×ATR 推进，具备真实可博弈空间`
+            : `左侧振幅仅 ${priorSwingAtr.toFixed(1)}×ATR，空间有限需防区间拉锯`,
+        status: priorSwingAtr >= 1.8 ? 'pass' : 'warn',
+      },
+      {
+        label: '② 关键位置',
+        detail: nearKeyLevel ? '触及近 10 根波段极值或 20 EMA 支撑/阻力带' : '位于区间中段，边界位置优势较弱',
+        status: nearKeyLevel ? 'pass' : 'warn',
+      },
+      {
+        label: '③ 收盘站位',
+        detail: goodClose
+          ? `收盘落于全幅 ${anatomy.closePosPct}%（${dir > 0 ? '偏强收高' : '偏强收低'}）`
+          : `收盘落于全幅 ${anatomy.closePosPct}%，偏向中段犹豫`,
+        status: goodClose ? 'pass' : 'warn',
+      },
+      {
+        label: '④ 影线拒斥',
+        detail:
+          oppTailPct <= 24
+            ? `${dir > 0 ? '下' : '上'}影 ${favTailPct}% / 反向影线仅 ${oppTailPct}%，尾端干净`
+            : `反向影线偏长（${oppTailPct}%），说明对手盘阻力犹存`,
+        status: oppTailPct <= 24 ? 'pass' : 'warn',
+      },
+      {
+        label: '⑤ 语境匹配',
+        detail:
+          (dir > 0 && ai === 1) || (dir < 0 && ai === -1)
+            ? `与当前 Always In ${dir > 0 ? '多头' : '空头'}大方向同频`
+            : ai === 0
+            ? '当前处于双向震荡期，宜只做区间外沿高赔率边界'
+            : '属于逆当前主势方向，必须配合趋势线破位或二次测试确认',
+        status:
+          (dir > 0 && ai === 1) || (dir < 0 && ai === -1)
+            ? 'pass'
+            : (dir > 0 && reg <= -2) || (dir < 0 && reg >= 2)
+            ? 'danger'
+            : 'warn',
+      },
+    ];
+  }
 
   // Context Verdict based on strictly causal Always In + Market Cycle
   let contextVerdict: { tone: 'good' | 'caution' | 'danger'; text: string };
-  if (reg === 9) {
+  if (kind === 'EMA_GAP_BAR') {
+    contextVerdict = {
+      tone: 'caution',
+      text:
+        side > 0
+          ? '多头趋势首次整根落于均线下方（MAG）：短线常先反抽测试前高，但已亮起趋势老化与潜在 MTR 见顶黄灯。'
+          : '空头趋势首次整根站上均线上方（MAG）：短线常先回探前低，但已亮起空头松动与潜在 MTR 见底黄灯。',
+    };
+  } else if (kind === 'CLIMAX_EXHAUSTION') {
+    contextVerdict = {
+      tone: 'caution',
+      text: '趋势走老后的巨幅高潮警告：不代表立刻 V 型反转，但严禁情绪化追单，防范进入两段式修正或震荡区间。',
+    };
+  } else if (reg === 9) {
     contextVerdict = {
       tone: 'danger',
       text: '铁丝网 / 紧密区间预警：此处高重叠、低赔率，单根形态极易失效，优先观望。',
     };
-  } else if ((dir > 0 && (reg === -3 || reg === -2)) || (dir < 0 && (reg === 3 || reg === 2))) {
+  } else if (side !== 0 && ((dir > 0 && (reg === -3 || reg === -2)) || (dir < 0 && (reg === 3 || reg === 2)))) {
     contextVerdict = {
       tone: 'danger',
       text: '逆紧通道 / 逆脉冲高危背景：第一次反转尝试常变顺势旗形，务必先等趋势线破位与二次确认。',
     };
-  } else if ((dir > 0 && ai === 1) || (dir < 0 && ai === -1)) {
+  } else if (side !== 0 && ((dir > 0 && ai === 1) || (dir < 0 && ai === -1))) {
     contextVerdict = {
       tone: 'good',
       text: `顺应 Always In ${dir > 0 ? '多头' : '空头'}大背景：顺势信号容错度较高，盯紧次根触发与跟进。`,
@@ -226,7 +356,7 @@ export function buildPATeachingCard(hs: PAChartHotspot, bundle: PAMarketBundle):
     const ev = hs.event;
     const sc = PA_EVENT_SCRIPTS[ev.kind];
     const dir = ev.side > 0 ? '多头' : ev.side < 0 ? '空头' : '双边';
-    const live = buildLiveAnatomyAndChecks(bundle, ev.barIdx, ev.side);
+    const live = buildLiveAnatomyAndChecks(bundle, ev.barIdx, ev.side, ev.kind);
 
     const metrics: { label: string; value: string }[] = [
       { label: '锚定价', value: formatPrice(ev.price, digits) },

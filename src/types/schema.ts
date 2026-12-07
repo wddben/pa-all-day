@@ -442,6 +442,12 @@ export interface ActiveReflexPrompt {
   expectedOptionId: string;
   explanation: string;
   keyTakeaway: string;
+  /** Probabilistic lean summary (e.g. "约 60% 偏向多方延续 · 40% 横盘消化") */
+  probLean?: string;
+  /** Genuine opposing-side argument so learners absorb non-binary PA probability */
+  counterCase?: string;
+  /** Concrete cue to observe on the next 1–3 real candles upon resuming playback */
+  watchNextHint?: string;
   event?: PAEvent;
 }
 

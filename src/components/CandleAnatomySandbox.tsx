@@ -82,11 +82,11 @@ export function CandleAnatomySandbox() {
   const bodyPct = Math.abs(closePct - openPct);
   const upperTailPct = 100 - Math.max(openPct, closePct);
   const lowerTailPct = Math.min(openPct, closePct);
-  const isDoji = bodyPct <= 24;
-  const isStrongBull = isBull && bodyPct >= 52 && closePct >= 76 && upperTailPct <= 24;
-  const isStrongBear = !isBull && bodyPct >= 52 && closePct <= 24 && lowerTailPct <= 24;
-  const isBullRev = closePct >= 62 && lowerTailPct >= 28 && upperTailPct <= 24;
-  const isBearRev = closePct <= 38 && upperTailPct >= 28 && lowerTailPct <= 24;
+  const isDoji = bodyPct <= 25;
+  const isStrongBull = isBull && bodyPct >= 55 && closePct >= 75 && upperTailPct <= 22;
+  const isStrongBear = !isBull && bodyPct >= 55 && closePct <= 25 && lowerTailPct <= 22;
+  const isBullRev = isBull && !isDoji && closePct >= 62 && lowerTailPct >= 28 && upperTailPct <= 22;
+  const isBearRev = !isBull && !isDoji && closePct <= 38 && upperTailPct >= 28 && lowerTailPct <= 22;
   const isClimaxSize = sizeAtr >= 1.85;
 
   // Determine candle archetype label

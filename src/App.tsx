@@ -68,7 +68,7 @@ import {
   pickTargetedCoreBar,
 } from './engine/replayController';
 import { evaluatePAReflexQuizAtBar, type ReflexScheduleContext } from './engine/quizEngine';
-import { composeLivePACommentary } from './engine/commentaryComposer';
+import { composeBubbleInsight, composeLivePACommentary } from './engine/commentaryComposer';
 import {
   isNarrating,
   isTtsSupported,
@@ -96,7 +96,16 @@ import { HistoricalNewsBanner } from './components/HistoricalNewsBanner';
 
 export default function App() {
   const [progress, setProgress] = useState<UserProgressState>(() => loadProgress());
-  const [activeView, setActiveView] = useState<StudioView>('CINEMA');
+  const [activeView, setActiveView] = useState<StudioView>(() => {
+    const init = loadProgress();
+    const isFreshLearner =
+      init.totalBarsWatched === 0 &&
+      init.readUnitIds.length === 0 &&
+      init.completedKChartIds.length === 0 &&
+      init.completedCaseIds.length === 0;
+    return isFreshLearner ? 'LABS' : 'CINEMA';
+  });
+  const [dismissedCinemaTip, setDismissedCinemaTip] = useState<boolean>(false);
 
   const [bundleId, setBundleId] = useState<MarketBundleId>(() => {
     const init = loadProgress();
@@ -608,24 +617,26 @@ export default function App() {
     progress.preferences.ttsEnabled,
   ]);
 
-  // Latest anchored SVG callout bubble signal
+  // Latest anchored SVG callout bubble signal (near-bar, complete 2-point plain-Chinese insight!)
   const latestBubble = useMemo<AnchoredBubbleSignal | null>(() => {
-    if (!bundle || !snap?.currentEvent || quizMaskActive) return null;
+    if (!bundle || !snap?.currentEvent || quizMaskActive || activeQuiz !== null) return null;
     const ev = snap.currentEvent;
     const tone: AnchoredBubbleSignal['tone'] =
       ev.realm === 5 ? 'ict' : ev.side > 0 ? 'bull' : ev.side < 0 ? 'bear' : 'accent';
+    const pair = composeBubbleInsight(ev);
     return {
       key: `bub_${bundle.meta.id}_${ev.id}`,
       bundleId: bundle.meta.id,
       barIdx: ev.barIdx,
       price: ev.price,
       anchor: ev.anchor,
-      badge: ev.shortLabel,
-      text: commentary?.keyRule ?? ev.shortLabel,
+      badge: pair.title,
+      text: pair.lookAt,
+      watchNext: pair.watchNext,
       tone,
-      ttlMs: 8800,
+      ttlMs: 11000,
     };
-  }, [bundle, snap?.currentEvent, quizMaskActive, commentary?.keyRule]);
+  }, [bundle, snap?.currentEvent, quizMaskActive, activeQuiz]);
 
   const updatePrefs = useCallback((patch: Partial<UserPreferences>) => {
     setProgress((p) => ({
@@ -904,7 +915,7 @@ export default function App() {
                 showEma20={progress.preferences.showEma20}
                 showEma200={progress.preferences.showEma200}
                 showOverlays={progress.preferences.showOverlays}
-                showBubbles={progress.preferences.showBubbles}
+                showBubbles={progress.preferences.showBubbles && activeQuiz === null}
                 ictLensEnabled={ictLensActive}
                 blindMode={progress.preferences.blindMode}
                 quizMaskActive={quizMaskActive}
@@ -925,17 +936,91 @@ export default function App() {
                 }}
                 onTargetCore={handleTargetCoreInCinema}
               >
-                {/* Desktop / iPad Landscape Floating Quiz Bar */}
+                {/* Gentle Beginner Ramp Tip when entering Cinema with 0 foundation */}
+                {!dismissedCinemaTip &&
+                  !isPlaying &&
+                  !quizMaskActive &&
+                  progress.totalBarsWatched < 12 &&
+                  progress.readUnitIds.length === 0 &&
+                  !progress.preferences.sandboxMode && (
+                    <div
+                      className="hidden md:flex cinema-fade"
+                      style={{
+                        position: 'absolute',
+                        top: '44px',
+                        left: '12px',
+                        right: '84px',
+                        zIndex: 20,
+                        justifyContent: 'center',
+                        pointerEvents: 'none',
+                      }}
+                    >
+                      <div
+                        style={{
+                          pointerEvents: 'auto',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          flexWrap: 'wrap',
+                          padding: '6px 11px',
+                          borderRadius: '10px',
+                          backgroundColor: 'var(--bg-dock)',
+                          backdropFilter: 'blur(14px)',
+                          border: '1px solid var(--accent)',
+                          boxShadow: 'var(--shadow-dock)',
+                        }}
+                      >
+                        <span className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px' }}>
+                          刚接触价格行为？建议先花 1 分钟体验 K 线沙盘，或直接按播放纯观摩
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTargetLabsTab('SANDBOX');
+                            setActiveView('LABS');
+                          }}
+                          className="ui-interactive type-meta"
+                          style={{
+                            padding: '3px 9px',
+                            borderRadius: '6px',
+                            border: 'none',
+                            backgroundColor: 'var(--accent)',
+                            color: 'var(--bg-canvas)',
+                            fontWeight: 650,
+                            fontSize: '12px',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          去玩 K 线沙盘
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDismissedCinemaTip(true)}
+                          aria-label="收起新手引导"
+                          style={{
+                            border: 'none',
+                            background: 'none',
+                            color: 'var(--ink-muted)',
+                            cursor: 'pointer',
+                            padding: '2px',
+                            display: 'inline-flex',
+                          }}
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                {/* Desktop / iPad Landscape Floating Calibration Card — left-aligned with right runway so rightmost target candle stays 100% unobstructed! */}
                 {quizNode && (
                   <div
                     className="hidden lg:block"
                     style={{
                       position: 'absolute',
                       left: '16px',
-                      right: '84px',
-                      bottom: '72px',
-                      maxWidth: '640px',
-                      margin: '0 auto',
+                      bottom: '92px',
+                      width: 'min(500px, calc(100% - 210px))',
                       zIndex: 26,
                     }}
                   >
@@ -1044,6 +1129,10 @@ export default function App() {
             setTargetedReplayCoreId(null);
             setIntuitionPin(null);
             setBundleId(id);
+            setActiveView('CINEMA');
+          }}
+          onEnterCinemaObserve={() => {
+            updatePrefs({ quizEnabled: false });
             setActiveView('CINEMA');
           }}
           onOpenDojoMode={(m, realm) => {

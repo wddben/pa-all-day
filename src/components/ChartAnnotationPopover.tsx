@@ -12,9 +12,9 @@ interface ChartAnnotationPopoverProps {
 
 function MiniCandleAnatomySvg({ anatomy }: { anatomy: LiveBarAnatomy }) {
   const color = anatomy.isBull ? 'var(--bull)' : 'var(--bear)';
-  const H = 74;
-  const topPad = 7;
-  const plotH = H - 14;
+  const H = 54;
+  const topPad = 5;
+  const plotH = H - 10;
   const yOf = (norm01: number) => topPad + (1 - Math.max(0, Math.min(1, norm01))) * plotH;
   const bodyTop = yOf(Math.max(anatomy.openNorm, anatomy.closeNorm));
   const bodyBot = yOf(Math.min(anatomy.openNorm, anatomy.closeNorm));
@@ -26,25 +26,25 @@ function MiniCandleAnatomySvg({ anatomy }: { anatomy: LiveBarAnatomy }) {
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '12px',
-        padding: '8px 10px',
+        gap: '11px',
+        padding: '6px 9px',
         borderRadius: '9px',
         backgroundColor: 'var(--bg-canvas)',
         border: '1px solid var(--border-hairline)',
       }}
     >
-      <svg width="42" height={H} viewBox={`0 0 42 ${H}`} style={{ flexShrink: 0 }} aria-hidden="true">
-        <line x1="21" y1={topPad} x2="21" y2={topPad + plotH} stroke={color} strokeWidth="2" strokeLinecap="round" />
-        <rect x="12" y={bodyTop} width="18" height={bodyH} rx="2" fill={color} />
-        <circle cx="35" cy={closeY} r="2.8" fill="var(--accent)" />
-        <line x1="30" y1={closeY} x2="33" y2={closeY} stroke="var(--accent)" strokeWidth="1.2" />
+      <svg width="40" height={H} viewBox={`0 0 40 ${H}`} style={{ flexShrink: 0 }} aria-hidden="true">
+        <line x1="20" y1={topPad} x2="20" y2={topPad + plotH} stroke={color} strokeWidth="2" strokeLinecap="round" />
+        <rect x="11" y={bodyTop} width="18" height={bodyH} rx="2" fill={color} />
+        <circle cx="34" cy={closeY} r="2.6" fill="var(--accent)" />
+        <line x1="29" y1={closeY} x2="32" y2={closeY} stroke="var(--accent)" strokeWidth="1.2" />
       </svg>
 
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '3px' }}>
         <div className="type-meta" style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '12px' }}>
           实盘 K 线剖面解剖
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 10px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 10px' }}>
           <div className="type-meta num-tabular" style={{ fontSize: '11.5px', color: 'var(--ink-secondary)' }}>
             实体 <strong style={{ color: 'var(--ink-primary)' }}>{anatomy.bodyPct}%</strong>
           </div>
@@ -73,14 +73,14 @@ export function ChartAnnotationPopover({
 }: ChartAnnotationPopoverProps) {
   const isCompact = containerWidth < 520;
   const popW = isCompact ? Math.min(350, containerWidth - 20) : 376;
-  const dockSafeBottom = isCompact ? 16 : 96;
-  const maxPopH = Math.max(220, Math.min(440, containerHeight - dockSafeBottom - 50));
+  const dockSafeBottom = isCompact ? 14 : 90;
+  const maxPopH = Math.max(260, Math.min(680, containerHeight - dockSafeBottom - 20));
 
   let left = isCompact ? (containerWidth - popW) * 0.5 : card.anchorX + 18;
   if (!isCompact && left + popW > containerWidth - 14) {
     left = Math.max(12, card.anchorX - popW - 18);
   }
-  const top = Math.max(40, Math.min(containerHeight - maxPopH - dockSafeBottom, card.anchorY - 120));
+  const top = Math.max(14, Math.min(containerHeight - maxPopH - dockSafeBottom, card.anchorY - 220));
 
   const accent =
     card.tone === 'bull'
@@ -95,29 +95,31 @@ export function ChartAnnotationPopover({
     <div
       role="dialog"
       aria-label={card.title}
-      className="cinema-fade editorial-scroll"
+      className="cinema-fade"
       style={{
         position: 'absolute',
         left: `${Math.max(10, left)}px`,
-        top: `${Math.max(42, top)}px`,
+        top: `${Math.max(14, top)}px`,
         width: `${popW}px`,
         maxHeight: `${maxPopH}px`,
-        overflowY: 'auto',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
         zIndex: 32,
         backgroundColor: 'var(--bg-surface)',
         border: '1px solid var(--border-strong)',
         borderTop: `2.5px solid ${accent}`,
         borderRadius: '12px',
-        padding: '13px 15px',
+        padding: '10px 13px 10px',
         boxShadow: 'var(--shadow-dock)',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
+      <div style={{ flexShrink: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
         <div>
-          <div className="type-meta" style={{ color: accent, fontWeight: 700, marginBottom: '2px' }}>
+          <div className="type-meta" style={{ color: accent, fontWeight: 700, marginBottom: '1px' }}>
             {card.kindLabel}
           </div>
-          <div className="type-body" style={{ fontWeight: 650, color: 'var(--ink-primary)', lineHeight: 1.35 }}>
+          <div className="type-body" style={{ fontWeight: 650, color: 'var(--ink-primary)', lineHeight: 1.3 }}>
             {card.title}
           </div>
         </div>
@@ -138,157 +140,160 @@ export function ChartAnnotationPopover({
         </button>
       </div>
 
-      {/* Live SVG Candle Anatomy Cross-Section (replaces mysterious 5/7 score!) */}
-      {card.anatomy && (
-        <div style={{ marginTop: '10px' }}>
-          <MiniCandleAnatomySvg anatomy={card.anatomy} />
-        </div>
-      )}
-
-      {/* Context Verdict Banner */}
-      {card.contextVerdict && (
-        <div
-          style={{
-            marginTop: '8px',
-            padding: '7px 10px',
-            borderRadius: '8px',
-            borderLeft: `3px solid ${
-              card.contextVerdict.tone === 'good'
-                ? 'var(--bull)'
-                : card.contextVerdict.tone === 'danger'
-                ? 'var(--bear)'
-                : 'var(--accent)'
-            }`,
-            backgroundColor:
-              card.contextVerdict.tone === 'good'
-                ? 'var(--bull-soft)'
-                : card.contextVerdict.tone === 'danger'
-                ? 'var(--bear-soft)'
-                : 'var(--accent-soft)',
-            fontSize: '12px',
-            color: 'var(--ink-primary)',
-            lineHeight: 1.5,
-          }}
-        >
-          {card.contextVerdict.text}
-        </div>
-      )}
-
-      {/* Transparent 5-Dimension Live Diagnostic Checks */}
-      {card.checks && card.checks.length > 0 && (
-        <div
-          style={{
-            marginTop: '9px',
-            padding: '8px 10px',
-            borderRadius: '9px',
-            backgroundColor: 'var(--bg-canvas)',
-            border: '1px solid var(--border-hairline)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '5px',
-          }}
-        >
-          <div className="type-meta" style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--ink-secondary)' }}>
-            五维盘面体检
-          </div>
-          {card.checks.map((ck) => {
-            const cColor =
-              ck.status === 'pass' ? 'var(--bull)' : ck.status === 'danger' ? 'var(--bear)' : 'var(--accent)';
-            return (
-              <div key={ck.label} style={{ display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '12px', lineHeight: 1.45 }}>
-                <span style={{ color: cColor, marginTop: '2px', flexShrink: 0 }}>
-                  {ck.status === 'pass' ? (
-                    <CheckCircle2 size={13} />
-                  ) : ck.status === 'danger' ? (
-                    <AlertTriangle size={13} />
-                  ) : (
-                    <Info size={13} />
-                  )}
-                </span>
-                <span style={{ color: 'var(--ink-secondary)' }}>
-                  <strong style={{ color: 'var(--ink-primary)', fontWeight: 600 }}>{ck.label}：</strong>
-                  {ck.detail}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {!card.anatomy && card.metrics.length > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '12px',
-            marginTop: '10px',
-            padding: '7px 10px',
-            borderRadius: '8px',
-            backgroundColor: 'var(--bg-canvas)',
-            border: '1px solid var(--border-hairline)',
-          }}
-        >
-          {card.metrics.map((m) => (
-            <div key={m.label}>
-              <div className="type-meta" style={{ color: 'var(--ink-muted)', fontSize: '12px' }}>
-                {m.label}
-              </div>
-              <div className="type-meta num-tabular" style={{ color: 'var(--ink-primary)', fontWeight: 650 }}>
-                {m.value}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px' }}>
-        <div>
-          <div className="type-meta" style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>
-            盘面拆解
-          </div>
-          <div className="type-meta" style={{ color: 'var(--ink-primary)', lineHeight: 1.58 }}>
-            {card.whyHere}
-          </div>
-        </div>
-        <div>
-          <div className="type-meta" style={{ color: accent, fontWeight: 600 }}>
-            实战原则
-          </div>
-          <div className="type-meta" style={{ color: 'var(--ink-primary)', lineHeight: 1.58 }}>
-            {card.howToUse}
-          </div>
-        </div>
-        <div>
-          <div className="type-meta" style={{ color: 'var(--bear)', fontWeight: 600 }}>
-            常见误区
-          </div>
-          <div className="type-meta" style={{ color: 'var(--ink-secondary)', lineHeight: 1.55 }}>
-            {card.pitfall}
-          </div>
-        </div>
-        {card.ictBridge && (
-          <div
-            style={{
-              padding: '7px 10px',
-              borderRadius: '8px',
-              backgroundColor: 'var(--ict-soft)',
-              borderLeft: '2.5px solid var(--ict)',
-            }}
-          >
-            <div className="type-meta" style={{ color: 'var(--ict)', fontWeight: 650 }}>
-              PA × ICT 双语对照
-            </div>
-            <div className="type-meta" style={{ color: 'var(--ink-primary)', lineHeight: 1.52 }}>
-              {card.ictBridge}
-            </div>
+      <div className="editorial-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: '2px' }}>
+        {/* Live SVG Candle Anatomy Cross-Section (replaces mysterious 5/7 score!) */}
+        {card.anatomy && (
+          <div style={{ marginTop: '8px' }}>
+            <MiniCandleAnatomySvg anatomy={card.anatomy} />
           </div>
         )}
+
+        {/* Context Verdict Banner */}
+        {card.contextVerdict && (
+          <div
+            style={{
+              marginTop: '7px',
+              padding: '6px 9px',
+              borderRadius: '8px',
+              borderLeft: `3px solid ${
+                card.contextVerdict.tone === 'good'
+                  ? 'var(--bull)'
+                  : card.contextVerdict.tone === 'danger'
+                  ? 'var(--bear)'
+                  : 'var(--accent)'
+              }`,
+              backgroundColor:
+                card.contextVerdict.tone === 'good'
+                  ? 'var(--bull-soft)'
+                  : card.contextVerdict.tone === 'danger'
+                  ? 'var(--bear-soft)'
+                  : 'var(--accent-soft)',
+              fontSize: '11.5px',
+              color: 'var(--ink-primary)',
+              lineHeight: 1.45,
+            }}
+          >
+            {card.contextVerdict.text}
+          </div>
+        )}
+
+        {/* Transparent 5-Dimension Live Diagnostic Checks */}
+        {card.checks && card.checks.length > 0 && (
+          <div
+            style={{
+              marginTop: '7px',
+              padding: '7px 9px',
+              borderRadius: '9px',
+              backgroundColor: 'var(--bg-canvas)',
+              border: '1px solid var(--border-hairline)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '3.5px',
+            }}
+          >
+            <div className="type-meta" style={{ fontSize: '11px', fontWeight: 700, color: 'var(--ink-secondary)' }}>
+              五维盘面体检
+            </div>
+            {card.checks.map((ck) => {
+              const cColor =
+                ck.status === 'pass' ? 'var(--bull)' : ck.status === 'danger' ? 'var(--bear)' : 'var(--accent)';
+              return (
+                <div key={ck.label} style={{ display: 'flex', alignItems: 'flex-start', gap: '5px', fontSize: '11.5px', lineHeight: 1.4 }}>
+                  <span style={{ color: cColor, marginTop: '2px', flexShrink: 0 }}>
+                    {ck.status === 'pass' ? (
+                      <CheckCircle2 size={12} />
+                    ) : ck.status === 'danger' ? (
+                      <AlertTriangle size={12} />
+                    ) : (
+                      <Info size={12} />
+                    )}
+                  </span>
+                  <span style={{ color: 'var(--ink-secondary)' }}>
+                    <strong style={{ color: 'var(--ink-primary)', fontWeight: 600 }}>{ck.label}：</strong>
+                    {ck.detail}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {!card.anatomy && card.metrics.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '10px',
+              marginTop: '8px',
+              padding: '6px 9px',
+              borderRadius: '8px',
+              backgroundColor: 'var(--bg-canvas)',
+              border: '1px solid var(--border-hairline)',
+            }}
+          >
+            {card.metrics.map((m) => (
+              <div key={m.label}>
+                <div className="type-meta" style={{ color: 'var(--ink-muted)', fontSize: '11.5px' }}>
+                  {m.label}
+                </div>
+                <div className="type-meta num-tabular" style={{ color: 'var(--ink-primary)', fontWeight: 650 }}>
+                  {m.value}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
+          <div>
+            <div className="type-meta" style={{ color: 'var(--ink-muted)', fontWeight: 600, fontSize: '11.5px' }}>
+              盘面拆解
+            </div>
+            <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.48 }}>
+              {card.whyHere}
+            </div>
+          </div>
+          <div>
+            <div className="type-meta" style={{ color: accent, fontWeight: 600, fontSize: '11.5px' }}>
+              实战原则
+            </div>
+            <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.48 }}>
+              {card.howToUse}
+            </div>
+          </div>
+          <div>
+            <div className="type-meta" style={{ color: 'var(--bear)', fontWeight: 600, fontSize: '11.5px' }}>
+              常见误区
+            </div>
+            <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', lineHeight: 1.46 }}>
+              {card.pitfall}
+            </div>
+          </div>
+          {card.ictBridge && (
+            <div
+              style={{
+                padding: '6px 9px',
+                borderRadius: '8px',
+                backgroundColor: 'var(--ict-soft)',
+                borderLeft: '2.5px solid var(--ict)',
+              }}
+            >
+              <div className="type-meta" style={{ color: 'var(--ict)', fontWeight: 650, fontSize: '11.5px' }}>
+                PA × ICT 双语对照
+              </div>
+              <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.46 }}>
+                {card.ictBridge}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       <div
         style={{
-          marginTop: '11px',
-          paddingTop: '9px',
+          flexShrink: 0,
+          marginTop: '8px',
+          paddingTop: '8px',
           borderTop: '1px solid var(--border-hairline)',
           display: 'flex',
           alignItems: 'center',

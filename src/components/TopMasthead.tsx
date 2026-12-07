@@ -56,11 +56,11 @@ export function TopMasthead({
   const ictOn = progress.preferences.ictLensEnabled && ictUnlocked;
 
   const navItems: { id: StudioView; label: string; mobileLabel: string; icon: React.ReactNode }[] = [
-    { id: 'CINEMA', label: '实盘影院', mobileLabel: '影院', icon: <Film size={14} /> },
-    { id: 'THEATER', label: '实盘剧场', mobileLabel: '剧场', icon: <Layers size={14} /> },
-    { id: 'DOJO', label: '实战道场', mobileLabel: '道场', icon: <Compass size={14} /> },
     { id: 'LABS', label: '成长工坊', mobileLabel: '工坊', icon: <Zap size={14} /> },
     { id: 'VAULT', label: '原创六卷', mobileLabel: '六卷', icon: <BookOpen size={14} /> },
+    { id: 'THEATER', label: '实盘剧场', mobileLabel: '剧场', icon: <Layers size={14} /> },
+    { id: 'CINEMA', label: '实盘影院', mobileLabel: '影院', icon: <Film size={14} /> },
+    { id: 'DOJO', label: '实战道场', mobileLabel: '道场', icon: <Compass size={14} /> },
   ];
 
   const assetGroups = ['历史日线', '股指', '贵金属', '加密', '外汇'] as const;
@@ -245,7 +245,7 @@ export function TopMasthead({
               type="button"
               onClick={onOpenNewsArchive}
               title="历史财经电报"
-              className="inline-flex ui-interactive type-meta"
+              className="hidden sm:inline-flex ui-interactive type-meta"
               style={{
                 height: '30px',
                 padding: '0 8px',

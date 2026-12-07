@@ -104,7 +104,7 @@ export function createDefaultProgress(): UserProgressState {
       showSubtitles: true,
       ictLensEnabled: false,
       blindMode: false,
-      quizEnabled: true,
+      quizEnabled: false,
       quizAutoRevealSec: 0,
       ttsEnabled: false,
       ttsVoiceName: 'neural:zh-CN-YunyangNeural',

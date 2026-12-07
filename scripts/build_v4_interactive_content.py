@@ -269,7 +269,9 @@ def pick_best_event(
             if others:
                 continue
 
-        aft = evaluate_aftermath(b, ci, ev["side"] if ev["side"] != 0 else 1, post_bars)
+        # Climax exhaustion is a WARNING of stall/pullback, so evaluate aftermath against the overextended side!
+        eval_side = -ev["side"] if kind == "CLIMAX_EXHAUSTION" and ev["side"] != 0 else (ev["side"] if ev["side"] != 0 else 1)
+        aft = evaluate_aftermath(b, ci, eval_side, post_bars)
         if want_outcome == "success" and not aft["succeeded"]:
             continue
         if want_outcome == "fail" and not aft["failedReverse"]:
@@ -1088,15 +1090,15 @@ BLIND_TEMPLATES: dict[str, dict[str, Any]] = {
         "takeaway": "连续 20 根不碰均线的强趋势，首次回踩 20 EMA（20GB）往往引来强劲顺势防守。",
     },
     "EMA_GAP_BAR": {
-        "prompt": "长趋势中首次出现整根完全脱离在 20 EMA 另一侧的“均线缺口 K 线”。它发出什么深层信号？",
+        "prompt": "长趋势中首次出现整根完全脱离在 20 EMA 另一侧的“均线缺口 K 线（MAG）”。它发出什么深层信号？",
         "bull": [
-            "多头首次在均线上方站稳，空头松动，警惕后续筑底反转",
-            "说明原空头趋势比之前更加势不可挡，接下来必然直线加速再连续砸出新低",
+            "多头首次整根落于均线下方：短线常反抽测前高，但已提示多头老化与 MTR 预警",
+            "说明原多头趋势比之前更加势不可挡，接下来必然直线加速再连续拉出新高",
             "整根 K 线脱离均线纯属软件绘图滞后误差，对价格行为结构没有任何实质含义",
         ],
         "bear": [
-            "空头首次在均线下方压制，多头松动，警惕后续筑顶反转",
-            "说明原多头趋势比之前更加势不可挡，接下来必然直线加速再连续拉出新高",
+            "空头首次整根站上均线上方：短线常回探测前低，但已提示空头松动与 MTR 预警",
+            "说明原空头趋势比之前更加势不可挡，接下来必然直线加速再连续砸出新低",
             "整根 K 线脱离均线纯属软件绘图滞后误差，对价格行为结构没有任何实质含义",
         ],
         "takeaway": "均线缺口 K 线常是原趋势迈向最后一次极值测试、酝酿 MTR 反转的重要前奏。",
@@ -1320,13 +1322,15 @@ def build_blind_drills(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]
             meta = bundle["meta"]
             dp = meta["digits"]
             ci = ev["confirmIdx"]
+            bi = ev["barIdx"]
             pre_n = 28 if ci >= 78 else 24
             post_n = 15 if ci + 15 < len(bundle["bars"]["t"]) - 2 else 12
             start = ci - pre_n
             end = ci + post_n
             ohlc, ema = extract_slice(bundle, start, end)
             cut_1b = pre_n + 1
-            side = ev["side"] if ev["side"] != 0 else (1 if ohlc[cut_1b - 1][3] >= ohlc[cut_1b - 1][0] else -1)
+            anchor_1b = max(1, min(cut_1b, bi - start + 1))
+            side = ev["side"] if ev["side"] != 0 else (1 if ohlc[anchor_1b - 1][3] >= ohlc[anchor_1b - 1][0] else -1)
 
             raw_opts = list(tpl["bull"] if side > 0 else tpl["bear"])
             # Deterministic balanced shuffle so correct index rotates evenly across 0, 1, 2
@@ -1335,7 +1339,7 @@ def build_blind_drills(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]
             opts = [raw_opts[i] for i in order]
             correct_idx = order.index(0)
 
-            ev_bar = ohlc[cut_1b - 1]
+            ev_bar = ohlc[anchor_1b - 1]
             ctx_hi = max(x[1] for x in ohlc[: max(2, cut_1b - 2)])
             ctx_lo = min(x[2] for x in ohlc[: max(2, cut_1b - 2)])
 
@@ -1377,11 +1381,11 @@ def build_blind_drills(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]
                 after_tag = {"t": "tag", "i": len(ohlc), "text": "双边换手整理", "pos": "above" if side > 0 else "below", "tone": "accent"}
 
             reveal_marks: list[dict[str, Any]] = [
-                {"t": "tag", "i": cut_1b, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
+                {"t": "tag", "i": anchor_1b, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
                 {
                     "t": "hline",
                     "p": round(ev_bar[1] if side > 0 else ev_bar[2], dp),
-                    "from": cut_1b,
+                    "from": anchor_1b,
                     "to": len(ohlc),
                     "label": "决策锚定位",
                     "tone": "accent",
@@ -1540,10 +1544,12 @@ def build_hunter_drills(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any
             meta = bundle["meta"]
             dp = meta["digits"]
             ci = ev["confirmIdx"]
+            bi = ev["barIdx"]
             start = ci - pre_bars
             end = ci + post_bars
             ohlc, ema = extract_slice(bundle, start, end)
-            primary_1b = pre_bars + 1
+            # Anchor click-hunter target on the ACTUAL structure bar `barIdx` (not lagged confirmIdx piv+4!), while huntEnd stays >= confirmIdx!
+            primary_1b = max(2, min(pre_bars + 1, bi - start + 1))
             hunt_end = pre_bars + 1 + offset_after_target
             side = ev["side"] if ev["side"] != 0 else 1
             tone = "ict" if realm == 5 else ("bull" if side > 0 else "bear")

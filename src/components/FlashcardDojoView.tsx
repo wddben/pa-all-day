@@ -732,11 +732,11 @@ export function FlashcardDojoView({
                       <div className="type-meta" style={{ fontWeight: 700, color: pickedOpt === curBlind.correctIdx ? 'var(--bull)' : 'var(--accent)', marginBottom: '4px' }}>
                         {pickedOpt === curBlind.correctIdx
                           ? confidence === 'HIGH'
-                            ? '判断精准 · 有把握且命中'
-                            : '判断正确 · 试探命中，可记牢此结构'
+                            ? '与真实盘面共振 · 判断清晰'
+                            : '与真实盘面共振 · 可留心此结构'
                           : confidence === 'HIGH'
-                          ? '高把握误判 · 最值钱的校准样本！'
-                          : '正常试错 · 看看左侧真实后续走势'}
+                          ? '高把握校准样本 · 真实行情走出了另一侧概率'
+                          : '盘面视角对照 · 结合左侧真实后续复盘'}
                       </div>
                       <p className="type-meta" style={{ margin: 0, color: 'var(--ink-primary)', lineHeight: 1.65 }}>
                         {curBlind.explanation}

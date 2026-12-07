@@ -38,6 +38,189 @@ export function formatPrice(px: number, digits: number): string {
   });
 }
 
+export interface BubbleInsightPair {
+  title: string;
+  lookAt: string;
+  watchNext: string;
+}
+
+/**
+ * Self-contained 2-second visual callout for every PA+ICT event kind.
+ * Written in plain, complete Chinese so a learner grasps BOTH what happened
+ * AND what to watch next at a single glance (zero "..." truncation).
+ */
+export function composeBubbleInsight(ev: PAEvent): BubbleInsightPair {
+  const isBull = ev.side > 0;
+  const isBear = ev.side < 0;
+  const dir = isBull ? '多方' : isBear ? '空方' : '多空';
+
+  switch (ev.kind) {
+    case 'STRONG_TREND_BAR':
+      return {
+        title: `${ev.shortLabel} · ${dir}急迫控盘`,
+        lookAt: `饱满实体紧贴${isBull ? '高点' : '低点'}收盘，影线很短，主动资金推着走。`,
+        watchNext: `盯紧下一根能否同向续推；若直接反吞中点，就降级为单 K 陷阱。`,
+      };
+    case 'REVERSAL_BAR':
+      return {
+        title: `${ev.shortLabel} · 边界拒斥信号`,
+        lookAt: `${isBull ? '下探收长下影并转阳' : '冲高收长上影并转阴'}，说明边缘出现强劲反手盘。`,
+        watchNext: `顺势回调容错高；若逆强通道，必须等下根越过极值或二次确认。`,
+      };
+    case 'TWO_BAR_REVERSAL':
+      return {
+        title: `${ev.shortLabel} · 两根合体大反转`,
+        lookAt: `本根用等大反向实体一口吃回前根起点，把前一根追单者锁在极值处。`,
+        watchNext: `关注下根能否顺势离开冲突区；若出现在区间中轴则偏向双边震荡。`,
+      };
+    case 'II_IOI_MODE':
+      return {
+        title: `${ev.shortLabel} · 波动极窄蓄势`,
+        lookAt: `连续内包把振幅挤到最小，多空正在狭小空间里积蓄突破能量。`,
+        watchNext: `本身不是方向结论——等下一根实体明确破出上下沿再顺势跟进。`,
+      };
+    case 'OUTSIDE_BAR':
+      if (ev.side === 0) {
+        return {
+          title: '双边外包K · 单根双向洗盘',
+          lookAt: '高低点同时扫掉前根上下沿，但收盘偏居中，多空互不相让。',
+          watchNext: '胜负未分且止损距离很宽，切忌盲猜方向，静等下一根实体表态。',
+        };
+      }
+      return {
+        title: `${ev.shortLabel} · 洗盘后${dir}接管`,
+        lookAt: `单根先扫双边止损，最终收稳在${isBull ? '高端' : '低端'}，${dir}夺回本根主导权。`,
+        watchNext: `区间中轴多为噪音；若在边界出现，盯紧下一根是否继续顺势推进。`,
+      };
+    case 'ALWAYS_IN_FLIP':
+      return {
+        title: `${ev.shortLabel} · 主导权易手`,
+        lookAt: `${dir}用强劲实体与均线站位确立新方向，盘面拔河天平明显倾斜。`,
+        watchNext: `接下来优先顺着${dir}找温和回调，减少逆势抄底摸顶动作。`,
+      };
+    case 'SPIKE_LAUNCH':
+      return {
+        title: `${ev.shortLabel} · 连续强势脉冲`,
+        lookAt: `连续三根饱满${isBull ? '阳' : '阴'}线几乎无重叠，这是顺势动能最强的阶段。`,
+        watchNext: `切忌逆势猜顶底；脉冲放缓后，留意第一次浅回调的顺势接力。`,
+      };
+    case 'MICRO_CHANNEL_BREAK':
+      return {
+        title: `${ev.shortLabel} · 首次打破微型通道`,
+        lookAt: `连续 ${ev.count ?? 6} 根几乎不回头后第一次刺破前根极值，惯性仍极强。`,
+        watchNext: `强微通道的首次反向刺破大概率只是止盈喘气，谨防逆势追单被反杀。`,
+      };
+    case 'TIGHT_TR_BARBWIRE':
+      return {
+        title: `${ev.shortLabel} · 高重叠低赔率`,
+        lookAt: `多根小实体与十字星挤在均线附近反复交错，双向扫止损频发。`,
+        watchNext: `规则很简单：管住手不追单，直到出现大实体彻底脱离箱体。`,
+      };
+    case 'H1_L1_PB':
+      return {
+        title: `${ev.shortLabel} · 强趋势首次回踩恢复`,
+        lookAt: `强单边走势里的第一次短暂休整刚刚结束，${dir}尝试立刻恢复推力。`,
+        watchNext: `紧通道中首回调成功率高；若遇深折返，就耐心改等二段回调。`,
+      };
+    case 'H2_L2_PB':
+      return {
+        title: `${ev.shortLabel} · 经典二段顺势接力`,
+        lookAt: `逆势方连续两次试探反攻未果，价格在均线附近重新拐回主方向。`,
+        watchNext: `这是价格行为顺势黄金节拍，盯紧触发后 1–3 根是否稳步离开。`,
+      };
+    case 'TWENTY_GAP_BARS':
+      return {
+        title: `${ev.shortLabel} · 久违首碰 20 EMA`,
+        lookAt: `已连续 ${ev.count ?? 20} 根悬浮在均线同侧，首次回踩均线吸引踏空盘承接。`,
+        watchNext: `首碰常触发至少一次对前极值的测试，观察本处是否收出止跌/遇阻 K。`,
+      };
+    case 'EMA_GAP_BAR':
+      return {
+        title: `${ev.shortLabel} · 趋势老化黄灯`,
+        lookAt: `长趋势后首次整根完全落到均线${isBull ? '下方' : '上方'}，说明原推力开始松动。`,
+        watchNext: `短线常先反抽测一次旧极值，若二次测试无力，就易演化为主要反转。`,
+      };
+    case 'BREAKOUT_FT_OK':
+      return {
+        title: `${ev.shortLabel} · 突破获得真接力`,
+        lookAt: `突破后紧跟一根同向扎实实体，证明场外资金愿意在边界外继续承接。`,
+        watchNext: `真突破概率升至 60%+，后续若温和回踩突破口不破，常延续等距空间。`,
+      };
+    case 'BREAKOUT_FT_WEAK':
+      return {
+        title: `${ev.shortLabel} · 突破缺乏接力`,
+        lookAt: `前根刚破边界，本根却收弱、变十字星或回吐过半，追单资金遇阻。`,
+        watchNext: `假突破风险陡增，避免盲目追高杀跌，观察是否退回旧区间内部。`,
+      };
+    case 'MEASURING_GAP':
+      return {
+        title: `${ev.shortLabel} · 强势位移失衡区`,
+        lookAt: `大实体拉出三 K 不重叠缺口，表明机构买/卖紧迫感远超对手盘。`,
+        watchNext: `缺口不回补则作为中继路标，回踩守住外沿往往对应顺势支撑/阻力。`,
+      };
+    case 'FAILED_BREAKOUT_TRAP':
+      return {
+        title: `${ev.shortLabel} · 追破止损被套`,
+        lookAt: `刚刚刺破 20 根边界立刻强势收回，边缘追突破的资金瞬间浮亏被套。`,
+        watchNext: `被套者止损平仓常成为反向燃料，第一目标先看区间中轴或对侧边界。`,
+      };
+    case 'DOUBLE_TOP_BOTTOM':
+      return {
+        title: `${ev.shortLabel} · 二次测试同一边界`,
+        lookAt: `价格两度试探同一极值区未能走远，市场完成了经典的“二次确认”。`,
+        watchNext: `顺大势时视为中继旗形，在区间边界或破趋势线后则重点留意反转。`,
+      };
+    case 'WEDGE_THREE_PUSH':
+      return {
+        title: `${ev.shortLabel} · 三推力度递减`,
+        lookAt: `连续三次推进但第三推延伸幅度收敛，说明追涨/杀跌的动能正在耗尽。`,
+        watchNext: `若此处出现反向实体收盘，常见至少两段回调，先看测试楔形起点。`,
+      };
+    case 'CLIMAX_EXHAUSTION':
+      return {
+        title: `${ev.shortLabel} · 远离均线异常巨棒`,
+        lookAt: `趋势走老后突然爆出超常大实体，常是最后一批急躁资金情绪化冲入。`,
+        watchNext: `不代表立刻 V 型反转，但严禁追单——大概率转入 10 根左右整理或回调。`,
+      };
+    case 'TRENDLINE_BREAK':
+      return {
+        title: `${ev.shortLabel} · 反转第一票落地`,
+        lookAt: `有力度的反向实体首次打破原有趋势线，证明逆势方已具备实质筹码。`,
+        watchNext: `趋势线被破还不算立刻反转，接下来盯紧原趋势二次测试旧极值是否失败。`,
+      };
+    case 'MTR_SETUP':
+      return {
+        title: `${ev.shortLabel} · 破线 + 二测双投票`,
+        lookAt: `先有趋势线破位，随后回测原极值区域显露无力，构成主要反转候选。`,
+        watchNext: `MTR 胜率约四成但空间充裕，必须配宽裕波段预期而非贪小波动。`,
+      };
+    case 'ICT_LIQUIDITY_SWEEP':
+      return {
+        title: `${ev.shortLabel} · 扫旧极值止损收回`,
+        lookAt: `精准刺破未触碰过的摆动极值并留下长拒斥影线，触发了一批止损单。`,
+        watchNext: `扫流动性只是背景线索而非独立信号，还需下根位移实体或二次确认。`,
+      };
+    case 'ICT_FVG_RETEST':
+      return {
+        title: `${ev.shortLabel} · 位移缺口首回踩`,
+        lookAt: `价格回探强势位移留下的失衡区，并稳稳守在缺口中轴（50%）之上。`,
+        watchNext: `只要实体不击穿缺口远端，此处就是强动量后的顺势延续测试位。`,
+      };
+    case 'ICT_MSS_DISPLACEMENT':
+      return {
+        title: `${ev.shortLabel} · 强位移结构转变`,
+        lookAt: `在反方向背景下用饱满实体强势击穿旧波段点，对应 Brooks 方向易手。`,
+        watchNext: `不急着追击极值，留意突破后是否留下失衡缺口供温和回踩。`,
+      };
+    case 'OPENING_MAGNET_TEST':
+      return {
+        title: `${ev.shortLabel} · 昨日极值磁力位`,
+        lookAt: `价格触及昨日高/低点关键磁力线，场内大量挂单与止损单集中在此换手。`,
+        watchNext: `看收盘是干脆站稳突破，还是收出长影受阻回落向今日开盘价回归。`,
+      };
+  }
+}
+
 export function buildSubtitleCues(headline: string, lead: string, keyRule: string): string[] {
   const cues: string[] = [];
   if (headline.trim()) cues.push(headline.trim());

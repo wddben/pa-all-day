@@ -47,6 +47,7 @@ interface DojoHubViewProps {
   initialSubTab?: DojoSubTab;
   onTargetCoreInCinema: (coreId: string) => void;
   onSelectMarketInCinema: (bundleId: MarketBundleId) => void;
+  onEnterCinemaObserve: () => void;
   onOpenDojoMode: (mode: DojoMode, realm?: PARealm) => void;
   onOpenTheater: (episodeId: string) => void;
   onOpenChapter: (chapterId: string) => void;
@@ -63,12 +64,30 @@ export function DojoHubView({
   initialSubTab = 'PRESCRIPTION',
   onTargetCoreInCinema,
   onSelectMarketInCinema,
+  onEnterCinemaObserve,
   onOpenDojoMode,
   onOpenTheater,
   onOpenChapter,
 }: DojoHubViewProps) {
   const [subTab, setSubTab] = useState<DojoSubTab>(initialSubTab);
   const [selectedRealm, setSelectedRealm] = useState<PARealm>(progress.unlockedRealm);
+  const [visitedSandbox, setVisitedSandbox] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('pa_visited_sandbox') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const openSandbox = () => {
+    setSubTab('SANDBOX');
+    setVisitedSandbox(true);
+    try {
+      localStorage.setItem('pa_visited_sandbox', '1');
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -283,6 +302,175 @@ export function DojoHubView({
           ================================================================== */}
           {subTab === 'PRESCRIPTION' && (
             <>
+              {/* Zero-Foundation 3-Step Beginner Ramp-Up (Visible before full warmup; zero hard lock!) */}
+              {(() => {
+                const s1Done = visitedSandbox || progress.totalBarsWatched >= 15;
+                const s2Done = progress.readUnitIds.length > 0 || progress.completedKChartIds.length > 0;
+                const s3Done = progress.totalBarsWatched >= 15;
+                if (s1Done && s2Done && s3Done) return null;
+                return (
+                  <div
+                    style={{
+                      padding: '16px 20px',
+                      borderRadius: '16px',
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--accent)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '12px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                        <Sparkles size={15} color="var(--accent)" />
+                        <span className="type-body" style={{ fontWeight: 700, color: 'var(--ink-primary)' }}>
+                          零基础启蒙 · 建议先用 3 分钟铺好地基
+                        </span>
+                      </div>
+                      <span className="type-meta num-tabular" style={{ color: 'var(--accent)', fontWeight: 650, fontSize: '12px' }}>
+                        已完成 {[s1Done, s2Done, s3Done].filter(Boolean).length} / 3
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
+                      <div
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: '11px',
+                          backgroundColor: 'var(--bg-canvas)',
+                          border: s1Done ? '1px solid var(--bull)' : '1px solid var(--border-hairline)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                        }}
+                      >
+                        <div>
+                          <div className="type-meta" style={{ fontWeight: 700, color: s1Done ? 'var(--bull)' : 'var(--accent)', marginBottom: '3px' }}>
+                            {s1Done ? '✓ ' : '① '}玩懂一根 K 线的语言
+                          </div>
+                          <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12.5px', lineHeight: 1.55 }}>
+                            不用背术语，亲手拖动实体与影线，感受同一根蜡烛在不同背景下的反转含义。
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={openSandbox}
+                          className="ui-interactive type-meta"
+                          style={{
+                            alignSelf: 'flex-start',
+                            padding: '6px 11px',
+                            borderRadius: '8px',
+                            border: 'none',
+                            backgroundColor: 'var(--accent)',
+                            color: 'var(--bg-canvas)',
+                            fontWeight: 650,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          打开 K 线沙盘 →
+                        </button>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: '11px',
+                          backgroundColor: 'var(--bg-canvas)',
+                          border: s2Done ? '1px solid var(--bull)' : '1px solid var(--border-hairline)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                        }}
+                      >
+                        <div>
+                          <div className="type-meta" style={{ fontWeight: 700, color: s2Done ? 'var(--bull)' : 'var(--bull)', marginBottom: '3px' }}>
+                            {s2Done ? '✓ ' : '② '}读首篇白话或看首场电影
+                          </div>
+                          <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12.5px', lineHeight: 1.55 }}>
+                            先读第 01 篇建立多空博弈直觉，或直接看第 01 场 60fps 实盘流式电影。
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => onOpenChapter('v1-01')}
+                            className="ui-interactive type-meta"
+                            style={{
+                              padding: '6px 10px',
+                              borderRadius: '8px',
+                              border: '1px solid var(--border-strong)',
+                              backgroundColor: 'var(--bg-surface)',
+                              color: 'var(--ink-primary)',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            读第 01 篇
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => theaters[0] && onOpenTheater(theaters[0].id)}
+                            className="ui-interactive type-meta"
+                            style={{
+                              padding: '6px 10px',
+                              borderRadius: '8px',
+                              border: '1px solid var(--bull)',
+                              backgroundColor: 'var(--bull-soft)',
+                              color: 'var(--bull)',
+                              fontWeight: 650,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            看第 01 场 →
+                          </button>
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: '11px',
+                          backgroundColor: 'var(--bg-canvas)',
+                          border: s3Done ? '1px solid var(--bull)' : '1px solid var(--border-hairline)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                        }}
+                      >
+                        <div>
+                          <div className="type-meta" style={{ fontWeight: 700, color: s3Done ? 'var(--bull)' : 'var(--ink-primary)', marginBottom: '3px' }}>
+                            {s3Done ? '✓ ' : '③ '}观摩模式走进实盘影院
+                          </div>
+                          <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12.5px', lineHeight: 1.55 }}>
+                            先不弹窗考试，跟着贴近 K 线的白话气泡静静看盘；熟悉后再点底栏「校准」练直觉。
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onEnterCinemaObserve}
+                          className="ui-interactive type-meta"
+                          style={{
+                            alignSelf: 'flex-start',
+                            padding: '6px 11px',
+                            borderRadius: '8px',
+                            border: '1px solid var(--border-strong)',
+                            backgroundColor: 'var(--bg-surface)',
+                            color: 'var(--ink-primary)',
+                            fontWeight: 650,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          观摩进入实盘影院 →
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Hero Welcome */}
               <div
                 style={{
@@ -328,7 +516,7 @@ export function DojoHubView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSubTab('SANDBOX')}
+                    onClick={openSandbox}
                     className="ui-interactive type-meta"
                     style={{
                       display: 'inline-flex',

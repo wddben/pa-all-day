@@ -152,7 +152,7 @@ export function PlaybackDock({
         <button
           type="button"
           onClick={onToggleQuiz}
-          title="盲读反射微测验开关：关键 K 线收盘前隐藏标注，练出肌肉记忆"
+          title="盘感直觉校准开关：关闭时纯观摩陪看，开启后在关键结构处展开概率直觉对照"
           className="dock-btn dock-btn-text ui-interactive type-meta"
           style={{
             backgroundColor: quizEnabled ? 'var(--bull-soft)' : 'transparent',
@@ -160,7 +160,7 @@ export function PlaybackDock({
           }}
         >
           <HelpCircle size={15} />
-          <span className="hidden sm:inline">测验</span>
+          <span className="hidden sm:inline">校准</span>
         </button>
 
         <button

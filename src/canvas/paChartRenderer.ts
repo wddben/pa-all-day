@@ -585,7 +585,9 @@ export function renderPACandlestickFrame(
       const x1 = indexToX(tl.x1);
       const y1 = priceToY(tl.y1);
       const dx = Math.max(1, tl.x2 - tl.x1);
-      const endBar = Math.min(snap.cursorIdx + 3, tl.endIdx);
+      // Strictly causal visual clamp: never reveal a future endIdx/brokenIdx truncation ahead of cursor!
+      const causalEnd = tl.brokenIdx && tl.brokenIdx <= snap.cursorIdx ? tl.endIdx : snap.cursorIdx + 3;
+      const endBar = Math.min(snap.cursorIdx + 3, causalEnd);
       const xEnd = indexToX(endBar);
       const yEnd = priceToY(tl.y1 + (tl.y2 - tl.y1) * ((endBar - tl.x1) / dx));
       const col = tl.side > 0 ? pal.bull : pal.bear;
@@ -854,7 +856,7 @@ export function renderPACandlestickFrame(
         ctx.setLineDash([2, 2]);
         ctx.beginPath();
         ctx.moveTo(x, anchorY + (isAbove ? -5 : 5));
-        ctx.lineTo(pos.x + tw * 0.5, isAbove ? pos.y + th : pos.y);
+        ctx.lineTo(pos.x + tw * 0.5, pillCenterY < anchorY ? pos.y + th : pos.y);
         ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -1138,11 +1140,17 @@ export function renderPACandlestickFrame(
         let verdict = '';
         if (bk === 4) verdict = '连续内包 (ii) · 突破蓄势模式';
         else if (bk === 5) verdict = '内-外-内 (ioi) · 压缩突破口';
-        else if (bk === 6) verdict = `外包 K 线 · 单根双边洗盘 (${rangeAtr}×ATR)`;
+        else if (bk === 6 && isBull && bodyPct >= 55 && closePosPct >= 75)
+          verdict = `外包强阳趋势 K · 单根洗盘后多方控盘 (${rangeAtr}×ATR)`;
+        else if (bk === 6 && !isBull && bodyPct >= 55 && closePosPct <= 25)
+          verdict = `外包强阴趋势 K · 单根洗盘后空方主导 (${rangeAtr}×ATR)`;
+        else if (bk === 6) verdict = `双边外包 K 线 · 单根双边洗盘 (${rangeAtr}×ATR)`;
+        else if (bodyPct <= 25 || bk === 2) verdict = '十字星 · 单根微型震荡平衡';
+        else if (isBull && closePosPct >= 75 && bodyPct >= 55)
+          verdict = bk === 3 ? '内包强阳 K · 买盘蓄力推高' : '强多头趋势 K · 买方急迫控盘';
+        else if (!isBull && closePosPct <= 25 && bodyPct >= 55)
+          verdict = bk === 3 ? '内包强阴 K · 卖盘蓄力压低' : '强空头趋势 K · 卖方压制主导';
         else if (bk === 3) verdict = '内包 K 线 (i) · 短期平衡停顿';
-        else if (bodyPct <= 22 || bk === 2) verdict = '十字星 · 单根微型震荡平衡';
-        else if (isBull && closePosPct >= 75 && bodyPct >= 55) verdict = '强多头趋势 K · 买方急迫控盘';
-        else if (!isBull && closePosPct <= 25 && bodyPct >= 55) verdict = '强空头趋势 K · 卖方压制主导';
         else if (isBull && closePosPct >= 62 && (Math.min(bo, bc) - bl) / rng >= 0.35)
           verdict = '长下影多头拒斥 · 下方买盘托举';
         else if (!isBull && closePosPct <= 38 && (bh - Math.max(bo, bc)) / rng >= 0.35)
