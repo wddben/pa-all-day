@@ -1,0 +1,31 @@
+{
+  "name": "pa-all-day",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "PA All Day — Al Brooks 价格行为（含 ICT 实证对照）跨端肌肉记忆影院与交互式读图道场",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "data:markets": "python scripts/build_pa_markets.py",
+    "data:vault": "python scripts/build_pa_vault.py",
+    "data:all": "python scripts/build_pa_markets.py && python scripts/build_pa_vault.py"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.7",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.5.0",
+    "tailwindcss": "^4.1.7",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vite-plugin-pwa": "^1.0.0"
+  }
+}

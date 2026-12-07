@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0B0F17"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#232C3F" stroke-width="4"/>
+  <!-- Stylized Brooks EMA20 curve -->
+  <path d="M 88 358 C 165 344, 210 296, 286 244 C 344 204, 386 174, 430 144" fill="none" stroke="#D9A441" stroke-width="10" stroke-linecap="round" opacity="0.92"/>
+  <!-- 4 minimal institutional candlesticks forming a H2 pullback launch -->
+  <g stroke-linecap="round">
+    <line x1="138" y1="248" x2="138" y2="352" stroke="#0EA68C" stroke-width="8"/>
+    <rect x="122" y="268" width="32" height="62" rx="6" fill="#0EA68C"/>
+
+    <line x1="212" y1="224" x2="212" y2="328" stroke="#F04452" stroke-width="8"/>
+    <rect x="196" y="244" width="32" height="54" rx="6" fill="#F04452"/>
+
+    <line x1="286" y1="214" x2="286" y2="314" stroke="#0EA68C" stroke-width="8"/>
+    <rect x="270" y="226" width="32" height="46" rx="6" fill="#0EA68C"/>
+
+    <line x1="362" y1="126" x2="362" y2="254" stroke="#0EA68C" stroke-width="8"/>
+    <rect x="346" y="144" width="32" height="90" rx="6" fill="#0EA68C"/>
+  </g>
+</svg>

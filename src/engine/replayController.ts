@@ -1,0 +1,287 @@
+import type {
+  BiasDir,
+  MarketCycleCode,
+  PAEvent,
+  PAFvgZone,
+  PAMarketBundle,
+  PAMeasuredMove,
+  PARealm,
+  PASwingEvent,
+  PATrendline,
+  PlaybackSpeed,
+} from '../types/schema';
+
+export interface CausalPAFrameSnapshot {
+  cursorIdx: number;
+  barSettled: boolean;
+  alwaysIn: BiasDir;
+  regime: MarketCycleCode;
+  hCount: number;
+  lCount: number;
+  /** Latest confirmed PA/ICT event on THIS exact bar (masked while developing 0..99%!) */
+  currentEvent: PAEvent | null;
+  /** Most recent confirmed visible PA/ICT event up to cursorIdx */
+  latestEvent: PAEvent | null;
+  /** Visible confirmed events in recent window (<= cursorIdx and realm-filtered) */
+  visibleEvents: PAEvent[];
+  visibleSwings: PASwingEvent[];
+  activeFvgs: PAFvgZone[];
+  activeTrendlines: PATrendline[];
+  activeMeasuredMoves: PAMeasuredMove[];
+  todayMagnet: { pdh: number; pdl: number; dayOpen: number } | null;
+}
+
+export interface DirectorPacing {
+  tickDurationMs: number;
+  postCloseHoldMs: number;
+  delayMs: number;
+  paceLabel: string;
+  isKeyBeat: boolean;
+}
+
+export function isEventVisibleForLens(
+  ev: PAEvent,
+  effectiveRealm: PARealm,
+  ictLensEnabled: boolean,
+): boolean {
+  if (ev.realm === 5) {
+    return ictLensEnabled && effectiveRealm >= 5;
+  }
+  return ev.realm <= effectiveRealm;
+}
+
+/**
+ * Strictly causal frame snapshot at `cursorIdx`:
+ * - NEVER reveals any event/swing/FVG/trendline with `confirmIdx > cursorIdx`.
+ * - While the current candle is still developing (`barSettled === false`), hides close-confirmed
+ *   events on `cursorIdx` so there is ZERO intra-bar spoiler!
+ */
+export function getCausalFrameSnapshot(
+  bundle: PAMarketBundle,
+  cursorIdx: number,
+  barSettled: boolean,
+  effectiveRealm: PARealm,
+  ictLensEnabled: boolean,
+): CausalPAFrameSnapshot {
+  const { bars } = bundle;
+  const confirmedCutoff = barSettled ? cursorIdx : Math.max(0, cursorIdx - 1);
+  const windowLeft = Math.max(0, cursorIdx - 120);
+
+  const visibleEvents: PAEvent[] = [];
+  let currentEvent: PAEvent | null = null;
+  let latestEvent: PAEvent | null = null;
+
+  for (let i = 0; i < bundle.events.length; i++) {
+    const ev = bundle.events[i];
+    if (ev.confirmIdx > confirmedCutoff) break;
+    if (!isEventVisibleForLens(ev, effectiveRealm, ictLensEnabled)) continue;
+    latestEvent = ev;
+    if (ev.confirmIdx === cursorIdx && barSettled) {
+      // Prefer higher-realm / more specific event if multiple land on same bar
+      if (!currentEvent || ev.realm >= currentEvent.realm) {
+        currentEvent = ev;
+      }
+    }
+    if (ev.barIdx >= windowLeft) {
+      visibleEvents.push(ev);
+    }
+  }
+
+  const visibleSwings: PASwingEvent[] = [];
+  if (effectiveRealm >= 4) {
+    for (let i = 0; i < bundle.swings.length; i++) {
+      const sw = bundle.swings[i];
+      if (sw.confirmIdx > confirmedCutoff) break;
+      if (sw.barIdx >= windowLeft) visibleSwings.push(sw);
+    }
+  }
+
+  const activeFvgs: PAFvgZone[] = [];
+  if (effectiveRealm >= 3) {
+    for (let i = 0; i < bundle.fvgs.length; i++) {
+      const z = bundle.fvgs[i];
+      if (z.confirmIdx > confirmedCutoff) break;
+      if (!ictLensEnabled && !z.isMeasuringGap) continue;
+      const mitigatedAlready = z.mitigatedIdx !== undefined && z.mitigatedIdx <= confirmedCutoff;
+      if (!mitigatedAlready && z.endIdx >= cursorIdx - 10 && z.startIdx >= windowLeft - 25) {
+        activeFvgs.push(z);
+      } else if (ictLensEnabled && mitigatedAlready && z.startIdx >= cursorIdx - 50) {
+        // When ICT lens is explicitly ON, also keep recently mitigated FVGs in view (strictly clipped to mitigatedIdx)
+        activeFvgs.push(z);
+      }
+    }
+  }
+
+  const activeTrendlines: PATrendline[] = [];
+  if (effectiveRealm >= 4) {
+    for (let i = 0; i < bundle.trendlines.length; i++) {
+      const tl = bundle.trendlines[i];
+      if (tl.confirmIdx > confirmedCutoff) break;
+      if (tl.endIdx >= cursorIdx - 8 && tl.x2 >= windowLeft) {
+        activeTrendlines.push(tl);
+      }
+    }
+  }
+
+  const activeMeasuredMoves: PAMeasuredMove[] = [];
+  if (effectiveRealm >= 4) {
+    for (let i = 0; i < bundle.measuredMoves.length; i++) {
+      const mm = bundle.measuredMoves[i];
+      if (mm.confirmIdx > confirmedCutoff) break;
+      if (mm.endIdx >= cursorIdx && mm.aIdx >= windowLeft - 30) {
+        activeMeasuredMoves.push(mm);
+      }
+    }
+  }
+
+  let todayMagnet: { pdh: number; pdl: number; dayOpen: number } | null = null;
+  if (effectiveRealm >= 4) {
+    for (let i = 0; i < bundle.magnets.length; i++) {
+      const m = bundle.magnets[i];
+      if (cursorIdx >= m.startIdx && cursorIdx <= m.endIdx) {
+        todayMagnet = { pdh: m.pdh, pdl: m.pdl, dayOpen: m.dayOpen };
+        break;
+      }
+    }
+  }
+
+  return {
+    cursorIdx,
+    barSettled,
+    alwaysIn: bars.alwaysIn[confirmedCutoff] ?? 0,
+    regime: bars.regime[confirmedCutoff] ?? 0,
+    hCount: bars.hCount[confirmedCutoff] ?? 0,
+    lCount: bars.lCount[confirmedCutoff] ?? 0,
+    currentEvent,
+    latestEvent,
+    visibleEvents,
+    visibleSwings,
+    activeFvgs: activeFvgs.slice(-5),
+    activeTrendlines: activeTrendlines.slice(-2),
+    activeMeasuredMoves: activeMeasuredMoves.slice(-2),
+    todayMagnet,
+  };
+}
+
+/**
+ * Smart Director pacing:
+ * - Fast-forwards uneventful chop so attention stays effortlessly locked
+ * - Slows down and gives calm reading beat when a PA/ICT structure confirms
+ */
+export function computeDirectorPacing(
+  snap: CausalPAFrameSnapshot,
+  speed: PlaybackSpeed,
+  smartDirector: boolean,
+): DirectorPacing {
+  // Base candle evolution times calibrated for calm, unhurried bar-by-bar observation
+  const baseGrowMap: Record<PlaybackSpeed, number> = {
+    0.25: 3200,
+    0.5: 2000,
+    1: 1200,
+    2: 680,
+    4: 320,
+  };
+  const baseHoldMap: Record<PlaybackSpeed, number> = {
+    0.25: 1500,
+    0.5: 950,
+    1: 560,
+    2: 290,
+    4: 140,
+  };
+
+  let tickDurationMs = baseGrowMap[speed];
+  let postCloseHoldMs = baseHoldMap[speed];
+  let paceLabel = speed === 0.25 ? '0.25× 慢赏' : `${speed}× 匀速`;
+  let isKeyBeat = false;
+
+  if (smartDirector) {
+    if (snap.currentEvent) {
+      isKeyBeat = true;
+      const holdMult = snap.currentEvent.realm >= 4 ? 4.4 : 3.4;
+      postCloseHoldMs = Math.max(2000, Math.round(baseHoldMap[speed] * holdMult));
+      if (speed >= 4) {
+        tickDurationMs = 560;
+      }
+      paceLabel = `放慢细看 · ${snap.currentEvent.shortLabel}`;
+    } else if (snap.regime === 9) {
+      // Pass smoothly through dull tight trading range chop without jarring jumps
+      tickDurationMs = Math.round(tickDurationMs * 0.65);
+      postCloseHoldMs = Math.max(120, Math.round(postCloseHoldMs * 0.55));
+      paceLabel = '平稳过渡 · 紧密区间';
+    } else if (Math.abs(snap.regime) === 3) {
+      paceLabel = '脉冲推进';
+    } else {
+      paceLabel = '智能节奏';
+    }
+  }
+
+  return {
+    tickDurationMs,
+    postCloseHoldMs,
+    delayMs: tickDurationMs + postCloseHoldMs,
+    paceLabel,
+    isKeyBeat,
+  };
+}
+
+export function pickDefaultOpeningBar(bundle: PAMarketBundle, effectiveRealm: PARealm): number {
+  const minIdx = Math.max(bundle.meta.warmupEndIdx, 210);
+  const maxIdx = Math.max(minIdx + 10, bundle.meta.totalBars - 90);
+  // Start ~8 bars before a clean early event so the viewer immediately sees action unfold!
+  const target = bundle.events.find(
+    (e) => e.confirmIdx >= minIdx + 30 && e.confirmIdx <= maxIdx && e.realm <= effectiveRealm,
+  );
+  if (target) {
+    return Math.max(minIdx, target.confirmIdx - 6);
+  }
+  return minIdx + 30;
+}
+
+export function pickRandomPAStart(
+  bundle: PAMarketBundle,
+  effectiveRealm: PARealm,
+  ictLensEnabled: boolean,
+): number {
+  const minIdx = Math.max(bundle.meta.warmupEndIdx, 210);
+  const maxIdx = Math.max(minIdx + 20, bundle.meta.totalBars - 70);
+  const candidates = bundle.events.filter(
+    (e) =>
+      e.confirmIdx >= minIdx + 15 &&
+      e.confirmIdx <= maxIdx &&
+      isEventVisibleForLens(e, effectiveRealm, ictLensEnabled),
+  );
+  if (candidates.length > 0) {
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    return Math.max(minIdx, picked.confirmIdx - 8);
+  }
+  return minIdx + Math.floor(Math.random() * Math.max(1, maxIdx - minIdx));
+}
+
+/**
+ * Targeted Weakness Replay:
+ * Jumps ~7 bars BEFORE the next real-market occurrence of `coreId` so the learner watches
+ * the setup build naturally from left to right and practices muscle memory!
+ */
+export function pickTargetedCoreBar(
+  bundle: PAMarketBundle,
+  coreId: string,
+  currentCursor: number,
+): { barIdx: number; event: PAEvent } | null {
+  const indices = bundle.eventsByCore[coreId];
+  if (!indices || indices.length === 0) return null;
+
+  const minIdx = Math.max(bundle.meta.warmupEndIdx, 210);
+  const valid = indices
+    .map((idx) => bundle.events[idx])
+    .filter((e) => e && e.confirmIdx >= minIdx + 10 && e.confirmIdx < bundle.meta.totalBars - 30);
+
+  if (valid.length === 0) return null;
+
+  // Prefer an event ahead of current cursor; wrap around cleanly if at end
+  const ahead = valid.find((e) => e.confirmIdx > currentCursor + 14);
+  const chosen = ahead ?? valid[Math.floor(Math.random() * valid.length)];
+  return {
+    barIdx: Math.max(minIdx, chosen.confirmIdx - 7),
+    event: chosen,
+  };
+}

@@ -1,0 +1,21 @@
+{
+  "name": "PA All Day · 价格行为肌肉记忆影院",
+  "short_name": "PA影院",
+  "description": "价格行为实盘沉浸学习站 · 36 套真实行情回放 + 24 场流式实盘剧场 + 盲图推演与点图猎手 + 原创六卷体系",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0B0F17",
+  "theme_color": "#0B0F17",
+  "lang": "zh-CN",
+  "categories": ["education", "finance"],
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

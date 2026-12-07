@@ -1,0 +1,3374 @@
+{
+  "cores": [
+    {
+      "id": "equation",
+      "name": "交易者方程",
+      "group": "概率与资金",
+      "realm": 6,
+      "desc": "用胜率 × 回报 − 败率 × 风险判断一笔交易值不值得做",
+      "encCharts": [
+        {
+          "imgPath": "enc/5691.webp",
+          "blindPath": "enc/5691m.webp",
+          "encTitle": "Small Risk: Low Probability",
+          "hint": "区间下沿附近，价格又回到前低（蓝线）上方。有人在前低上方 1 跳挂限价买，止损在前低下方 1 跳，冒 2 跳去赚 20 跳以上。按百科的批注，这种交易大约多少时"
+        },
+        {
+          "imgPath": "enc/6351.webp",
+          "blindPath": "enc/6351m.webp",
+          "encTitle": "Small B Signal B: Small Risk so Low Probability",
+          "hint": "一段上涨之后的小楔形多头旗形（品红线和蓝线），买入信号 K 线很小（橙色箭头处），所以止损也很小。怎么提高这笔买入的成功概率？"
+        },
+        {
+          "imgPath": "enc/6278.webp",
+          "blindPath": "enc/6278m.webp",
+          "encTitle": "Big Signal Bar: Big Risk so Need Very High Probability",
+          "hint": "下跌趋势里形成楔形底（品红线），出现一根收在高点的大阳线买入信号 K 线（橙色箭头），背景不错。但这根 K 线很大，止损要 5 点。剥头皮赚 1–2 点的机会约"
+        },
+        {
+          "imgPath": "enc/4327.webp",
+          "blindPath": "enc/4327m.webp",
+          "encTitle": "Parabolic Wedge Top: Failed",
+          "hint": "开盘后强势上涨，先后出现两个楔形顶（都是第二次卖出信号，橙框），但整段上涨是一条紧密的多头通道。在第二个楔形顶卖出做波段，合理吗？"
+        },
+        {
+          "imgPath": "enc/1463.webp",
+          "blindPath": "enc/1463m.webp",
+          "encTitle": "DT Bear Flag: 40% Chance of MM Down",
+          "hint": "两天的双顶空头旗形（蓝线是两个顶和颈线）里又嵌套了一个今天的小双顶空头旗形，空头在收在低点附近的阴线下方卖（红框，遮挡线前）。按批注，这笔卖出的胜率和账怎么算？"
+        },
+        {
+          "imgPath": "enc/5211.webp",
+          "blindPath": "enc/5211m.webp",
+          "encTitle": "LH MTR: 40% Chance of Bear Trend",
+          "hint": "一段很强的多头趋势之后第一次跌到均线下方，然后反弹出一个楔形更低高点（品红线三推），现在出现一根收在低点附近、在均线下方的阴线，空头在它下方卖（遮挡线前）。这笔"
+        },
+        {
+          "imgPath": "enc/1475.webp",
+          "blindPath": "enc/1475m.webp",
+          "encTitle": "DT LH MTR: 40% Chance of Swing Down",
+          "hint": "一段多头趋势里先出现一根巨大的阴线（标“1”），随后横了很久；之后又涨回到前高附近，形成双顶更低高点，现在一根卖出信号 K 线触发（遮挡线前）。按 Brooks"
+        },
+        {
+          "imgPath": "enc/5244.webp",
+          "blindPath": "enc/5244m.webp",
+          "encTitle": "DT LH MTR: 40% Chance of Swing Down",
+          "hint": "楔形多头通道之后出现一根巨大阴线（放弃 K 线，标 1）；之后横盘两段，形成双顶更低高点（遮挡线处）。在这里卖，走出向下波段的概率大约是？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "p1_kc_0",
+          "title": "仿图 PI.1：多头段里的 High 1 / High 2，空头段里的 Low 1 / Low 2（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "ch02_kc_0",
+          "title": "高潮不等于反转：同一个买入高潮，两种结局（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch02_kc_1",
+          "title": "仿图 2.4：没有跟随的突破 K 线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch02_kc_2",
+          "title": "仿图 2.5：卖出真空与高潮底部（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch14_kc_0",
+          "title": "示意：楔形顶部里紧迫感的转移（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch14_kc_1",
+          "title": "仿图 14.3：两条通道线与收缩阶梯（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "direction-odds",
+      "name": "方向概率",
+      "group": "概率与资金",
+      "realm": 6,
+      "desc": "在趋势、区间、反转处给出合理的方向概率，不高估",
+      "encCharts": [
+        {
+          "imgPath": "enc/7357.webp",
+          "blindPath": "enc/7357m.webp",
+          "encTitle": "Tick Divergence: Failed",
+          "hint": "Emini 5 分钟图一路紧密下跌，Tick 指标出现两次更高的低点（双重背离），价格做出楔形底（箭头）。买吗？"
+        },
+        {
+          "imgPath": "enc/6383.webp",
+          "blindPath": "enc/6383m.webp",
+          "encTitle": "Good S Signal Bar: Bad Context since Small PB Bull Trend",
+          "hint": "小回调多头趋势里，接连两次出现很强的卖出信号 K 线，构成楔形顶（橙色箭头）。做空吗？"
+        },
+        {
+          "imgPath": "enc/6331.webp",
+          "blindPath": "enc/6331m.webp",
+          "encTitle": "Good S Signal Bar: Bad Context",
+          "hint": "收盘前，均线附近一段紧密区间（蓝框）里出现一个小双顶和一根不错的卖出信号 K 线（红箭头）。假设空头的胜率有 70%，做空吗？"
+        },
+        {
+          "imgPath": "enc/6310.webp",
+          "blindPath": "enc/6310m.webp",
+          "encTitle": "B Signal Bars: Tight Bear Channel so Do Not B with Stops",
+          "hint": "开盘向下跳空后反弹，做出一个更高高点双顶空头旗形（红线），之后一路小回调下跌。图上出现好几根买入信号 K 线（绿箭头）。在它们上方用止损单买吗？"
+        },
+        {
+          "imgPath": "enc/4958.webp",
+          "blindPath": "enc/4958m.webp",
+          "encTitle": "Strong Bear BO: Measured Move Up, Based on Bodies",
+          "hint": "开盘先涨，然后一串大阴线强势向下突破，收在低点附近（棕色区域）。之后在均线下方向上反转（遮挡线前）。按 20B，这次强势向下突破可能引出什么？"
+        },
+        {
+          "imgPath": "enc/4917.webp",
+          "blindPath": "enc/4917m.webp",
+          "encTitle": "Measured Move Down: From Strong Move Up",
+          "hint": "昨天收盘前一串阳线收在高点附近（多头意外，棕色区域），今天开盘在附近横着（遮挡线前）。按批注，这串阳线引出等距的方向大约是？"
+        },
+        {
+          "imgPath": "enc/8559.webp",
+          "blindPath": "enc/8559m.webp",
+          "encTitle": "Breakout below Wedge Bottom: 50% Chance of MM Down",
+          "hint": "一段多头之后转为下跌，形成楔形下跌（下方品红虚线），现在向下突破了楔形的底部，空头在突破 K 线下方卖（遮挡线前）。按批注，这次突破走出等距的概率大约是？"
+        },
+        {
+          "imgPath": "enc/5998.webp",
+          "blindPath": "enc/5998m.webp",
+          "encTitle": "Bear Reversal Day: Parabolic Wedge Top at MM Target",
+          "hint": "日线：一个区间之后，一根巨大的阳线向上突破了过去 6 个月的高点（棕色），下一根是阴线、向下反转的尝试（遮挡线前）。按批注，这根意外 K 线之后怎么看？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "intro_kc_0",
+          "title": "仿图 I.2：利好高开后的反转（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "intro_kc_1",
+          "title": "强与弱：同样是新高（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "intro_kc_2",
+          "title": "K 线计数：多头趋势里的 High 1 与 High 2（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch01_kc_0",
+          "title": "仿图 1.1：强趋势 → 紧密区间 → 假突破 → 强趋势（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-ch25_kc_0",
+          "title": "一笔 High 2 的交易者方程：每根 K 线从现价重算（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-ch25_kc_1",
+          "title": "趋势型震荡日：概率短暂升高的三个时刻（示意数据，仿图 25.2 结构）",
+          "steps": 6
+        }
+      ]
+    },
+    {
+      "id": "calibration",
+      "name": "概率校准与日志",
+      "group": "概率与资金",
+      "realm": 5,
+      "desc": "用样本、日志和随机基准检验自己和作者的数字",
+      "encCharts": [
+        {
+          "imgPath": "enc/8313.webp",
+          "blindPath": "enc/8313m.webp",
+          "encTitle": "Expanding Triangle Bottom: Big Bear BO, Need 2\" B Signal",
+          "hint": "空头趋势里一个扩张三角形底（蓝线），最后一推是两根大阴线，接着是一根小阴线十字星（绿色箭头，遮挡线前）。在它上方买？"
+        },
+        {
+          "imgPath": "enc/5184.webp",
+          "blindPath": "enc/5184m.webp",
+          "encTitle": "LH MTR: Head and Shoulders Top after Wedge Top",
+          "hint": "一个楔形顶（紫色虚线，三推）之后先跌了一段，回调到右肩（蓝色箭头）；头之后和右肩处都出现过卖出信号（红框）。下方绿色虚线是左肩和头之间的低点（遮挡线前）。接下来"
+        },
+        {
+          "imgPath": "enc/8430.webp",
+          "blindPath": "enc/8430m.webp",
+          "encTitle": "Minor Reversal Up: Becomes Major (V-Bottom) 30% of Time",
+          "hint": "Emini 日线：连续 10 根阴线的紧密空头通道，底部一个次要的抛物线楔形，一根阳线（绿框），只回调了一根。按“紧密通道之后多半只是次要反转”，你会怎么定性这"
+        },
+        {
+          "imgPath": "enc/1075.webp",
+          "blindPath": "enc/1075m.webp",
+          "encTitle": "19-Bar Bull Micro Channel: Buy 1*t Reversal Down",
+          "hint": "一个极窄的开盘区间之后，大楔形底的向下失败突破引出一段 19 根的多头微型通道（右侧被遮住）。现在出现第一次向下反转。做什么？"
+        },
+        {
+          "imgPath": "enc/5944.webp",
+          "blindPath": "enc/5944m.webp",
+          "encTitle": "Reasonable Buy: Then Disappointment Bar",
+          "hint": "长时间窄幅区间之后一段抛物线楔形上涨，趋势后期出现一根大阳线；你在它的收盘买了（合理的买收盘）。下一根是失望 K 线（右侧被遮住）。按 Brooks，接下来最可"
+        },
+        {
+          "imgPath": "enc/6454.webp",
+          "blindPath": "enc/6454m.webp",
+          "encTitle": "B The Close Bulls: Could Not Avoid Loss",
+          "hint": "一笔合理的买收盘（左上绿框），下一根就是让人失望的阴线；很多多头想在保本附近出，但价格一直没回到入场价。之后一些多头在一根收在高点的阳线上方加仓（橙框），反弹到"
+        },
+        {
+          "imgPath": "enc/4916.webp",
+          "blindPath": "enc/4916m.webp",
+          "encTitle": "Gap: Measuring Gap or Exhaustion Gap",
+          "hint": "一段宽空头通道里，先有一根大阴线跌破一个小区间（第一个红箭头），后来又出现一次（第二个红箭头，决策点）。Brooks 对第二次突破的判断是？"
+        },
+        {
+          "imgPath": "enc/1257.webp",
+          "blindPath": "enc/1257m.webp",
+          "encTitle": "Double Bottom Bull Flag: DB Test of BO Point",
+          "hint": "开盘急跌后进入一个很长的区间，右侧一段小下跌（第二段是楔形）回到前面一个紧密区间的上沿，做出双底（决策点）。这是什么形态？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch13_kc_0",
+          "title": "仿图 13.1：一组越来越平的趋势线（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch13_kc_1",
+          "title": "仿图 13.7：被反复测试的空头趋势线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-r1_kc_0",
+          "title": "综合演练：从区间到突破、回测、通道、高潮，再回到新区间（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "rg-ch25_kc_0",
+          "title": "一笔 High 2 的交易者方程：每根 K 线从现价重算（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-ch25_kc_1",
+          "title": "趋势型震荡日：概率短暂升高的三个时刻（示意数据，仿图 25.2 结构）",
+          "steps": 6
+        },
+        {
+          "id": "rv-r1_kc_0",
+          "title": "综合演练：连续高潮、测试的动能、三推更高高点与更低高点第二次入场（示意数据）",
+          "steps": 6
+        }
+      ]
+    },
+    {
+      "id": "sizing-stops",
+      "name": "仓位与止损",
+      "group": "概率与资金",
+      "realm": 6,
+      "desc": "按止损倒推仓位，把止损放在前提失效的地方",
+      "encCharts": [
+        {
+          "imgPath": "enc/3669.webp",
+          "blindPath": "enc/3669m.webp",
+          "encTitle": "Strong Bull Trend From The Open: Buy for Any Reason",
+          "hint": "大幅向上跳空开盘后，第一根是阴线，随后连续阳线上涨，回调很小，几乎每一根都收在高点附近。你在第 10 根左右才看到。怎么做？"
+        },
+        {
+          "imgPath": "enc/6949.webp",
+          "blindPath": "enc/6949m.webp",
+          "encTitle": "Stop Wide: Trade Small or Wait",
+          "hint": "上午一直窄幅下跌，接近午盘时突然出现一根巨大的阳线向上突破，后面又是几根阳线。你想买，可按价格行为，止损要放在这根大阳线的底部下方，非常远。怎么办？"
+        },
+        {
+          "imgPath": "enc/238.webp",
+          "blindPath": "enc/238m.webp",
+          "encTitle": "Always In Long (AIL): Bulls Buy above Flags",
+          "hint": "一段小回调多头趋势，绿框是一个个买点（High 1、High 2、楔形多头旗形），黑色短横线是两个更高低点。最近一次在顶部的停顿（箭头处）里，蓝框是一个出场的位"
+        },
+        {
+          "imgPath": "enc/5704.webp",
+          "blindPath": "enc/5704m.webp",
+          "encTitle": "50% Pullback: From Bull Surprise",
+          "hint": "开盘一根重大多头意外 K 线（橙色箭头）；之后回调跌到约这根 K 线的一半（蓝色点线）。为什么很多交易者在这里买，而不是在那根大阳线的收盘？"
+        },
+        {
+          "imgPath": "enc/470.webp",
+          "blindPath": "enc/470m.webp",
+          "encTitle": "Breakout below Wedge Bottom Failed: LL MTR",
+          "hint": "一段空头通道里，两次楔形底的尝试都失败了（品红箭头），市场又跌破楔形底部；现在在楔形底下方出现第二次向上反转（遮挡线前）。按 Brooks，楔形底被跌破、多头止"
+        },
+        {
+          "imgPath": "enc/6333.webp",
+          "blindPath": "enc/6333m.webp",
+          "encTitle": "Big Buy Signal Bar in TR: Big Bar, Big Risk, Do Not Trade",
+          "hint": "区间里：大反弹之后一次深回调（两根大阴线），然后一根巨大的阳线收在高点附近，形成更高低点。在它上方买、止损在它下方。该怎么做？"
+        },
+        {
+          "imgPath": "enc/6344.webp",
+          "blindPath": "enc/6344m.webp",
+          "encTitle": "Small Buy Signal Bar: Need Wide Stop",
+          "hint": "卖出高潮里出现内包-内包（ii），在一根很小的买入信号 K 线上方买。止损放在它下方，只冒几跳。怎么看这笔交易？"
+        },
+        {
+          "imgPath": "enc/6352.webp",
+          "blindPath": "enc/6352m.webp",
+          "encTitle": "Small B Signal Bar: Don’t Use Tight Stop",
+          "hint": "强上涨之后三根内包 K 线（iii），突破模式。一根小阳线作信号 K 线，你在它上方买。止损放在哪里更合理？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch02_kc_0",
+          "title": "高潮不等于反转：同一个买入高潮，两种结局（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch02_kc_1",
+          "title": "仿图 2.4：没有跟随的突破 K 线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch02_kc_2",
+          "title": "仿图 2.5：卖出真空与高潮底部（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch08_kc_0",
+          "title": "示意：第 3 分钟的「强反转 K 线」，收盘时变成一根阴线（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch11_kc_0",
+          "title": "仿图 11.1：从 bar 7 才看到这张图的人怎么追（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "r1_kc_0",
+          "title": "Part I 综合演练：空头脉冲 → 弱信号 → 高潮 → 外包 K 线二次入场 → 两段式反弹（示意数据）",
+          "steps": 8
+        }
+      ]
+    },
+    {
+      "id": "management",
+      "name": "交易管理与止盈",
+      "group": "概率与资金",
+      "realm": 6,
+      "desc": "入场后按方程移止损、定目标、决定拿住还是离场",
+      "encCharts": [
+        {
+          "imgPath": "enc/240.webp",
+          "blindPath": "enc/240m.webp",
+          "encTitle": "If Exit, but Still AIL: Buy Again above Bull Bar",
+          "hint": "开盘一段上涨，冲成抛物线楔形顶（品红线，可能是当天高点）。然后一根阴线（蓝框是它的低点），下一根是收在中点上方的阳线（黄框是它的高点）。你已在阴线下方平了多单。"
+        },
+        {
+          "imgPath": "enc/249.webp",
+          "blindPath": "enc/249m.webp",
+          "encTitle": "Always In Short: If Exit, S below Bear Bar Closing near Its L",
+          "hint": "开盘的强空头突破让市场 Always In 做空。下跌途中，一根阳线（蓝框是它的高点）让你在它上方平了空单；下一根是收在低点附近的阴线（红框）。接下来？"
+        },
+        {
+          "imgPath": "enc/1923.webp",
+          "blindPath": "enc/1923m.webp",
+          "encTitle": "S Climax: Bears Will Take Profits so Exhaustion Gap Likely",
+          "hint": "开盘后连续 5 根“卖收盘”式的阴线，然后来了一根巨大的阴线。空头最可能怎么做？"
+        },
+        {
+          "imgPath": "enc/1991.webp",
+          "blindPath": "enc/1991m.webp",
+          "encTitle": "Exhaustive Buy Climax: Led to Profit Taking for 15 Bars",
+          "hint": "多头趋势走了约 20 根，出现整段最大的突破，接着一根阴线反转向下。多头和空头接下来会怎样？"
+        },
+        {
+          "imgPath": "enc/4966.webp",
+          "blindPath": "enc/4966m.webp",
+          "encTitle": "MM Up: Based on Bodies of Major Bull Surprise Breakout",
+          "hint": "横了一整天，FOMC 之后先出现低点更低的双底，然后一根大阳线远远突破当天高点，紧接着又一根收在高点附近的大阳线。多头的最低目标怎么估？"
+        },
+        {
+          "imgPath": "enc/4974.webp",
+          "blindPath": "enc/4974m.webp",
+          "encTitle": "MM Up: Based on Actual and Initial Risk",
+          "hint": "同一张图的两种算法：左边按“实际风险”量等距，右边按“初始风险”量等距。两个目标哪个更远？为什么？"
+        },
+        {
+          "imgPath": "enc/6625.webp",
+          "blindPath": "enc/6625m.webp",
+          "encTitle": "Small PB Bull Trend: Minor Reversal, Then TR, Then MTR",
+          "hint": "一段不算强的小回调多头趋势之后出现楔形顶，一次强的次要反转跌了十几根，然后横盘回升。现在市场只比前高高出一跳，接着一根阴线。下一步该怎么看？"
+        },
+        {
+          "imgPath": "enc/6924.webp",
+          "blindPath": "enc/6924m.webp",
+          "encTitle": "Stopped Out Twice: Do Not Take 3 Signal Since Channel",
+          "hint": "昨天的更高低点附近，在楔形多头旗形、一根收在高点的大阳线上方买。被止损了；随后再买，又被止损第二次。现在出现第三个买入信号。该怎么做？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch05_kc_0",
+          "title": "能用与不能用：同一段行情里的两根「多头反转 K 线」（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch05_kc_1",
+          "title": "仿图 5.3：一根阴线反转了十几根 K 线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch18_kc_0",
+          "title": "仿图 18.1：高盛强趋势日，一笔波段交易从入场到离场（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "r3_kc_0",
+          "title": "Part III 综合演练：从开盘突破到两段式修正（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "rg-ch02_kc_0",
+          "title": "强突破：清单上的特征一条条出现（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-ch02_kc_1",
+          "title": "弱突破：卖方很快出现（示意数据，前 14 根与上图相同）",
+          "steps": 3
+        }
+      ]
+    },
+    {
+      "id": "scaling",
+      "name": "分批与加码",
+      "group": "概率与资金",
+      "realm": 6,
+      "desc": "知道什么时候可以分批建仓、分批止盈、顺势加码，什么时候是在摊平",
+      "encCharts": [
+        {
+          "imgPath": "enc/595.webp",
+          "blindPath": "enc/595m.webp",
+          "encTitle": "Disappointed Buy The Close Bulls: Avoided Loss",
+          "hint": "一段楔形上涨的顶部，一根合理的追收盘阳线（绿框），你在它的收盘买了。下一根是收在低点附近的阴线（红框）。最好的处理是？"
+        },
+        {
+          "imgPath": "enc/7864.webp",
+          "blindPath": "enc/7864m.webp",
+          "encTitle": "TR: BL, S H, Use Wide Stops, Scale In, Scalp",
+          "hint": "开盘后每隔几根 K 线就反转一次，出现几个 3–5 根的紧密区间（浅蓝框），影线很长，没有连续的大趋势 K 线。今天怎么做？"
+        },
+        {
+          "imgPath": "enc/6921.webp",
+          "blindPath": "enc/6921m.webp",
+          "encTitle": "If Selling L C in TR: Need Wide Stops and Scale In (Better to Fade)",
+          "hint": "区间里，5 根阴线把价格打到新低，最后一根收在低点附近（箭头）。要卖这个收盘吗？"
+        },
+        {
+          "imgPath": "enc/5963.webp",
+          "blindPath": "enc/5963m.webp",
+          "encTitle": "Reasonable Buy: Scale in Lower and Expect Test Back Up",
+          "hint": "在均线下方，一个 ii 之后的阴线信号 K 线，你在它上方的阳线上方买了（箭头处）。之后跌了几根，然后出现一根收在高点附近的阳线（遮挡线前）。怎么做？"
+        },
+        {
+          "imgPath": "enc/6430.webp",
+          "blindPath": "enc/6430m.webp",
+          "encTitle": "Scale-In Bulls: Avoided a Loss",
+          "hint": "开盘强势上涨，第一次回调到均线（20 根以来第一次，也是约 50% 回调），多头在那里买。之后却向下突破，有些多头没走，在一根收在高点附近的阳线上方又加买了一笔"
+        },
+        {
+          "imgPath": "enc/6876.webp",
+          "blindPath": "enc/6876m.webp",
+          "encTitle": "Disappointed S The Close Bears: Scaled In, Avoided Loss",
+          "hint": "很强的多头趋势里连续 5 根阳线之后，有空头在一根阴线的高点卖出（左边红框）；市场继续涨，又有空头在更高处一根阴线下方加卖（右边红框，遮挡线前）。这些空头最可能"
+        },
+        {
+          "imgPath": "enc/5951.webp",
+          "blindPath": "enc/5951m.webp",
+          "encTitle": "Reasonable Buy: 80% of Avoiding Loss If Scale In",
+          "hint": "强阳线收盘处买（Buy The Close 多头趋势），随后一根大外包阴线收在多头趋势底部下方，多头在新低离场。之后形成楔形底，两根阳线收在高点附近。分批加仓的"
+        },
+        {
+          "imgPath": "enc/5965.webp",
+          "blindPath": "enc/5965m.webp",
+          "encTitle": "Scale In Bulls: Make Profit",
+          "hint": "昨天强涨，今天急跌成抛物线楔形，一根好的买入信号 K 线，你买了 1 张（合理买点）。市场又跌了约 3 点，你在一根阳线上方再买 1 张，之后市场回到第一笔入场"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch03_kc_0",
+          "title": "仿图 3.1：失败突破 → 脉冲 → 通道 → 回到起点 → 突破新高（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "ch21_kc_0",
+          "title": "仿图 21.1：脉冲、缺口测试、三推楔形通道、回到通道起点（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch21_kc_1",
+          "title": "仿图 21.8：三次连续卖出高潮，然后反转（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-ch26_kc_0",
+          "title": "空头趋势里分批买新低：半仓在前低，半仓低 2 点，回到原始入场价全平（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-ch30_kc_0",
+          "title": "示意：做空后 2 倍风险平一半、3 倍平四分之一、最后四分之一等强买入信号（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-ch31_kc_0",
+          "title": "示意：均线回调分批买，在第一档价格全平（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "scalp-swing",
+      "name": "剥头皮与波段",
+      "group": "概率与资金",
+      "realm": 6,
+      "desc": "按胜率、成本和周期选择剥头皮还是波段",
+      "encCharts": [
+        {
+          "imgPath": "enc/7200.webp",
+          "blindPath": "enc/7200m.webp",
+          "encTitle": "Swing Trades: 90% of Days Have at Least One",
+          "hint": "最近平均日波幅约 50 点（200 跳）。下跌后出现更高低点 MTR，你在一根收在高点附近的阳线上方买入，打算拿波段。合理的波段目标是？"
+        },
+        {
+          "imgPath": "enc/7202.webp",
+          "blindPath": "enc/7202m.webp",
+          "encTitle": "Swing: Test of Entry Price",
+          "hint": "开盘做出楔形底，买入信号 K 线的顶部有影线。你在它上方买入，打算拿波段。几根 K 线后价格回落，回到入场价附近。怎么办？"
+        },
+        {
+          "imgPath": "enc/7204.webp",
+          "blindPath": "enc/7204m.webp",
+          "encTitle": "Swing Trading: Failed Long Led to End of Day Liquidation",
+          "hint": "楔形下方的失败突破后，一根收在高点附近的大阳线，合理的波段买入，目标 20 点（需要涨 82 跳）。4 个小时过去，只走了约 75%，K 线越来越重叠，离收盘不"
+        },
+        {
+          "imgPath": "enc/226.webp",
+          "blindPath": "enc/226m.webp",
+          "encTitle": "Swing Trades and Scalps",
+          "hint": "左图是波段，右图是剥头皮。按 Brooks 的总结，哪一组描述属于成功的剥头皮？"
+        },
+        {
+          "imgPath": "enc/1579.webp",
+          "blindPath": "enc/1579m.webp",
+          "encTitle": "Exit Losing Long Trade: If Bears Can Make Scalp",
+          "hint": "多头趋势里你拿着多单，原始止损远在下方。顶部先出现买入高潮里的 ii，接着一根收在低点附近的阴线。怎么处理？"
+        },
+        {
+          "imgPath": "enc/7217.webp",
+          "blindPath": "enc/7217m.webp",
+          "encTitle": "10% of Days: No Swing That Is 40% of Average Day’s Range",
+          "hint": "今天是小区间日，波幅只有 41 点，平均约 50 点。尾盘前一段上涨后出现反转向下，你还拿着早上的波段多单。怎么办？"
+        },
+        {
+          "imgPath": "enc/2702.webp",
+          "blindPath": "enc/2702m.webp",
+          "encTitle": "Trading Range Day: Scalpers Only",
+          "hint": "今天一整天来回反转：几个楔形、两次假突破，当日振幅只有约 0.5%。这种日子用什么方式交易？"
+        },
+        {
+          "imgPath": "enc/8772.webp",
+          "blindPath": "enc/8772m.webp",
+          "encTitle": "Wedge Top Failed: Bull BO after Just One Leg Down",
+          "hint": "多头趋势里出现楔形顶（红箭头），之后连续 5 根阴线回到均线（红框到橙框）。按“楔形顶之后通常两段下跌”，现在继续做空吗？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch18_kc_0",
+          "title": "仿图 18.1：高盛强趋势日，一笔波段交易从入场到离场（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "rg-ch24_kc_0",
+          "title": "同一个 High 2 入场：剥头皮 vs 波段（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rv-ch16_kc_0",
+          "title": "示意：同一根大阳线的收盘，多头买、空头卖，两边都赚（ES 点数，一跳 0.25，示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "vc-03_kc_0",
+          "title": "示意：60 分钟 EURUSD，区间向下突破后卖收盘——同一笔，剥头皮还是波段（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "vc-06_kc_0",
+          "title": "示意：8 根阳线之后的楔形顶（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "vc-31_kc_0",
+          "title": "示意：同一笔买收盘，剥头皮与波段两种管理（示意数据）",
+          "steps": 7
+        }
+      ]
+    },
+    {
+      "id": "orders",
+      "name": "订单与成交",
+      "group": "概率与资金",
+      "realm": 6,
+      "desc": "选对止损单、限价单，读懂成交背后是谁",
+      "encCharts": [
+        {
+          "imgPath": "enc/7635.webp",
+          "blindPath": "enc/7635m.webp",
+          "encTitle": "Trap: 11 Tick, 21 Tick Traps in Forex, Stocks, Commodities",
+          "hint": "外汇剥头皮常做 10 pip。你在一根卖出信号 K 线低点下方 1 pip 用止损单卖出，想赚 10 pip。市场至少要跌到信号 K 线低点下方多少，你的止盈限"
+        },
+        {
+          "imgPath": "enc/7631.webp",
+          "blindPath": "enc/7631m.webp",
+          "encTitle": "21-Tick Bull Trap: Bull Scalpers Needed 22 Ticks",
+          "hint": "上升趋势里，均线附近出现楔形多头旗形，你在信号 K 线上方用止损单买入，计划剥头皮 20 跳（5 点）。左上方有一个更低的高点。最该提防的是？"
+        },
+        {
+          "imgPath": "enc/5625.webp",
+          "blindPath": "enc/5625m.webp",
+          "encTitle": "Orders for entry: Stop or limit orders?",
+          "hint": "同一天的两段：左边蓝框连续趋势 K 线、重叠少；右边橙框阴阳交替、重叠多、影线大。各用什么订单进场？"
+        },
+        {
+          "imgPath": "enc/6936.webp",
+          "blindPath": "enc/6936m.webp",
+          "encTitle": "Breakeven Stop in Bull: Bulls Will Not Allow It Hit Twice",
+          "hint": "多头趋势里你在信号 K 线高点上方买入（左边绿框），止损移到了保本。之前价格曾跌到你的入场价下方一跳（绿箭头），随后创出新高。现在价格又一次跌回你的保本止损附近"
+        },
+        {
+          "imgPath": "enc/6935.webp",
+          "blindPath": "enc/6935m.webp",
+          "encTitle": "BO Test: Missed Breakeven Stop by 1 Tick so Perfect Test",
+          "hint": "开盘后向上突破（绿框是买入信号 K 线）。第一次回测跌破信号 K 线高点 1 跳（红箭头），打掉了放在入场价的保本止损；第二次回测停在信号 K 线高点上方 2 "
+        },
+        {
+          "imgPath": "enc/7630.webp",
+          "blindPath": "enc/7630m.webp",
+          "encTitle": "Trap: 16 Tick Trap",
+          "hint": "开盘后一个双顶，红框是一根强卖出信号 K 线。之后一根大阴线跌到信号 K 线下方正好 16 跳（红线），下一根向上。想赚 4 点（通常要跌到约 18 跳才成交）"
+        },
+        {
+          "imgPath": "enc/5826.webp",
+          "blindPath": "enc/5826m.webp",
+          "encTitle": "PB: Buy Bull Trend Line with Limit Order",
+          "hint": "多头趋势里，几次回调落到多头趋势线（橙线、蓝线、紫线）附近；粉色框和绿色框分别标出了一种入场。它们各是什么？"
+        },
+        {
+          "imgPath": "enc/4685.webp",
+          "blindPath": "enc/4685m.webp",
+          "encTitle": "LOM Limit Order Market: B below, S above, Scalp",
+          "hint": "这是一张区间日的图，洋红色横线从前高（前低）连到后来的红框（绿框）。图上标出的交易者在做什么？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "intro_kc_0",
+          "title": "仿图 I.2：利好高开后的反转（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "intro_kc_1",
+          "title": "强与弱：同样是新高（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "intro_kc_2",
+          "title": "K 线计数：多头趋势里的 High 1 与 High 2（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "p1_kc_0",
+          "title": "仿图 PI.1：多头段里的 High 1 / High 2，空头段里的 Low 1 / Low 2（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "ch04_kc_0",
+          "title": "做单 K 线 → 信号 K 线 → 入场 K 线 → 跟随延续（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch15_kc_0",
+          "title": "示意：一条多头通道的一生（示意数据）",
+          "steps": 6
+        }
+      ]
+    },
+    {
+      "id": "costs",
+      "name": "市场、合约与成本",
+      "group": "概率与资金",
+      "realm": 6,
+      "desc": "换算点值、跳数和成本，选适合自己的市场",
+      "encCharts": [
+        {
+          "imgPath": "enc/198.webp",
+          "blindPath": "enc/198m.webp",
+          "encTitle": "Trading Range Day: Scalpers Only",
+          "hint": "一整天的 5 分钟图：多次楔形顶、楔形底，很多反转，价格一直在一条水平线上下（图中虚线），日波幅很小。这种日子，什么方法最合理？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch09_kc_0",
+          "title": "正着看：一个「多头旗形」？（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "ch09_kc_1",
+          "title": "翻过来看（相当于反向 ETF，示意数据）",
+          "steps": 2
+        },
+        {
+          "id": "rg-ch27_kc_0",
+          "title": "止损单入场：线 A、B、C 与止损收紧（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "rv-ch12_kc_0",
+          "title": "示意：SPY 一跳止损被扫出 vs 留足三跳与波段持有（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rv-ch16_kc_0",
+          "title": "示意：同一根大阳线的收盘，多头买、空头卖，两边都赚（ES 点数，一跳 0.25，示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "vc-01_kc_0",
+          "title": "示意：一根完整多头波段里的核心术语地图（示意数据）",
+          "steps": 6
+        }
+      ]
+    },
+    {
+      "id": "discipline",
+      "name": "纪律与心态",
+      "group": "概率与资金",
+      "realm": 6,
+      "desc": "用不做清单过滤交易，连赢连亏时守住规则",
+      "encCharts": [
+        {
+          "imgPath": "enc/5930.webp",
+          "blindPath": "enc/5930m.webp",
+          "encTitle": "FOMC: Wait for Consecutive Trend Bars",
+          "hint": "太平洋时间 11 点 FOMC 公告。公告那根是阳线，之后 7 根 K 线横着走、方向不明。现在该怎么做？"
+        },
+        {
+          "imgPath": "enc/7038.webp",
+          "blindPath": "enc/7038m.webp",
+          "encTitle": "Major Bull Surprise: After FOMC Report",
+          "hint": "横了一整天的紧密区间，FOMC 公告那根 K 线（橙框）在一根 K 线里同时创出当日新低和新高，收在高点附近。下一步？"
+        },
+        {
+          "imgPath": "enc/1120.webp",
+          "blindPath": "enc/1120m.webp",
+          "encTitle": "Flash Crash 2010, 9%: Extremely Big Bars, Don’t Trade",
+          "hint": "2010 年 5 月 6 日的 Emini 5 分钟图。上午一路缓跌，中午前后突然连续出现巨大的阴线，K 线是平时的好几倍。你在场外。怎么做？"
+        },
+        {
+          "imgPath": "enc/1571.webp",
+          "blindPath": "enc/1571m.webp",
+          "encTitle": "End of Month, Quarter: Huge Volume in Last 10 Seconds",
+          "hint": "周五，也是月末、季末的最后一天。Emini 多头趋势后在高位震荡，离收盘（太平洋时间 13:00）还有一个多小时。按百科的批注，最后几分钟要注意什么？"
+        },
+        {
+          "imgPath": "enc/6319.webp",
+          "blindPath": "enc/6319m.webp",
+          "encTitle": "Good B Signal Bar: Tight Bear Channel so Bad Context",
+          "hint": "开盘后一段紧密空头通道沿均线下行。出现两根不错的买入信号 K 线（浅蓝框）：收在高点附近、实体合理。在它们上方买吗？"
+        },
+        {
+          "imgPath": "enc/4210.webp",
+          "blindPath": "enc/4210m.webp",
+          "encTitle": "Wedge Top: Wait for Strong S Signal bar",
+          "hint": "开盘后楔形上涨到顶，顶部是两根阳线，接着做出一个小双顶（DT）。在哪里卖更好？"
+        },
+        {
+          "imgPath": "enc/7499.webp",
+          "blindPath": "enc/7499m.webp",
+          "encTitle": "Tight Trading Range at 12:45 pm PT: Wait for Tomorrow",
+          "hint": "太平洋时间 12:45（离收盘 30 分钟），已经有 4 根以上 K 线挤在一个紧密区间里（浅蓝框）。在区间突破时追进去吗？"
+        },
+        {
+          "imgPath": "enc/6402.webp",
+          "blindPath": "enc/6402m.webp",
+          "encTitle": "Small Sell Signal Bar: Use Wider Stop",
+          "hint": "5 分钟图：强多头趋势后期，一个 ii（连续内包线）出现在买入高潮里，卖出信号 K 线很小（红色）。若做空，止损放在哪里？这笔交易最该记住什么？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch04_kc_0",
+          "title": "做单 K 线 → 信号 K 线 → 入场 K 线 → 跟随延续（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch15_kc_0",
+          "title": "示意：一条多头通道的一生（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch15_kc_1",
+          "title": "示意：紧密空头通道的第一次突破，与更好的买点（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-ch11_kc_0",
+          "title": "第一次回调序列：一级比一级深，直到主要趋势线被突破（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "rg-ch22_kc_0",
+          "title": "趋势延续日：强开盘 → 数小时紧密区间 → 顺势突破、一根失败、突破后回调 → 第二段 ≈ 第一段（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-ch22_kc_1",
+          "title": "铁丝网：均线回调、大部分在均线上方 → 失败的 Low 2 与 High 2 → 趋势 K 线突破 → 逆势单与反手单（示意数据）",
+          "steps": 5
+        }
+      ]
+    },
+    {
+      "id": "strength",
+      "name": "强弱打分",
+      "group": "K 线与入场",
+      "realm": 1,
+      "desc": "从 K 线、脉冲和回调里数出强弱证据，按背景要求强度",
+      "encCharts": [
+        {
+          "imgPath": "enc/1349.webp",
+          "blindPath": "enc/1349m.webp",
+          "encTitle": "Doji in Bull Trend: Might soon Evolve into TR",
+          "hint": "强多头里第一次出现一根实体很小、上下都有影线的十字星（箭头）。它最常预示什么？"
+        },
+        {
+          "imgPath": "enc/7351.webp",
+          "blindPath": "enc/7351m.webp",
+          "encTitle": "Sell Climax: Tick and Volume Divergence",
+          "hint": "Emini 1 分钟图，连续卖出高潮后形成楔形底，价格一次比一次低；下方的成交量却一次比一次少（Tick 指标也是更高的低点）。这说明什么？"
+        },
+        {
+          "imgPath": "enc/1809.webp",
+          "blindPath": "enc/1809m.webp",
+          "encTitle": "FOMC: 20 Point Tall Doji",
+          "hint": "FOMC 公告那根 K 线（蓝框）先大涨，收盘却回到开盘附近，成了一根 20 点高的阴线十字星。之后几根冲上去测试它的高点。接下来最可能？"
+        },
+        {
+          "imgPath": "enc/7017.webp",
+          "blindPath": "enc/7017m.webp",
+          "encTitle": "Surprise Bar Up: Expect 2 Legs Up",
+          "hint": "一段很长的空头通道末端，嵌套的抛物线楔形之后，突然出现一根对空头趋势来说过大的阳线（蓝框）。接下来最可能？"
+        },
+        {
+          "imgPath": "enc/7101.webp",
+          "blindPath": "enc/7101m.webp",
+          "encTitle": "Bear Surprise: Big Doji Bar",
+          "hint": "买入高潮的顶部，出现一根很高的十字星（红框）：实体很小，但从顶到底的幅度很大。它意味着什么？"
+        },
+        {
+          "imgPath": "enc/1833.webp",
+          "blindPath": "enc/1833m.webp",
+          "encTitle": "Bull Breakout and Doji Follow-Through: Bull Trend",
+          "hint": "开盘第一根是阳线、收在中点上方；第二根是跟进 K 线，一根标准十字星，开盘等于收盘。这对开盘的多头趋势意味着什么？"
+        },
+        {
+          "imgPath": "enc/5851.webp",
+          "blindPath": "enc/5851m.webp",
+          "encTitle": "Bad Selling Pressure: Bull Trend Reversal Likely",
+          "hint": "开盘后急涨，然后一段空头趋势（粉色区），跌回开盘附近，最后一段是三推的楔形。细看这段下跌：只有两根像样的卖出信号 K 线，大多数 K 线下面都有影线。现在楔形第"
+        },
+        {
+          "imgPath": "enc/5855.webp",
+          "blindPath": "enc/5855m.webp",
+          "encTitle": "Buying Pressure: B Close of Every Big Bear Bar",
+          "hint": "一个震荡的区间日。到目前为止出现过好几根收在低点附近的大阴线（绿色标记的位置），每一根之后市场都没有继续往下。现在又一根阴线收在低点附近、正好在均线一带。怎么做"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch02_kc_0",
+          "title": "高潮不等于反转：同一个买入高潮，两种结局（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch02_kc_1",
+          "title": "仿图 2.4：没有跟随的突破 K 线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch02_kc_2",
+          "title": "仿图 2.5：卖出真空与高潮底部（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch08_kc_0",
+          "title": "示意：第 3 分钟的「强反转 K 线」，收盘时变成一根阴线（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "r1_kc_0",
+          "title": "Part I 综合演练：空头脉冲 → 弱信号 → 高潮 → 外包 K 线二次入场 → 两段式反弹（示意数据）",
+          "steps": 8
+        },
+        {
+          "id": "ch19_kc_0",
+          "title": "仿图 19.1：大跳空后的安静多头趋势，上午前半段（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "signal-bars",
+      "name": "信号 K 线",
+      "group": "K 线与入场",
+      "realm": 1,
+      "desc": "判断信号 K 线够不够好、该不该等收盘、怎么入场",
+      "encCharts": [
+        {
+          "imgPath": "enc/506.webp",
+          "blindPath": "enc/506m.webp",
+          "encTitle": "Bad Buy Signal Bar: 70% Chance Its High Will Be Tested",
+          "hint": "日线。连续 5 根阴线后，出现一根带阴线实体、长下影的买入信号 K 线（箭头）。这根信号 K 线怎么看？"
+        },
+        {
+          "imgPath": "enc/4451.webp",
+          "blindPath": "enc/4451m.webp",
+          "encTitle": "Consecutive Inside Bars: ii Pattern, BO Mode",
+          "hint": "多头横了很久之后向上突破，在高位出现两根连续的内包 K 线（蓝框，ii）。这个 ii 怎么看？"
+        },
+        {
+          "imgPath": "enc/5475.webp",
+          "blindPath": "enc/5475m.webp",
+          "encTitle": "OO Bull Flag: Consecutive Outside Bars in Bull Trend",
+          "hint": "多头里，在昨日高点上方第二次向下反转（红箭头），之后连续两根外包 K 线（橙框，OO），第二根收在高点。现在？"
+        },
+        {
+          "imgPath": "enc/6422.webp",
+          "blindPath": "enc/6422m.webp",
+          "encTitle": "Bad B Signal Bar: Good Context",
+          "hint": "一段下跌里先做了一个楔形，向下突破之后出现一根大阴线，紧接着在低点处向上反转（绿框）。买入信号 K 线本身是一根阴线。怎么做？"
+        },
+        {
+          "imgPath": "enc/6312.webp",
+          "blindPath": "enc/6312m.webp",
+          "encTitle": "Good Buy Signal Bars: Bad Context",
+          "hint": "上午是一个扩张三角形，然后抛物线楔形冲到当日高点，接着是一段小回调的下跌通道（浅色框）。框的右端出现几根好看的买入信号 K 线（橙箭头）。买吗？"
+        },
+        {
+          "imgPath": "enc/6384.webp",
+          "blindPath": "enc/6384m.webp",
+          "encTitle": "Good Sell Signal Bars: Tight Bull Channel so Bad Context",
+          "hint": "开盘横盘后一段很紧的多头通道，几乎每根都收在均线上方。上涨中形成一个小楔形顶，出现一根收在低点附近的大阴线卖出信号 K 线（红箭头）。卖吗？"
+        },
+        {
+          "imgPath": "enc/6301.webp",
+          "blindPath": "enc/6301m.webp",
+          "encTitle": "Bad Buy Signal Bar: 70% Chance Its High Will Be Tested",
+          "hint": "开盘后一段急跌，连续 5 根阴线，最后一根带长下影线、收在中点上方，但仍是阴线实体（绿箭头）。接下来最可能？"
+        },
+        {
+          "imgPath": "enc/6327.webp",
+          "blindPath": "enc/6327m.webp",
+          "encTitle": "Big Signal Bar: Big Risk so Need Very High Probability",
+          "hint": "一段下跌里三推做成楔形底，最后出现一根很大的阳线买入信号 K 线，收在高点（橙箭头）。这根 K 线的波幅约 5 点；多头打算剥头皮 1–2 点，止损放在它低点下"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "p1_kc_0",
+          "title": "仿图 PI.1：多头段里的 High 1 / High 2，空头段里的 Low 1 / Low 2（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "ch04_kc_0",
+          "title": "做单 K 线 → 信号 K 线 → 入场 K 线 → 跟随延续（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch05_kc_0",
+          "title": "能用与不能用：同一段行情里的两根「多头反转 K 线」（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch05_kc_1",
+          "title": "仿图 5.3：一根阴线反转了十几根 K 线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch06_kc_0",
+          "title": "仿图 6.1：强空头里的弱信号，一路在低点下方做空（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch06_kc_1",
+          "title": "仿图 6.6：空头反转 K 线只比前一根低点高一跳（示意数据，一跳 = 0.05）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "entry-timing",
+      "name": "入场时机与形态演变",
+      "group": "K 线与入场",
+      "realm": 1,
+      "desc": "错过、迟到、形态变形时知道还能不能做",
+      "encCharts": [
+        {
+          "imgPath": "enc/6343.webp",
+          "blindPath": "enc/6343m.webp",
+          "encTitle": "Small Buy Signal Bar: Lower Probability so Use Wide Stop",
+          "hint": "一段空头通道跌出楔形底，最后一推的低点出现一根很小的买入信号 K 线（橙箭头）。在它上方买，止损放在它低点下方一跳，风险只有一两跳，目标是一次波段。怎么看？"
+        },
+        {
+          "imgPath": "enc/5120.webp",
+          "blindPath": "enc/5120m.webp",
+          "encTitle": "HL MTR: Tight Bear Channel So Minor Reversal",
+          "hint": "Emini 5 分钟：一段上涨之后，9 根连续向下的紧密通道（粉色）跌到一个更高低点；现在出现一根十字星作为买入信号 K 线（决策点）。怎么做？"
+        },
+        {
+          "imgPath": "enc/5137.webp",
+          "blindPath": "enc/5137m.webp",
+          "encTitle": "HL MTR: Strong Selloff, Need DB HL",
+          "hint": "Emini 5 分钟：昨天是空头趋势。今天先涨，然后 3 根大阴线（橙框）跌回来，之后一次更高低点的买点（左边绿框）没走远；现在第二次跌到更高低点附近，出现一根"
+        },
+        {
+          "imgPath": "enc/6862.webp",
+          "blindPath": "enc/6862m.webp",
+          "encTitle": "Sell The Close (STC) Bear Trend: What's Needed?",
+          "hint": "Emini 5 分钟：开盘后不久一根大阴线收在前低下方（左边红框，留下缺口），接着横盘到均线附近。现在又一根大阴线、收在低点附近、跌破前一根的低点（右边红框）。"
+        },
+        {
+          "imgPath": "enc/6863.webp",
+          "blindPath": "enc/6863m.webp",
+          "encTitle": "STC: S Closes in Strong Bear",
+          "hint": "Emini 5 分钟：开盘一段上涨，接着两根大阴线（棕框、红框）跌破均线，后面又是几根收在低点附近的中等阴线。空头接下来怎么做？"
+        },
+        {
+          "imgPath": "enc/2282.webp",
+          "blindPath": "enc/2282m.webp",
+          "encTitle": "DB after Gap Down: Swing Up",
+          "hint": "低开之后两根大阴线做成一个双底（蓝线），然后一段小的向上反转、再一次回调（橙框）。多头怎么做？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch11_kc_0",
+          "title": "仿图 11.1：从 bar 7 才看到这张图的人怎么追（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch12_kc_0",
+          "title": "仿图 12.2：第一小时的双顶空头旗形，演变成双底多头旗形（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "r1_kc_0",
+          "title": "Part I 综合演练：空头脉冲 → 弱信号 → 高潮 → 外包 K 线二次入场 → 两段式反弹（示意数据）",
+          "steps": 8
+        },
+        {
+          "id": "ch18_kc_0",
+          "title": "仿图 18.1：高盛强趋势日，一笔波段交易从入场到离场（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "r3_kc_0",
+          "title": "Part III 综合演练：从开盘突破到两段式修正（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "rg-ch26_kc_0",
+          "title": "空头趋势里分批买新低：半仓在前低，半仓低 2 点，回到原始入场价全平（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "bar-count",
+      "name": "K 线计数",
+      "group": "K 线与入场",
+      "realm": 3,
+      "desc": "数 High/Low 1–4，知道哪个计数在什么背景下有效",
+      "encCharts": [
+        {
+          "imgPath": "enc/1696.webp",
+          "blindPath": "enc/1696m.webp",
+          "encTitle": "High 1 Bull Flag: 5 Consecutive H1 So Strong Bull Trend",
+          "hint": "一段很长的空头通道之后，一根巨大的阳线突破，均线开始上翻。之后每次回调都只有一两根 K 线，每次都是 High 1，而且都成功了（浅绿色框）。现在又出现一根 H"
+        },
+        {
+          "imgPath": "enc/4353.webp",
+          "blindPath": "enc/4353m.webp",
+          "encTitle": "Wedge Bull Flag: 3 Legs down in Bull Trend or TR",
+          "hint": "一段宽的多头通道，早些时候一个 High 2 成功了；现在回调又出现 H1、H2，但 High 2 之后回调还在继续，又跌出第三段（H3），止损画在它下方。怎么"
+        },
+        {
+          "imgPath": "enc/3318.webp",
+          "blindPath": "enc/3318m.webp",
+          "encTitle": "High 2 Bull Flag: Prominent Tails so Minor Rally Likely",
+          "hint": "开盘一段急跌后反转向上，出现一个 High 2（标着 1、2），第二个是一根外包阳线、收在前一根高点上方。不过这之前的 4 根 K 线都有明显的影线。在它上方买"
+        },
+        {
+          "imgPath": "enc/8684.webp",
+          "blindPath": "enc/8684m.webp",
+          "encTitle": "Truncated Wedge Bull Flag: 3° Leg Did Not Make New L",
+          "hint": "开盘向上跳空后先冲高，然后两段回调（紫线连着两个低点）。第三段下探到第二个低点附近就止住了，没有创新低，出现了 ii 和一根收在高点附近的阳线。怎么理解？"
+        },
+        {
+          "imgPath": "enc/4365.webp",
+          "blindPath": "enc/4365m.webp",
+          "encTitle": "High 4 Bottom: High 2 Failed, Then Another High 2",
+          "hint": "区间（也是一个头肩顶）之下连续大阴线跌破，第一个 High 2 底失败了；现在又一个 High 2 底，正好在等距下跌附近。怎么做？"
+        },
+        {
+          "imgPath": "enc/829.webp",
+          "blindPath": "enc/829m.webp",
+          "encTitle": "Consecutive Bottom: Often Is 2\" Leg Trap",
+          "hint": "开盘先走成一个楔形多头旗形（1），之后一根大阴线跌破昨天低点（蓝线），到 2 出现一根内包线（ii）。怎么做？"
+        },
+        {
+          "imgPath": "enc/826.webp",
+          "blindPath": "enc/826m.webp",
+          "encTitle": "Consecutive Bottoms: Higher Probability of Reversal Up",
+          "hint": "昨天低点（蓝线）处先做了一个双底（1、2），反弹没走远就跌破了昨天低点，3、4 走成楔形，刚出现一根阳线。怎么做？"
+        },
+        {
+          "imgPath": "enc/868.webp",
+          "blindPath": "enc/868m.webp",
+          "encTitle": "Consecutive Wedge Tops: 2™ Top Has Higher Probability",
+          "hint": "第一个楔形顶之后，一根大阳线突破上去，又涨成第二个楔形（蓝线），顶部出现一根收在低点附近的阴线。怎么做？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch10_kc_0",
+          "title": "仿图 10.2 左侧：五根阳线后，等第二次做空（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch19_kc_0",
+          "title": "仿图 19.1：大跳空后的安静多头趋势，上午前半段（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch19_kc_1",
+          "title": "仿图 19.2：空头趋势日，8 次「漂亮的」多头反转全部失败（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch20_kc_0",
+          "title": "示意：多头趋势中的 ABC 回调就是 High 2，之后两次推动测试极值（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch20_kc_1",
+          "title": "示意：空头趋势中的两段式反弹，第二段越过第一段高点时空头加码（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "rg-ch17_kc_0",
+          "title": "High 2 失败得很弱：等来的是 High 3 楔形旗形（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "legs",
+      "name": "段与两段式",
+      "group": "K 线与入场",
+      "realm": 3,
+      "desc": "数段，判断修正够不够、还剩几段",
+      "encCharts": [
+        {
+          "imgPath": "enc/4361.webp",
+          "blindPath": "enc/4361m.webp",
+          "encTitle": "High 4 Bottom: Consecutive High 2 Bottoms",
+          "hint": "开盘后一根巨大的阴线脉冲，之后是空头通道。第一个 High 2（H1、H2）没能止跌，被一次向下突破跌穿（橙箭头）；之后又出现 H1、H2，最后一根是收在高点附"
+        },
+        {
+          "imgPath": "enc/832.webp",
+          "blindPath": "enc/832m.webp",
+          "encTitle": "Consecutive Bottoms: Higher Probability of Reversal Up",
+          "hint": "EURUSD 5 分钟：下跌到低位横盘，先出现一个双底更高低点（绿线），买入信号 K 线不错，但上涨很快被一根巨大的阴线吃掉，跌出新低。随后又是一根阳线（橙框处"
+        },
+        {
+          "imgPath": "enc/7134.webp",
+          "blindPath": "enc/7134m.webp",
+          "encTitle": "Bear Surprise Bar: Minor Reversal in Small PB Bull Trend",
+          "hint": "小回调多头趋势走了一整个上午；高点附近出现一根大阴线（棕色框 1），比之前任何回调都大。怎么读、怎么做？"
+        },
+        {
+          "imgPath": "enc/7116.webp",
+          "blindPath": "enc/7116m.webp",
+          "encTitle": "Give-up Bar: Bulls Giving Up",
+          "hint": "多头趋势里三段上涨（绿框），然后一次衰竭性买入高潮（蓝框），几根之后一根巨大的阴线（红框）。接下来？"
+        },
+        {
+          "imgPath": "enc/4936.webp",
+          "blindPath": "enc/4936m.webp",
+          "encTitle": "Leg 1 = Leg 2: Trend Resumption Down to MM",
+          "hint": "5 分钟图：开盘一段强势下跌（左边的棕色线是第一段），然后反弹、横了很久，测试了开盘价、约 50% 回调，形成楔形。现在空头在两个红框处卖出，趋势恢复向下（遮挡"
+        },
+        {
+          "imgPath": "enc/4927.webp",
+          "blindPath": "enc/4927m.webp",
+          "encTitle": "MM: Leg 1 =Leg 2",
+          "hint": "区间之后，几根阳线组成脉冲（第一个棕色框），之后小回调（红框），然后开始一段较缓的通道（遮挡线前）。这段通道最可能涨到哪里附近？"
+        },
+        {
+          "imgPath": "enc/4032.webp",
+          "blindPath": "enc/4032m.webp",
+          "encTitle": "Wedge Bottom: Expect at Least 2 Legs Sideways to Up",
+          "hint": "大幅高开之后开盘就是空头趋势，跌成一个楔形底（第三推是一个微型双底），一根阳线收在高点附近，现在在它上方买入（遮挡线前）。Brooks 对这笔买入的最低目标是？"
+        },
+        {
+          "imgPath": "enc/742.webp",
+          "blindPath": "enc/742m.webp",
+          "encTitle": "Consecutive Buy Climaxes: 2 Big Legs Down",
+          "hint": "一段多头趋势里，三次连续的买入高潮挤在一条越来越陡的线下（抛物线），最后一根是阴线反转。接下来最合理的预期？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "r2_kc_0",
+          "title": "Part II 综合演练：线、通道与突破（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "ch20_kc_0",
+          "title": "示意：多头趋势中的 ABC 回调就是 High 2，之后两次推动测试极值（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch20_kc_1",
+          "title": "示意：空头趋势中的两段式反弹，第二段越过第一段高点时空头加码（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "rg-ch16_kc_0",
+          "title": "楔形顶之后：脉冲加通道只是第一段（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-r3_kc_0",
+          "title": "Part III 综合演练：从 High 1 到午后扫止损（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "rv-ch21_kc_0",
+          "title": "示意：脉冲通道空头 → 三推 → 楔形底弱信号 → 失败的更高低点 → Low 2 → 更低低点 MTR → 四根多头脉冲 → High 2 → 回到通道起点（示意数据）",
+          "steps": 6
+        }
+      ]
+    },
+    {
+      "id": "pullbacks",
+      "name": "回调",
+      "group": "K 线与入场",
+      "realm": 3,
+      "desc": "给回调定级、选回调入场点、算回调的方程",
+      "encCharts": [
+        {
+          "imgPath": "enc/5764.webp",
+          "blindPath": "enc/5764m.webp",
+          "encTitle": "Deep PB: Wedge Bull Flag Retraced Almost 100%",
+          "hint": "开盘向上跳空后很快见顶，然后一路下跌，几乎回到跳空前的位置（浅红色区）。细看：只有两根像样的卖出信号 K 线，大多数 K 线下面都有影线。现在跌到了第三推的低点"
+        },
+        {
+          "imgPath": "enc/315.webp",
+          "blindPath": "enc/315m.webp",
+          "encTitle": "Bull Channel: 15t Leg Up Formed before End of Bear Trend",
+          "hint": "一段区间之后，一串阴线跌破均线，形成空头趋势；随后出现一个小反弹、一个更低高点（绿色箭头那里），之后几根 K 线的高点在缓慢抬高（蓝色虚线）。从现在看，那个更低"
+        },
+        {
+          "imgPath": "enc/982.webp",
+          "blindPath": "enc/982m.webp",
+          "encTitle": "13-Bar Bear Micro Channel: S 1°* PB",
+          "hint": "空头趋势里，蓝框标出 13 根的紧密空头通道，每个高点都不高于前一根高点。现在出现第一次回调。按 Brooks，空头怎么做？"
+        },
+        {
+          "imgPath": "enc/4326.webp",
+          "blindPath": "enc/4326m.webp",
+          "encTitle": "Failed Parabolic Wedge: 14 Bar Bull Micro Channel",
+          "hint": "开盘就是 14 根的多头微型通道。现在出现第一次向下反转。按 Brooks，接下来怎么做？"
+        },
+        {
+          "imgPath": "enc/6991.webp",
+          "blindPath": "enc/6991m.webp",
+          "encTitle": "22-Bar Bear Micro Channel: Small 1st Reversal Up",
+          "hint": "22 根的空头微型通道，最后一根是大阴线，下跌了很久。现在出现向上反转（ii）。怎么看这次反转？"
+        },
+        {
+          "imgPath": "enc/5706.webp",
+          "blindPath": "enc/5706m.webp",
+          "encTitle": "50% Puliback: Usually Approximate",
+          "hint": "这张图示意 50% 回调：一段趋势之后回调到大约一半的位置（几组虚线标出了每段走势的顶、底和中点）。交易者在 50% 处做顺势单、目标是原趋势极值、止损在回调的"
+        },
+        {
+          "imgPath": "enc/6805.webp",
+          "blindPath": "enc/6805m.webp",
+          "encTitle": "50% Pullback: Reversal Back Down in Yearlong Bear Trend",
+          "hint": "5 分钟图上一段上涨远远越过了一个价位（蓝色虚线）。右下角小图是月线：一年的空头趋势之后，月线正好反弹到 50% 回调。5 分钟图上现在是嵌套楔形，顶部出现一根"
+        },
+        {
+          "imgPath": "enc/263.webp",
+          "blindPath": "enc/263m.webp",
+          "encTitle": "All-Time H (ATH): Parabolic Wedge Top, Then Endless PB",
+          "hint": "历史新高当天开盘一段抛物线楔形上涨（品红线），随后在一个略微下倾的紧密通道里回调了很多根（蓝色区域），一直没能恢复上涨；现在一根阴线向下突破了这个回调（遮挡线前"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "p3_kc_0",
+          "title": "示意：强脉冲后的第一次回调——限价单只被探到 1 跳，High 1 止损单入场（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "p3_kc_1",
+          "title": "示意：一段多头趋势的一生——新高处的主导者怎样轮换（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-p3_kc_0",
+          "title": "从 High 1 到区间：回调一次比一次深（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-p3_kc_1",
+          "title": "仿图 PIII.1 左：强反转之后，均线处的 Low 2（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-ch11_kc_0",
+          "title": "第一次回调序列：一级比一级深，直到主要趋势线被突破（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "rg-r3_kc_0",
+          "title": "Part III 综合演练：从 High 1 到午后扫止损（示意数据）",
+          "steps": 6
+        }
+      ]
+    },
+    {
+      "id": "ema",
+      "name": "均线与均线缺口",
+      "group": "K 线与入场",
+      "realm": 3,
+      "desc": "用 20 根均线和均线缺口 K 线读回调深度",
+      "encCharts": [
+        {
+          "imgPath": "enc/4769.webp",
+          "blindPath": "enc/4769m.webp",
+          "encTitle": "60-Min EMA 20-Gap Bar Buy: Plotted on 5-Min Chart",
+          "hint": "5 分钟图，蓝色虚线是画在上面的 60 分钟 EMA。此前价格已经连续很多根 60 分钟 K 线高于这条线。今天一段急跌、三推，最后一推正好跌到 60 分钟均线"
+        },
+        {
+          "imgPath": "enc/6801.webp",
+          "blindPath": "enc/6801m.webp",
+          "encTitle": "Higher Time Frame Support: 60-Min EMA",
+          "hint": "5 分钟图，一段空头通道里连续出现卖点（红框）。价格以楔形跌到一条点线（60 分钟 EMA）附近。在这里继续做空，还是找买点？"
+        },
+        {
+          "imgPath": "enc/2996.webp",
+          "blindPath": "enc/2996m.webp",
+          "encTitle": "Wedge Top at 60 Min EMA: S Reversal Down",
+          "hint": "开盘急涨，然后一段楔形上涨（品红线）碰到左上方的橙线：60 分钟 EMA，也是昨天的更低高点。顶部出现一根阴线。怎么做？"
+        },
+        {
+          "imgPath": "enc/3485.webp",
+          "blindPath": "enc/3485m.webp",
+          "encTitle": "Gap Up: Failed Reversal Up from 60 Min EMA",
+          "hint": "跳空高开、突破 60 分钟 EMA（棕线）后上涨，回落到 60 分钟均线处做出一次反转向上（绿框），接着是一段很弱的小楔形上涨。这次“均线支撑”靠得住吗？"
+        },
+        {
+          "imgPath": "enc/8450.webp",
+          "blindPath": "enc/8450m.webp",
+          "encTitle": "Buy Vacuum Test: 60 min EMA",
+          "hint": "开盘后一段很强的上涨，最后几根是抛物线式的楔形（品红线），正好涨到上方的 60 分钟 EMA（蓝色横线）。顶部一根阴线。接下来更可能怎样？"
+        },
+        {
+          "imgPath": "enc/2387.webp",
+          "blindPath": "enc/2387m.webp",
+          "encTitle": "Gap Down: Failed Reversal Down from 60 Min EMA",
+          "hint": "跳空低开，跌破昨天低点，也跌到 60 分钟 EMA（棕线）下方，做出更低低点，随后是一根阳线。这里怎么想？"
+        },
+        {
+          "imgPath": "enc/6978.webp",
+          "blindPath": "enc/6978m.webp",
+          "encTitle": "Streak on 60-Min Chart: 67 Bars above EMA",
+          "hint": "60 分钟图：连续 67 根 K 线没有碰到 20 EMA，一直在均线上方。接下来最可能的是？"
+        },
+        {
+          "imgPath": "enc/4834.webp",
+          "blindPath": "enc/4834m.webp",
+          "encTitle": "Bars Completely below EMA: EMA Gap Bars",
+          "hint": "开盘一段强多头，在均线上方走了很久。回调跌到均线下方，蓝圈里几根 K 线整根在均线下方（K 线高点和均线之间有空隙），然后一根阳线（绿色）收在高点附近。怎么做、"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "rg-ch11_kc_0",
+          "title": "第一次回调序列：一级比一级深，直到主要趋势线被突破（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "rg-ch13_kc_0",
+          "title": "26 根不碰均线之后，第一次回到均线（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-ch14_kc_0",
+          "title": "第一根均线缺口 K 线：两次尝试回补，测试高点，然后修正（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rv-ch17_kc_0",
+          "title": "示意：大幅向下跳空后回补缺口——价格在日盘均线下方，但动能向上（5 分钟日盘图，示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rv-r4_kc_0",
+          "title": "综合演练：昨日多头通道 → 跳空跌破昨日低点 → 失败突破 → 失败的失败 → 等距 → 8:30 PT 双底反转（5 分钟，示意数据）",
+          "steps": 8
+        },
+        {
+          "id": "vc-04_kc_0",
+          "title": "示意：急跌到 60 分钟均线（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "trend-life",
+      "name": "趋势的结构与成熟",
+      "group": "趋势",
+      "realm": 2,
+      "desc": "读出趋势处在哪个阶段、谁在主导、动能是否衰减",
+      "encCharts": [
+        {
+          "imgPath": "enc/999.webp",
+          "blindPath": "enc/999m.webp",
+          "encTitle": "Tight Bear Channel: Endless PB, Do Not B",
+          "hint": "开盘大幅向上跳空后，出现一段很紧的空头通道（浅色区），已经约 30 根 K 线，每次回调只有一两根、几跳。途中有好几根看起来不错的买入信号 K 线。买吗？"
+        },
+        {
+          "imgPath": "enc/5784.webp",
+          "blindPath": "enc/5784m.webp",
+          "encTitle": "Endless Pullback: Bear Breakout below Bull Flag",
+          "hint": "早盘一段多头趋势见顶后，是一段约 25 根、慢慢向下倾斜、贴着均线的回调（多头旗形）。现在连续两根阴线收在低点附近、收在均线下方，第二根的实体完全在均线下方。怎"
+        },
+        {
+          "imgPath": "enc/1883.webp",
+          "blindPath": "enc/1883m.webp",
+          "encTitle": "TR Day or Small PB Trend: Are There Gaps?",
+          "hint": "两张空头趋势日的图，标题和批注都遮住了。左边：一条很整齐的空头通道（粉色区），K 线多、重叠多。右边：下跌看起来更弱、更慢，但每次反弹都没回到前面的突破点（粉色"
+        },
+        {
+          "imgPath": "enc/1020.webp",
+          "blindPath": "enc/1020m.webp",
+          "encTitle": "Bull Channel: Stairs",
+          "hint": "开盘急跌后，一整天是一条向上的宽通道（绿线），里面是一个接一个的区间（蓝框），每次突破之后的回调都回到突破点之下。这种图怎么做？"
+        },
+        {
+          "imgPath": "enc/2641.webp",
+          "blindPath": "enc/2641m.webp",
+          "encTitle": "Small Pullback Bull Trend Failed: Only One Gap Up",
+          "hint": "小回调多头趋势：一根大阳线之后留下一个缺口（下方橙色虚线），冲高后在楔形顶回落（红色箭头一路是卖点）。现在一根阴线（棕框）收在突破点（上方橙色虚线）之下。"
+        },
+        {
+          "imgPath": "enc/994.webp",
+          "blindPath": "enc/994m.webp",
+          "encTitle": "Tight Bear Channel: No Gaps, Not Small PB Bear",
+          "hint": "下午一条紧密空头通道（蓝色区）沿着均线下行；中途几次 3–4 根阳线的强反弹（棕框），每次都在均线附近失败，通道里的实体缺口总是很快被回补。现在又是几根阳线涨到"
+        },
+        {
+          "imgPath": "enc/925.webp",
+          "blindPath": "enc/925m.webp",
+          "encTitle": "Bear Channel: Bulls Making Money so Reversal Likely",
+          "hint": "下行的空头通道（蓝色趋势线）里，一根大阴线跌破楔形（橙色箭头），之后又一个楔形底（品红虚线）。绿色区是多头在前低附近的买入。现在又来一根大阴线跌到新低附近。按“"
+        },
+        {
+          "imgPath": "enc/4674.webp",
+          "blindPath": "enc/4674m.webp",
+          "encTitle": "Limit Order Bears Making Money: Should Get Swing Down",
+          "hint": "一段小回调多头趋势，K 线小、一路沿着均线上行，但没有缺口，回调总回到前一个高点附近（红色虚线是一个个前高）。红框是在前高卖、蓝框是空头平仓的位置。现在怎么看？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "p3_kc_0",
+          "title": "示意：强脉冲后的第一次回调——限价单只被探到 1 跳，High 1 止损单入场（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "p3_kc_1",
+          "title": "示意：一段多头趋势的一生——新高处的主导者怎样轮换（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch18_kc_0",
+          "title": "仿图 18.1：高盛强趋势日，一笔波段交易从入场到离场（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "r3_kc_0",
+          "title": "Part III 综合演练：从开盘突破到两段式修正（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "ch26_kc_0",
+          "title": "示意：空头阶梯与按突破幅度挂单（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch26_kc_1",
+          "title": "示意：收缩阶梯，然后反转（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "spike-channel",
+      "name": "脉冲与通道",
+      "group": "趋势",
+      "realm": 2,
+      "desc": "识别脉冲通道的周期并在每个阶段选对做法",
+      "encCharts": [
+        {
+          "imgPath": "enc/956.webp",
+          "blindPath": "enc/956m.webp",
+          "encTitle": "Broad Bear Channel: Sometimes Always In Long",
+          "hint": "一张大幅震荡的空头图：每次跌到新低都比前一次低一点（蓝线），每次反弹都很强，有时连续几根阳线涨到均线之上。绿色是买点，红色是卖点。这段该怎么交易？"
+        },
+        {
+          "imgPath": "enc/1062.webp",
+          "blindPath": "enc/1062m.webp",
+          "encTitle": "Broad Bull Channel: Mostly Trading Range Trading",
+          "hint": "这一天高点和低点都在抬高（品红虚线），但每次下跌都很深，绿色买点和红色卖点轮流出现。这一天怎么交易最合适？"
+        },
+        {
+          "imgPath": "enc/3784.webp",
+          "blindPath": "enc/3784m.webp",
+          "encTitle": "Bull Trend From The Open: Channel Evolved into Trading Range",
+          "hint": "开盘一根很大的阳线（意外 K 线，蓝色区），接着两三根阴线回调（橙色区），然后几根阳线收复，均线还在下方远处。这一天接下来最可能是什么样？"
+        },
+        {
+          "imgPath": "enc/4935.webp",
+          "blindPath": "enc/4935m.webp",
+          "encTitle": "Leg 1 = Leg 2 MM: Ended 1 Tick above Yesterday's High",
+          "hint": "开盘一段强跌（第一段，橙色虚线），横盘回调，然后第二段再跌。现在第二段的一根卖出高潮 K 线刚好跌到昨天高点附近（蓝色虚线，遮挡线前）。接下来最可能？"
+        },
+        {
+          "imgPath": "enc/1086.webp",
+          "blindPath": "enc/1086m.webp",
+          "encTitle": "14-Bar Bull Micro Channel: Only Minor Reversal Likely",
+          "hint": "Emini 5 分钟：14 根多头微型通道（只有一根小阴线），第一次向下反转果然是次要的，之后横出一个扩张三角形。现在新高之后出现一根阴线反转 K 线，收在低点"
+        },
+        {
+          "imgPath": "enc/6582.webp",
+          "blindPath": "enc/6582m.webp",
+          "encTitle": "Small PB Bull Trend: Very Tight Bull Channels",
+          "hint": "Emini 5 分钟：开盘后在均线附近形成更高低点双底，之后一路上涨，每次回调只有一两根，回到均线就被买起（决策点在上涨中段）。这一段该怎么交易？"
+        },
+        {
+          "imgPath": "enc/6564.webp",
+          "blindPath": "enc/6564m.webp",
+          "encTitle": "Small PB Bull Trend: B For Any Reason",
+          "hint": "Emini 5 分钟：开盘两根大阳线收在高点（昨天在日线上是买入信号 K 线），之后全是缺口和小回调，一根接一根抬高（决策点）。下面哪种计划最贴近 Brooks"
+        },
+        {
+          "imgPath": "enc/7502.webp",
+          "blindPath": "enc/7502m.webp",
+          "encTitle": "Tight TR at 12:45 pm PT: Wait for Tomorrow",
+          "hint": "Emini 5 分钟，太平洋时间 12:45（北京时间夏令时次日 3:45）：已经有 4 根以上的紧密区间。12:50 出现一根不错的买入信号 K 线（决策点）"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch03_kc_0",
+          "title": "仿图 3.1：失败突破 → 脉冲 → 通道 → 回到起点 → 突破新高（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "ch12_kc_0",
+          "title": "仿图 12.2：第一小时的双顶空头旗形，演变成双底多头旗形（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch16_kc_0",
+          "title": "示意：多头趋势日里，回调中的空头微型通道（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch16_kc_1",
+          "title": "示意：两条多头微型通道，两种不同的结局（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch21_kc_0",
+          "title": "仿图 21.1：脉冲、缺口测试、三推楔形通道、回到通道起点（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch21_kc_1",
+          "title": "仿图 21.8：三次连续卖出高潮，然后反转（示意数据）",
+          "steps": 5
+        }
+      ]
+    },
+    {
+      "id": "lines",
+      "name": "趋势线",
+      "group": "趋势",
+      "realm": 4,
+      "desc": "画线、重画、读趋势线突破",
+      "encCharts": [
+        {
+          "imgPath": "enc/4689.webp",
+          "blindPath": "enc/4689m.webp",
+          "encTitle": "Channel Tests: Most Overshoot, Some Undershoot",
+          "hint": "图上画了好几条通道线，圈出了每一次测试线的地方（两种颜色的圈）。按 Brooks 的标题和批注，多数测试是什么样，整段最后变成了什么？"
+        },
+        {
+          "imgPath": "enc/1138.webp",
+          "blindPath": "enc/1138m.webp",
+          "encTitle": "TL Support: Bottom of 1987 Crash and 2009 Financial Crisis",
+          "hint": "道指月线（1983–2008）。红线连的是 1987 年崩盘之前的低点，蓝线是同一方向的延长，连到 1987 年崩盘的低点。2008 年开始的大跌最可能在哪里止"
+        },
+        {
+          "imgPath": "enc/1286.webp",
+          "blindPath": "enc/1286m.webp",
+          "encTitle": "Failed BO Below DB: Wedge Bottom",
+          "hint": "一个区间里，左边两个低点 1、2 构成双底（蓝线），之后一段下跌跌破了双底，形成第三推向下；现在出现了第一根买入信号 K 线（遮挡线前）。按 Brooks，怎么"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "p2_kc_0",
+          "title": "示意：同一条多头通道里的顺势点与逆势点（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "p2_kc_1",
+          "title": "仿图 PII.1：一张图里的 10 条线（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch13_kc_0",
+          "title": "仿图 13.1：一组越来越平的趋势线（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch13_kc_1",
+          "title": "仿图 13.7：被反复测试的空头趋势线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch14_kc_0",
+          "title": "示意：楔形顶部里紧迫感的转移（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch14_kc_1",
+          "title": "仿图 14.3：两条通道线与收缩阶梯（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "channels",
+      "name": "通道",
+      "group": "趋势",
+      "realm": 2,
+      "desc": "读通道形状和强弱，知道通道里顺做和反做的条件",
+      "encCharts": [
+        {
+          "imgPath": "enc/1013.webp",
+          "blindPath": "enc/1013m.webp",
+          "encTitle": "Bull Channel: Buy Reversals Up from EMA",
+          "hint": "开盘几根连续阳线（橙框），之后一路更高高点、更高低点，偶尔有更低高点；最右边跌破前一个更高低点和趋势线，又马上收回。怎么定性这一天？"
+        },
+        {
+          "imgPath": "enc/1112.webp",
+          "blindPath": "enc/1112m.webp",
+          "encTitle": "3'4 Day in Bull Channel: Expect Bear BO and TR",
+          "hint": "这是第三天了：一条大体很紧的多头通道，从两天前一路向上（绿线是通道顶线），今天又创了新高。接下来最可能？"
+        },
+        {
+          "imgPath": "enc/930.webp",
+          "blindPath": "enc/930m.webp",
+          "encTitle": "3 Day Bear Channel: Strong Bull BO Likely",
+          "hint": "连续三天的空头通道（红线是通道顶线），最后一段是嵌套的楔形，前面有三次不错的次要反弹。现在一根强阳线向上突破了通道顶线（蓝框）。接下来更可能？"
+        },
+        {
+          "imgPath": "enc/1047.webp",
+          "blindPath": "enc/1047m.webp",
+          "encTitle": "BO above Bull Channel: 75% Chance of Failure",
+          "hint": "一段多头通道（蓝色虚线上下轨）走了很久，回调都很浅。最后一根大阳线（意外 K 线，橙色箭头）从通道底部一口气冲出通道上轨。接下来怎么看？"
+        },
+        {
+          "imgPath": "enc/1690.webp",
+          "blindPath": "enc/1690m.webp",
+          "encTitle": "Bull Channel Is Bear Flag: Bull BO",
+          "hint": "开盘急跌后，一段弱的多头通道（红线上下轨），K 线大、重叠多、阴阳交错，持续了一个多小时，回到均线附近。按 75% 的规则，你预期它向下突破。接下来更需要准备什"
+        },
+        {
+          "imgPath": "enc/6754.webp",
+          "blindPath": "enc/6754m.webp",
+          "encTitle": "Spike and Channel: Evolved into TR",
+          "hint": "开盘一段大的向上脉冲（橙色区），回调后是一段楔形多头通道（品红线），通道越来越陡，顶部出现几根小 K 线。接下来预期？"
+        },
+        {
+          "imgPath": "enc/961.webp",
+          "blindPath": "enc/961m.webp",
+          "encTitle": "Broad Bear Channel: Sell Rally to Lower High",
+          "hint": "空头趋势之后一段强反弹（品红虚线是之前的下跌，左侧），反弹涨到均线上方，在之前的下跌中点附近横成一个收窄的形态，红色箭头处出现一根阴线。下一步最可能？"
+        },
+        {
+          "imgPath": "enc/5750.webp",
+          "blindPath": "enc/5750m.webp",
+          "encTitle": "Broad Bear Channel: PB to New L after Each Strong Rally",
+          "hint": "大跌之后，三段很强的反弹（绿色框），每一段都强到可以算 Always In 做多，但每次之后都跌到新低（蓝线标出每段反弹的底部）。现在第三段强反弹刚出现。按这张"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "p2_kc_0",
+          "title": "示意：同一条多头通道里的顺势点与逆势点（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "p2_kc_1",
+          "title": "仿图 PII.1：一张图里的 10 条线（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch14_kc_0",
+          "title": "示意：楔形顶部里紧迫感的转移（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch14_kc_1",
+          "title": "仿图 14.3：两条通道线与收缩阶梯（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch15_kc_0",
+          "title": "示意：一条多头通道的一生（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch15_kc_1",
+          "title": "示意：紧密空头通道的第一次突破，与更好的买点（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "always-in",
+      "name": "Always In",
+      "group": "趋势",
+      "realm": 2,
+      "desc": "随时说出现在是多、空还是不确定，以及翻转的判据",
+      "encCharts": [
+        {
+          "imgPath": "enc/236.webp",
+          "blindPath": "enc/236m.webp",
+          "encTitle": "Always In Long: With Just One Huge Bull Bar",
+          "hint": "一段下跌之后，突然出现一根异常巨大的阳线（橙框），只有这一根。现在市场算不算 Always In 多？"
+        },
+        {
+          "imgPath": "enc/237.webp",
+          "blindPath": "enc/237m.webp",
+          "encTitle": "Surprise Bar: Always In Long from 1 Big Surprise Bar",
+          "hint": "一段紧密区间（1）之后，一根极大的阳线（2）向上突破，下一根是收在低点的阴线。最合理的预期？"
+        },
+        {
+          "imgPath": "enc/7370.webp",
+          "blindPath": "enc/7370m.webp",
+          "encTitle": "Always In Long: Based on Time",
+          "hint": "跌破区间之后，市场连续几根 K 线收盘都不低于前一根（橙框），但没有一根大阳线。现在算 Always In 多吗？"
+        },
+        {
+          "imgPath": "enc/253.webp",
+          "blindPath": "enc/253m.webp",
+          "encTitle": "Always In Short: From 1 Huge Bear Bar",
+          "hint": "多头里横了很久，然后突然一根巨大阴线收在低点附近（橙框）。下一步？"
+        },
+        {
+          "imgPath": "enc/991.webp",
+          "blindPath": "enc/991m.webp",
+          "encTitle": "Tight Bear Channel: Bad Context for Buy Signal Bars",
+          "hint": "开盘后一路紧密空头通道（蓝框），中途出现好几根看起来不错的买入信号 K 线（箭头）。怎么处理？"
+        },
+        {
+          "imgPath": "enc/1894.webp",
+          "blindPath": "enc/1894m.webp",
+          "encTitle": "Context Affects Probabilities: Look at Bars to Left",
+          "hint": "三张小图都有大阴线向下突破：左边是小回调空头趋势里的一次次突破，中间是跌破一段宽空头通道，右边是跌破区间。哪一张的突破最可能失败？"
+        },
+        {
+          "imgPath": "enc/234.webp",
+          "blindPath": "enc/234m.webp",
+          "encTitle": "Always In Long: From One Exceptionally Big Bull Bar",
+          "hint": "一段很久的窄幅横盘之后，FOMC 公布，出现一根远大于所有 K 线的阳线（蓝色区），下一根是十字星，没有阴线实体。图上绿色、品红、棕色三个小框是三种入场位置。接"
+        },
+        {
+          "imgPath": "enc/242.webp",
+          "blindPath": "enc/242m.webp",
+          "encTitle": "Always In Long: After 2 Big Bull Bars",
+          "hint": "开盘一段上涨后急跌（品红线是这段下跌），跌到均线附近，然后连续两根中等大小的阳线收在高点附近（棕色区）。这两根够让市场翻多吗？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch03_kc_0",
+          "title": "仿图 3.1：失败突破 → 脉冲 → 通道 → 回到起点 → 突破新高（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "r2_kc_0",
+          "title": "Part II 综合演练：线、通道与突破（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "rv-ch15_kc_0",
+          "title": "示意：Always In 从空到多——差一点的翻转、真正的翻转、跟随 K 线与保本（5 分钟，示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rv-r3_kc_0",
+          "title": "综合演练：开盘翻多 → 差一点的翻空 → 中段不确定 → 11:30 翻空 → 带影线的收盘（每根约 10 分钟，示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "vc-01_kc_0",
+          "title": "示意：一根完整多头波段里的核心术语地图（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "vc-13_kc_0",
+          "title": "示意：还差一根、回看左边、一根大阳线翻多（示意数据）",
+          "steps": 8
+        }
+      ]
+    },
+    {
+      "id": "breakouts",
+      "name": "突破",
+      "group": "突破与磁力位",
+      "realm": 3,
+      "desc": "判断突破成败，选买突破还是买回调",
+      "encCharts": [
+        {
+          "imgPath": "enc/1006.webp",
+          "blindPath": "enc/1006m.webp",
+          "encTitle": "Tight Bear Channel: Most Reversals Fail",
+          "hint": "开盘后上涨到顶，接着一段紧密空头通道一路跌到昨日低点（蓝线）附近。箭头处出现一根看起来不错的买入信号 K 线，正好在昨日低点。怎么做？"
+        },
+        {
+          "imgPath": "enc/1876.webp",
+          "blindPath": "enc/1876m.webp",
+          "encTitle": "Small PB Bull Trend: BO on Higher Time Frame so Only Buy",
+          "hint": "开盘后一路上涨，每次横盘几根 K 线后又向上突破，几乎没有像样的回调。品红箭头处，回调 K 线的影线和前面的突破段重叠，但实体没有重叠。这时该怎么做？"
+        },
+        {
+          "imgPath": "enc/4962.webp",
+          "blindPath": "enc/4962m.webp",
+          "encTitle": "Measuring Gap: Strong Bull Trend",
+          "hint": "上午强势上涨，先是一个区间（下方蓝框），向上突破后又形成一个更高的区间（上方蓝框）。收盘前，价格急跌到下方区间的顶部（橙线），出现一根大阴线后止跌（绿箭头）。下"
+        },
+        {
+          "imgPath": "enc/1885.webp",
+          "blindPath": "enc/1885m.webp",
+          "encTitle": "Small PB Bear Trend: S Every Failed Bottom",
+          "hint": "一段下跌，每次反弹都停在均线下方，出现几次“双底”“底部”的尝试（橙色虚线）。按这一讲，最好的做法是？"
+        },
+        {
+          "imgPath": "enc/4952.webp",
+          "blindPath": "enc/4952m.webp",
+          "encTitle": "MM Up: Based on Bodies of Breakout Bars",
+          "hint": "FOMC 报告之后，一根巨大的阳线向上突破了一个整天的紧密区间，下一根也是阳线跟进（遮挡线前）。多头的第一个止盈目标怎么量？"
+        },
+        {
+          "imgPath": "enc/545.webp",
+          "blindPath": "enc/545m.webp",
+          "encTitle": "Bull BO: Consecutive Strong Bull Bars so MM up Likely",
+          "hint": "开盘后一段下跌，最后一对大阴线（红色区域）是空头趋势后期的衰竭；之后一个蓝色的紧密通道上涨（无尽的回调），两条橙线是它的顶和底。现在出现连续两根收在高点附近的大"
+        },
+        {
+          "imgPath": "enc/1617.webp",
+          "blindPath": "enc/1617m.webp",
+          "encTitle": "Final Bull Flag: TR Late In Bull Trend, LH Reversal Down",
+          "hint": "一段很强的向上突破之后，横了约 10 根（蓝框，紧密区间），现在一根阴线（红框）在区间顶部附近形成，前高没有被越过（遮挡线前）。这个区间更可能是？"
+        },
+        {
+          "imgPath": "enc/4530.webp",
+          "blindPath": "enc/4530m.webp",
+          "encTitle": "Failed BO below ii: Final Bear Flag",
+          "hint": "多头趋势里一次两段回调，后期在均线附近出现一个 ii（橙色箭头），一次向下突破 ii 的尝试（红框）（遮挡线前）。Brooks 的做法是？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "p1_kc_0",
+          "title": "仿图 PI.1：多头段里的 High 1 / High 2，空头段里的 Low 1 / Low 2（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "ch13_kc_0",
+          "title": "仿图 13.1：一组越来越平的趋势线（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch13_kc_1",
+          "title": "仿图 13.7：被反复测试的空头趋势线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-p1_kc_0",
+          "title": "仿图 PI.1：跳空后的紧密多头通道，第三次高潮后换手（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "rg-ch01_kc_0",
+          "title": "仿图 1.1：楔形旗形顶部被强脉冲突破（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-ch02_kc_0",
+          "title": "强突破：清单上的特征一条条出现（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "gaps",
+      "name": "缺口",
+      "group": "突破与磁力位",
+      "realm": 3,
+      "desc": "区分测量缺口、衰竭缺口和开盘跳空，并据此定目标",
+      "encCharts": [
+        {
+          "imgPath": "enc/1856.webp",
+          "blindPath": "enc/1856m.webp",
+          "encTitle": "Body Gaps: Tails Overlap, but Not Bodies",
+          "hint": "开盘后一段上涨，之后一个区间，然后两根大阴线向下突破；突破后的反弹（上方蓝圈）没碰到区间里任何一根 K 线的实体，留下实体缺口，市场继续下跌。现在（下方蓝圈）一"
+        },
+        {
+          "imgPath": "enc/1881.webp",
+          "blindPath": "enc/1881m.webp",
+          "encTitle": "Body Gap Closed: Rally Will Likely End Soon",
+          "hint": "开盘后一段小回调多头趋势（绿色通道），但一路上没有连续的、收在高点的大阳线。中途一根 K 线收盘低于突破点那几根 K 线里最高的实体（蓝圈），之后又涨。现在一根"
+        },
+        {
+          "imgPath": "enc/1034.webp",
+          "blindPath": "enc/1034m.webp",
+          "encTitle": "Breakout above Bull Channel: Became Measuring Gap",
+          "hint": "一段很紧的多头通道（绿色虚线）慢慢向上，回调很小，均线一路在下面。现在出现了这段趋势里最大的一根阳线，向上突破通道（橙色箭头）。这根大阳线多半是？"
+        },
+        {
+          "imgPath": "enc/1928.webp",
+          "blindPath": "enc/1928m.webp",
+          "encTitle": "Bear Exhaustion Gap: Strongest Bear BO after 20 Bars",
+          "hint": "空头趋势从左上方跌下来，形成一个向下倾斜的楔形（品红线是楔形的下边）。到第三推时，连续三根收在低点附近的阴线，最后一根是二十多根以来最强的空头突破（棕色箭头）。"
+        },
+        {
+          "imgPath": "enc/1975.webp",
+          "blindPath": "enc/1975m.webp",
+          "encTitle": "S Climax Was BO: Measuring Gap, Not Exhaustion Gap",
+          "hint": "左边区间里上下了很久，然后跌出一个小楔形（品红线）。一根大阴线（橙色箭头所指）是这段空头趋势后期最大的阴线，而且跌破了楔形底。和“趋势后期最大的那根多半是衰竭”"
+        },
+        {
+          "imgPath": "enc/1275.webp",
+          "blindPath": "enc/1275m.webp",
+          "encTitle": "Exhaustion Gap: Strong Bull BO Late in Bull Trend",
+          "hint": "多头趋势后期一次强多头突破（蓝框），横了几根后，一根大阴线（红框）跌回突破的起点附近，和突破起点构成一个双底（红色箭头）。在这里买双底多头旗形？"
+        },
+        {
+          "imgPath": "enc/4964.webp",
+          "blindPath": "enc/4964m.webp",
+          "encTitle": "Measured Move Up: Based on Body Gap",
+          "hint": "楔形下跌到更高低点双底，之后上涨、横成小区间，然后向上突破（棕色）。回调跌到突破点下方，但回调 K 线的实体没有和突破点 K 线的实体重叠（绿色虚线，遮挡线前）"
+        },
+        {
+          "imgPath": "enc/47.webp",
+          "blindPath": "enc/47m.webp",
+          "encTitle": "Exhaustion Gap Failed: Became Measuring Gap",
+          "hint": "一段回调很小的多头趋势（K 线紧贴均线、一路小缺口），突然出现一根远大于之前的阳线。它更可能是？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "rg-ch06_kc_0",
+          "title": "一次突破里的三种缺口：突破缺口、测量缺口、衰竭缺口（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rv-ch17_kc_0",
+          "title": "示意：大幅向下跳空后回补缺口——价格在日盘均线下方，但动能向上（5 分钟日盘图，示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rv-ch20_kc_0",
+          "title": "示意：大幅向上跳空（约日均一半）——前 8 根区间、两段式回调到均线、趋势开始、日波幅扩大到日均（5 分钟 ES，示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rv-r4_kc_0",
+          "title": "综合演练：昨日多头通道 → 跳空跌破昨日低点 → 失败突破 → 失败的失败 → 等距 → 8:30 PT 双底反转（5 分钟，示意数据）",
+          "steps": 8
+        },
+        {
+          "id": "vc-10_kc_0",
+          "title": "示意：区间里的买压、收盘突破、负缺口与等距（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "vc-15_kc_0",
+          "title": "示意：区间 → 强突破 + 跟进 → 第一次回调守在高处 → 第二段 → 止盈回调 → 等距",
+          "steps": 9
+        }
+      ]
+    },
+    {
+      "id": "magnets",
+      "name": "磁力位与支撑阻力",
+      "group": "突破与磁力位",
+      "realm": 4,
+      "desc": "事先列出磁力位，知道支撑阻力何时变弱、何时换角色",
+      "encCharts": [
+        {
+          "imgPath": "enc/309.webp",
+          "blindPath": "enc/309m.webp",
+          "encTitle": "Big Round Number: Support in Forex Market",
+          "hint": "欧元兑美元日线，一串阴线跌向 1.0000（平价），还差约 40 pip。在这里买反弹合理吗？"
+        },
+        {
+          "imgPath": "enc/6843.webp",
+          "blindPath": "enc/6843m.webp",
+          "encTitle": "50-day MA: Magnet",
+          "hint": "5 分钟图上的绿色点线是 50 日简单均线（日线图上的）。价格一路跌下来，碰到这条线。今天剩下的时间更可能怎样？"
+        },
+        {
+          "imgPath": "enc/6831.webp",
+          "blindPath": "enc/6831m.webp",
+          "encTitle": "Daily Support: Sell Vacuum Test of 100-Day MA",
+          "hint": "5 分钟图，昨天跌了一整天，今天又急跌到一条点线：11 个月来第一次回到 100 日均线。最后一根是大阳线反转。怎么看这次急跌？"
+        },
+        {
+          "imgPath": "enc/5827.webp",
+          "blindPath": "enc/5827m.webp",
+          "encTitle": "PB to 50-Day MA on Daily Chart: Bull Trend",
+          "hint": "美股指数日线，强多头趋势，红线是 50 日均线，红箭头是之前每次回调到它的位置。下一次回调到 50 日均线，交易者通常怎么做？"
+        },
+        {
+          "imgPath": "enc/3303.webp",
+          "blindPath": "enc/3303m.webp",
+          "encTitle": "High 2 Bull Flag: 50% PB to EMA",
+          "hint": "开盘先小幅横盘，然后一段上涨，接着两段回调（标着 1、2）回到均线，大约回撤了这段上涨的一半。第 2 段的低点是一根阳线反转 K 线。怎么做？"
+        },
+        {
+          "imgPath": "enc/5705.webp",
+          "blindPath": "enc/5705m.webp",
+          "encTitle": "50% Pullback: Usually Approximate",
+          "hint": "一段急跌后强势反弹，回到均线上方，然后回落。回落到这段反弹（从最低点到反弹高点）的一半附近，出现一根阳线（绿框）。多头会怎样入场？"
+        },
+        {
+          "imgPath": "enc/4633.webp",
+          "blindPath": "enc/4633m.webp",
+          "encTitle": "Ledge Top: Expect Breakout Above, Then Pullback Below",
+          "hint": "空头趋势里一个楔形底之后的紧密区间，遮挡线前 4 根 K 线的高点完全相同（箭头处）。按 Brooks 对壁架的说法，接下来？"
+        },
+        {
+          "imgPath": "enc/4616.webp",
+          "blindPath": "enc/4616m.webp",
+          "encTitle": "Ledge Bottom: Expect BO below and PB Above",
+          "hint": "多头趋势里的一次回调，形成紧密区间，遮挡线前 4 根 K 线的低点完全相同（箭头处）。按 Brooks 对壁架的说法，怎么做？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "p2_kc_0",
+          "title": "示意：同一条多头通道里的顺势点与逆势点（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "p2_kc_1",
+          "title": "仿图 PII.1：一张图里的 10 条线（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch17_kc_0",
+          "title": "示意：同一条水平线，两种日子里的两种用法（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch17_kc_1",
+          "title": "示意：趋势日里，水平线只用来找突破后回调（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-p2_kc_0",
+          "title": "真空效应：朝空头趋势线的反弹里，一根强阳线（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "rg-ch09_kc_0",
+          "title": "失败的做多信号 K 线，成为反转后的反弹目标（示意数据）",
+          "steps": 3
+        }
+      ]
+    },
+    {
+      "id": "measured-moves",
+      "name": "等距运动",
+      "group": "突破与磁力位",
+      "realm": 4,
+      "desc": "从正确的锚点算等距目标，并知道到达的概率",
+      "encCharts": [
+        {
+          "imgPath": "enc/1872.webp",
+          "blindPath": "enc/1872m.webp",
+          "encTitle": "Small PB Bull Trend: Gaps and Body (Negative) Gaps",
+          "hint": "一段小回调的多头趋势，已经两次突破、两次回调。最近这次回调（蓝圈处）的低点略低于前面的突破点（蓝色横线），影线重叠，但两边的实体没有重叠。在这里买吗？"
+        },
+        {
+          "imgPath": "enc/1861.webp",
+          "blindPath": "enc/1861m.webp",
+          "encTitle": "Body Gap: Measured Move Up",
+          "hint": "楔形下跌到更高低点双底后上涨。橙色虚线是上一段的高点，一根阳线向上突破它（棕框）；之后的回调略跌破突破点，但回调 K 线的实体没碰到突破点那几根的实体。接下来？"
+        },
+        {
+          "imgPath": "enc/1879.webp",
+          "blindPath": "enc/1879m.webp",
+          "encTitle": "Failed Body Gap: Exhaustion Gap, Not Measuring Gap",
+          "hint": "开盘大涨后横盘。突破点那几根 K 线（粉色箭头）之后的回调里，影线重叠，但实体没重叠：实体缺口。现在一根大阴线（蓝框）收盘低于突破点里最高的实体。"
+        },
+        {
+          "imgPath": "enc/7000.webp",
+          "blindPath": "enc/7000m.webp",
+          "encTitle": "Huge Bull Surprise Bars: MM Up Likely",
+          "hint": "安静地横了大半天，然后两根异常大的阳线、都收在高点（棕色框）。接下来最可能？"
+        },
+        {
+          "imgPath": "enc/7086.webp",
+          "blindPath": "enc/7086m.webp",
+          "encTitle": "Bull Surprise Bar: If Huge, Probably Not Bull Trap",
+          "hint": "空头趋势跌破昨日低点、楔形之后反弹。尾盘一根巨大的阳线（棕色箭头），下一根是收在低点附近的空头内包 K 线。这像尾盘多头陷阱吗？"
+        },
+        {
+          "imgPath": "enc/4928.webp",
+          "blindPath": "enc/4928m.webp",
+          "encTitle": "Leg 1 = Leg 2: Leg 1 Ended below Top of 1* Rally",
+          "hint": "15 分钟图：第一段上涨到“1”之后横成一个区间（A），区间里冲出一个比“1”更高的 B，然后跌到 C，现在从 C 开始向上（遮挡线前）。量第一段 = 第二段时"
+        },
+        {
+          "imgPath": "enc/4938.webp",
+          "blindPath": "enc/4938m.webp",
+          "encTitle": "MM Target: Should Get at Least to within 1 Tick of MM Target",
+          "hint": "两根大阳线（粉色）开始一段多头趋势；当天的最低点是更早的一根十字星。橙色线是从两根阳线底部量出的等距目标。市场两次都只差 2 跳没碰到它（两个箭头），现在回到均"
+        },
+        {
+          "imgPath": "enc/1470.webp",
+          "blindPath": "enc/1470m.webp",
+          "encTitle": "DT Bear Flag: Did Not Reach MM Target",
+          "hint": "急跌后反弹，形成一个更高高点双顶空头旗形（红线和橙线：第二个顶明显高于第一个），在阴线下方卖之后跌了一段。左下方的短橙线是按双顶量出的等距目标；市场在到达之前形"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "rg-ch03_kc_0",
+          "title": "仿图 3.3：新闻急跌之后的陷阱与反转（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-ch07_kc_0",
+          "title": "仿图 7.2：第一段从哪里算起——两个候选，一个精确命中（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "rg-ch08_kc_0",
+          "title": "仿图 8.2：区间高度量目标，负缺口的旗形（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-r2_kc_0",
+          "title": "综合演练：失败的做多、消息脉冲、等距目标、汇聚处反转、回到失败信号价（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "vc-11_kc_0",
+          "title": "示意：一段多头趋势里缺口的一生（示意数据）",
+          "steps": 8
+        },
+        {
+          "id": "vc-19_kc_0",
+          "title": "示意：买收盘的多头趋势 → 最高收盘 → 50% 回调 → 回不到最高收盘 → 回测买入入场价 → 越过前高 → 等距精确到一跳 → 回测突破点",
+          "steps": 11
+        }
+      ]
+    },
+    {
+      "id": "climax",
+      "name": "高潮与真空",
+      "group": "反转与区间",
+      "realm": 4,
+      "desc": "数高潮、识别真空和衰竭 K 线，知道高潮后多半是区间",
+      "encCharts": [
+        {
+          "imgPath": "enc/2028.webp",
+          "blindPath": "enc/2028m.webp",
+          "encTitle": "Biggest Bull Bar, Late in Trend: Exhaustion Gap Bar",
+          "hint": "开盘后多头趋势走了 20 多根，现在出现这段趋势里最大的阳线（蓝框），收在高点附近。在它收盘时，这段上涨……"
+        },
+        {
+          "imgPath": "enc/2036.webp",
+          "blindPath": "enc/2036m.webp",
+          "encTitle": "Biggest Bull Bar at Top of TR: Exhaustion Gap Bar",
+          "hint": "区间日：上午冲高后大跌，下午又涨回来，第二段上涨很强，逼近上午的高点（红线）。现在出现 20 多根以来最大的阳线（蓝框）。"
+        },
+        {
+          "imgPath": "enc/2050.webp",
+          "blindPath": "enc/2050m.webp",
+          "encTitle": "Exhaustion Gap Failed: Bull Surprise Bar Became Measuring Gap",
+          "hint": "小回调多头趋势：开盘后一根阳线留下实体缺口，之后又有一个缺口（蓝色虚线），一路小回调。下午出现一根特别大的阳线，是这段趋势里最大的。按“趋势后期最大的 K 线多"
+        },
+        {
+          "imgPath": "enc/1933.webp",
+          "blindPath": "enc/1933m.webp",
+          "encTitle": "Exhaustion Gap Bar: Biggest Bear Bar Late in Bear Trend",
+          "hint": "空头趋势走了 60 多根，最后一段是楔形（紫线）。先后出现两根大阴线（棕框），后一根是整段趋势里最大的阴线，然后一根阳线收在高点附近（绿色）。"
+        },
+        {
+          "imgPath": "enc/1977.webp",
+          "blindPath": "enc/1977m.webp",
+          "encTitle": "Measuring Gap: Biggest Bear Bar Late in Bear Trend",
+          "hint": "整个上午是一个区间（蓝框）。午后跌破区间底部，一根大阴线收在低点附近、实体整根在均线下方（橙色箭头），下一根是小阴线。它也是这段下跌里最大的阴线。会是衰竭吗？"
+        },
+        {
+          "imgPath": "enc/4939.webp",
+          "blindPath": "enc/4939m.webp",
+          "encTitle": "Measuring Gap: Biggest Bull Bar Late in Bull Trend",
+          "hint": "小回调多头趋势（左边有实体缺口、缺口），走了大半天之后，一根格外大的阳线：全段最大，下一根是十字星（蓝色箭头）。按“20 根以上最大的那根多半是衰竭”，这里该卖"
+        },
+        {
+          "imgPath": "enc/1073.webp",
+          "blindPath": "enc/1073m.webp",
+          "encTitle": "23-Bar Bull Micro Channel: Extreme Buy Climax",
+          "hint": "一段多头趋势里，阴影框标出一段很长的多头微型通道（23 根，每个低点都不低于前一根低点），到了一个等距目标附近。接下来最可能怎样？"
+        },
+        {
+          "imgPath": "enc/1084.webp",
+          "blindPath": "enc/1084m.webp",
+          "encTitle": "14-Bar Bull Micro Channel: Small PB Bull Trend",
+          "hint": "开盘附近的 14 根多头微型通道。和其他长微型通道不同，这段 K 线都不大。第一次回调会怎样？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch02_kc_0",
+          "title": "高潮不等于反转：同一个买入高潮，两种结局（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch02_kc_1",
+          "title": "仿图 2.4：没有跟随的突破 K 线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch02_kc_2",
+          "title": "仿图 2.5：卖出真空与高潮底部（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch06_kc_0",
+          "title": "仿图 6.1：强空头里的弱信号，一路在低点下方做空（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch06_kc_1",
+          "title": "仿图 6.6：空头反转 K 线只比前一根低点高一跳（示意数据，一跳 = 0.05）",
+          "steps": 4
+        },
+        {
+          "id": "ch06_kc_2",
+          "title": "仿图 6.15：失败的反转 K 线 → 铁丝网 → 第三次高潮 → 反弹（示意数据）",
+          "steps": 7
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "name": "测试与动能",
+      "group": "反转与区间",
+      "realm": 4,
+      "desc": "判断测试是否成功、测试的动能是否够弱",
+      "encCharts": [
+        {
+          "imgPath": "enc/531.webp",
+          "blindPath": "enc/531m.webp",
+          "encTitle": "BO Test: Rally to BO Point Fails and Reverses Down",
+          "hint": "空头趋势跌破了左边一个低点（蓝色箭头所指的突破点，蓝线）。之后反弹正好回到突破点（绿色箭头）。在那个低点用限价单买的多头现在怎样？接下来更可能？"
+        },
+        {
+          "imgPath": "enc/525.webp",
+          "blindPath": "enc/525m.webp",
+          "encTitle": "Breakout Test: Gap Stayed Open so Strong Bears",
+          "hint": "一次空头突破之后横了很久（浅蓝框）。区间里一个楔形上涨（品红点线）慢慢涨回去，最后一根（红色箭头）接近、但没碰到左边的突破点（绿色点线）；整段都在均线下方。怎么"
+        },
+        {
+          "imgPath": "enc/500.webp",
+          "blindPath": "enc/500m.webp",
+          "encTitle": "Breakout Test: Test of Top of Weak Buy Signal Bar",
+          "hint": "开盘一个楔形（品红点线）之后，一根顶部带影线的买入信号 K 线（品红箭头）。多头买了、涨了几根，然后回调到那根信号 K 线的顶部附近（蓝色箭头、绿色点线）。多头"
+        },
+        {
+          "imgPath": "enc/510.webp",
+          "blindPath": "enc/510m.webp",
+          "encTitle": "Breakout Test: Test of Entry Price",
+          "hint": "空头趋势之后出现向上反转，多头在一根阳线上方买入。上涨不远就回落，现在跌回到原来的入场价附近（箭头处，遮挡线前）。这次回落是什么？成功的话会形成什么？"
+        },
+        {
+          "imgPath": "enc/503.webp",
+          "blindPath": "enc/503m.webp",
+          "encTitle": "Breakout Test in Bull Trend: 3 Tests of Bull Entry Price",
+          "hint": "一次弱的向上突破，越过了买入信号 K 线（左边方框）。之后三次跌回到那根买入信号 K 线顶部附近（橙色虚线、三个箭头，遮挡线前）。这个价位是什么？"
+        },
+        {
+          "imgPath": "enc/498.webp",
+          "blindPath": "enc/498m.webp",
+          "encTitle": "Breakout Test: Stayed 1 Tick above Buy Signal Bar",
+          "hint": "开盘一根不太好的买入信号 K 线（左边方框）之后向上；回落测试时，在比那根信号 K 线高点高 1 跳的地方止住（蓝色虚线，遮挡线前）。哪一方被套住了？"
+        },
+        {
+          "imgPath": "enc/1223.webp",
+          "blindPath": "enc/1223m.webp",
+          "encTitle": "2°94 Leg of DT or DB: Often Is Wedge",
+          "hint": "一段上涨之后先有一个双顶（第二段上涨是楔形），然后下跌，形成双底，双底的第二段是一个小楔形下跌，现在出现买入信号（遮挡线前）。这说明双顶双底和楔形是什么关系？"
+        },
+        {
+          "imgPath": "enc/1292.webp",
+          "blindPath": "enc/1292m.webp",
+          "encTitle": "Micro DT and DB: Full Size Pattern on Smaller Time Frame",
+          "hint": "一段走势里有几个小地方：开盘不久的两根 K 线有差不多的低点，顶部两根 K 线有差不多的高点（箭头），现在又出现两根高点差不多的 K 线（遮挡线前）。Brook"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch03_kc_0",
+          "title": "仿图 3.1：失败突破 → 脉冲 → 通道 → 回到起点 → 突破新高（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "ch05_kc_0",
+          "title": "能用与不能用：同一段行情里的两根「多头反转 K 线」（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch05_kc_1",
+          "title": "仿图 5.3：一根阴线反转了十几根 K 线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch10_kc_0",
+          "title": "仿图 10.2 左侧：五根阳线后，等第二次做空（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch11_kc_0",
+          "title": "仿图 11.1：从 bar 7 才看到这张图的人怎么追（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-ch04_kc_0",
+          "title": "仿图 4.1：七根连续阳线之后，突破买家和回调买家各在哪里（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "traps",
+      "name": "陷阱与失败走势",
+      "group": "反转与区间",
+      "realm": 4,
+      "desc": "认出谁被套了，站到被套者的对面",
+      "encCharts": [
+        {
+          "imgPath": "enc/8582.webp",
+          "blindPath": "enc/8582m.webp",
+          "encTitle": "Wedge Bottom Failed: Bull Trap",
+          "hint": "小回调空头趋势里，先是一个楔形，之后变成更大的楔形；在均线下方出现一根意外的大阳线（橙框），下一根做出微型双顶。人人都在等楔形底的两段反弹。最可能的结局？"
+        },
+        {
+          "imgPath": "enc/616.webp",
+          "blindPath": "enc/616m.webp",
+          "encTitle": "Reasonable Buy The Close: Exit Breakeven",
+          "hint": "一段下跌后出现卖出高潮，一根收在高点、高于突破点的大阳线（左上绿框），有人在它上方买。下一根是收在低点附近的阴线，价格又跌进一个窄幅区间（浅蓝框）。区间里现在出"
+        },
+        {
+          "imgPath": "enc/638.webp",
+          "blindPath": "enc/638m.webp",
+          "encTitle": "Buy The Close (BTC): Deep PB, Scale In, Exit Breakeven",
+          "hint": "顶部一根阳线收盘买入（绿框），下一根是阴线；回调到均线下方，分批的多头在一根阳线上方又买了一笔（黄框）。现在价格涨回到两笔的平均价附近（蓝框），K 线开始变弱。"
+        },
+        {
+          "imgPath": "enc/588.webp",
+          "blindPath": "enc/588m.webp",
+          "encTitle": "Disappointment Bar: Minor Reversal Down after Reasonable Buy",
+          "hint": "区间之后一段很强的上涨，最后几根是抛物线式楔形（品红虚线），趋势后段出现一根大阳线，你在它的收盘买了。下一根是阴线（红箭头）。按百科的批注，接下来最可能怎样？"
+        },
+        {
+          "imgPath": "enc/1342.webp",
+          "blindPath": "enc/1342m.webp",
+          "encTitle": "Disappointed Bulls: Exit around Breakeven",
+          "hint": "紧密空头通道里：第一个买入信号 K 线不错，但前面是两根大阴线；买入后下一根是阴线，剩下的多头随后放弃，出现大阴线。现在又出现一个楔形底的十字星买入信号（绿箭头"
+        },
+        {
+          "imgPath": "enc/1347.webp",
+          "blindPath": "enc/1347m.webp",
+          "encTitle": "Disappointed Bears: Exit around Breakeven",
+          "hint": "反弹到前高下方，做出更低高点双顶和 Low 2 卖出信号（红箭头），但这是一条紧密多头通道，卖出信号 K 线很小。你做空了，下一根是阳线。怎么做？"
+        },
+        {
+          "imgPath": "enc/7133.webp",
+          "blindPath": "enc/7133m.webp",
+          "encTitle": "Give-up Bar Down: Bulls Giving Up",
+          "hint": "一段强多头趋势之后，高位横盘了很久。突然一根大阴线收在低点附近，跌到均线（蓝箭头 1）。接下来最可能怎样？"
+        },
+        {
+          "imgPath": "enc/7127.webp",
+          "blindPath": "enc/7127m.webp",
+          "encTitle": "Give-up Bar Down: Bulls Gave Up after Low 4 Top",
+          "hint": "跳空低开，早盘一根阳线意外 K 线（绿框）没走出第二段，下一根就反转向下。之后涨上去、在高位横盘，现在两根大阴线跌破均线（红框）。接下来？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch05_kc_0",
+          "title": "能用与不能用：同一段行情里的两根「多头反转 K 线」（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch05_kc_1",
+          "title": "仿图 5.3：一根阴线反转了十几根 K 线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch07_kc_0",
+          "title": "仿图 7.3 开盘：把买单留着，外包 K 线成了入场 K 线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch07_kc_1",
+          "title": "仿图 7.4 后半段：失败的 High 2 变成向下外包 K 线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch16_kc_0",
+          "title": "示意：多头趋势日里，回调中的空头微型通道（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch16_kc_1",
+          "title": "示意：两条多头微型通道，两种不同的结局（示意数据）",
+          "steps": 6
+        }
+      ]
+    },
+    {
+      "id": "wedges",
+      "name": "楔形与三推",
+      "group": "反转与区间",
+      "realm": 4,
+      "desc": "区分楔形回调和楔形反转，处理楔形失败",
+      "encCharts": [
+        {
+          "imgPath": "enc/2840.webp",
+          "blindPath": "enc/2840m.webp",
+          "encTitle": "Nested Wedge: Expect 2 Legs Sideways to Up",
+          "hint": "空头趋势里，两条点线画出一个楔形底，最后一推本身又是一个更小的楔形（前一天是第一个低点）。之前是一段紧密空头通道。预期什么？"
+        },
+        {
+          "imgPath": "enc/2978.webp",
+          "blindPath": "enc/2978m.webp",
+          "encTitle": "Nested Wedge Top: Reversal Down",
+          "hint": "一段区间之后出现一次出乎意料地强的向上突破（橙色箭头），然后一个小楔形（品红线）把高点推到一个更大楔形的第三推，现在一根阴线收在低点附近（遮挡线前）。怎么看？"
+        },
+        {
+          "imgPath": "enc/164.webp",
+          "blindPath": "enc/164m.webp",
+          "encTitle": "Minor Nested Wedge Bottom: Not Enough Time for Trend Up",
+          "hint": "一个更高高点主要趋势反转之后，市场形成一个大楔形底，第三推里又有一个小楔形，在当天很晚的时候出现更低低点双底（遮挡线前）。这是主要反转吗？"
+        },
+        {
+          "imgPath": "enc/43.webp",
+          "blindPath": "enc/43m.webp",
+          "encTitle": "DB: Truncated Wedge Bottom",
+          "hint": "区间里一次下跌：先有两推向下（虚线下沿），第三推向下没有跌破第二推的低点，只形成一个双底；绿色箭头处有人在买（遮挡线前）。左上角原有一张小图（已遮住）。按 Br"
+        },
+        {
+          "imgPath": "enc/1518.webp",
+          "blindPath": "enc/1518m.webp",
+          "encTitle": "Wedge Top: Failed BO above DT",
+          "hint": "开盘急涨之后回落，在均线附近形成一个双顶（标了 1、2），随后向上突破双顶、到了 3，这时出现一根卖出信号 K 线（遮挡线前）。按 Brooks，这是什么形态，"
+        },
+        {
+          "imgPath": "enc/6755.webp",
+          "blindPath": "enc/6755m.webp",
+          "encTitle": "Spike and Channel Bull Trend: Truncated Wedge Top",
+          "hint": "一段脉冲与通道多头趋势：先是一段很强的上涨（脉冲），然后一个上升通道（蓝色区域），通道末端标了 1、2、3，第三推没有越过第二推，和它构成双顶；现在一根收在低点"
+        },
+        {
+          "imgPath": "enc/68.webp",
+          "blindPath": "enc/68m.webp",
+          "encTitle": "Nested Wedge Top: Bar 42 Midday Reversal",
+          "hint": "午盘一段上涨，形成楔形（虚线），第三推里又套着一个小楔形；第三推顶部出现一根卖出信号 K 线（品红箭头处），之后跌了两根（遮挡线前）。按 Brooks，这个顶部"
+        },
+        {
+          "imgPath": "enc/5788.webp",
+          "blindPath": "enc/5788m.webp",
+          "encTitle": "Parabolic Wedge Top: Endless PB, Then LH MTR",
+          "hint": "开盘急涨之后一条抛物线楔形通道（紫线）；顶部之后开始回落，现在出现连续阴线收在低点附近，并跌到均线下方（橙色框，遮挡线前）。按百科这时？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch14_kc_0",
+          "title": "示意：楔形顶部里紧迫感的转移（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch14_kc_1",
+          "title": "仿图 14.3：两条通道线与收缩阶梯（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "r2_kc_0",
+          "title": "Part II 综合演练：线、通道与突破（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "rg-ch18_kc_0",
+          "title": "脉冲 + 通道 = 楔形多头旗形：等第二次入场（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rv-ch05_kc_0",
+          "title": "示意：收缩阶梯楔形顶部、第二次入场与两个目标（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "vc-24_kc_0",
+          "title": "示意：脉冲（第一推）→ 第二推、重叠 → 第三推过冲通道线 → 反转 K 线 → 两段跌到楔形起点（示意数据）",
+          "steps": 9
+        }
+      ]
+    },
+    {
+      "id": "flags",
+      "name": "旗形与双顶双底",
+      "group": "反转与区间",
+      "realm": 4,
+      "desc": "读最后旗形、双顶双底旗形和双底回调",
+      "encCharts": [
+        {
+          "imgPath": "enc/1405.webp",
+          "blindPath": "enc/1405m.webp",
+          "encTitle": "DT Bear Flag in Bear Trend: 40% Chance of MM Down",
+          "hint": "空头趋势里先出现抛物线楔形底，接着连续 4 根强阳线，反弹到均线附近，但没涨过前一个更低高点（红线），然后在更低高点处出现一根阴线（红箭头）。在它下方卖吗？"
+        },
+        {
+          "imgPath": "enc/1265.webp",
+          "blindPath": "enc/1265m.webp",
+          "encTitle": "DB Bull Flag: Look for MM Up",
+          "hint": "开盘急跌后反转，一段强多头趋势，然后回调；回调的第二个低点和第一个低点差不多高（绿线），在均线附近出现一根收在高点附近的阳线。怎么做，目标看哪里？"
+        },
+        {
+          "imgPath": "enc/3382.webp",
+          "blindPath": "enc/3382m.webp",
+          "encTitle": "Low 2 Top: Bull Bars so Weak Sell Setup",
+          "hint": "开盘向上跳空后两根阳线冲高（1、2），然后一根大阴线，接着反弹到前高下方形成一个小双顶（红色虚线），第二个顶之后出现一根阴线信号。这是 Low 2 顶部。怎么看"
+        },
+        {
+          "imgPath": "enc/2100.webp",
+          "blindPath": "enc/2100m.webp",
+          "encTitle": "Gap Down: Bull Micro Channel so B Climax",
+          "hint": "昨天收盘是卖出高潮。今天低开后一段 11 根的多头微型通道涨到均线，形成抛物线楔形，然后出现微型双顶和一根外包阴线。按 Brooks，这段多头微型通道是什么？"
+        },
+        {
+          "imgPath": "enc/2378.webp",
+          "blindPath": "enc/2378m.webp",
+          "encTitle": "Micro DT below EMA: But 7 Bar Micro Channel",
+          "hint": "低开后一段 7 根的多头微型通道涨到均线附近，形成均线下方的微型双顶，出现一根不错的卖出信号 K 线（箭头）。在它下方卖？"
+        },
+        {
+          "imgPath": "enc/3191.webp",
+          "blindPath": "enc/3191m.webp",
+          "encTitle": "Gap Up: DB, Despite 8 Bar Bear Micro Channel",
+          "hint": "高开之后，一段 8 根的空头微型通道跌到了今天的开盘低点附近，形成双底，还在均线之上。怎么做？"
+        },
+        {
+          "imgPath": "enc/1142.webp",
+          "blindPath": "enc/1142m.webp",
+          "encTitle": "Cup and Handle Reversal Top: Sell BO below Handle",
+          "hint": "一次强劲的上涨之后，出现强势向下反转（红色的大弧是“杯”），然后一次小反弹（小弧），现在在小反弹之后一根卖出信号 K 线下方卖（遮挡线前）。这个形态和交易逻辑是"
+        },
+        {
+          "imgPath": "enc/1153.webp",
+          "blindPath": "enc/1153m.webp",
+          "encTitle": "Cup and Handle Bottom: Reversal Up and Pullback",
+          "hint": "一段空头趋势以楔形卖出高潮结束，然后急速向上反转，一路涨回接近左边的高点（红色虚线），再回调形成一个小楔形回调（品红线），现在出现买入信号（遮挡线前）。这次回调"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "rg-ch05_kc_0",
+          "title": "突破回测：精确保本被扫一跳，余量扛过去（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "rg-ch05_kc_1",
+          "title": "仿图 5.9：最后空头旗形成了新多头趋势的第一段（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "rg-ch12_kc_0",
+          "title": "回调里的双顶与双底：空头守住更低高点，多头守住第一段低点（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-ch12_kc_1",
+          "title": "双底跌破一跳又收回：变成三推楔形（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-ch20_kc_0",
+          "title": "牛市里的\"头肩顶\"：三推下跌的楔形多头旗形（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-r3_kc_0",
+          "title": "Part III 综合演练：从 High 1 到午后扫止损（示意数据）",
+          "steps": 6
+        }
+      ]
+    },
+    {
+      "id": "reversals",
+      "name": "趋势反转",
+      "group": "反转与区间",
+      "realm": 4,
+      "desc": "判断反转的位置、条件和成功率，按 MTR 的要求等待",
+      "encCharts": [
+        {
+          "imgPath": "enc/4564.webp",
+          "blindPath": "enc/4564m.webp",
+          "encTitle": "Gap Up after Gap Down on Daily Chart: Island Bottom",
+          "hint": "右边小框是日线：先向下跳空（红框），四天后向上跳空（绿框），中间四天成了一个“岛”。左边是向上跳空这一天的 5 分钟图（绿色区是跳空开盘的位置）。这个 4 天的"
+        },
+        {
+          "imgPath": "enc/450.webp",
+          "blindPath": "enc/450m.webp",
+          "encTitle": "Reversal Up from Bear BO: 9-Tick Trap, Low 1 Bear Flag",
+          "hint": "区间（浅蓝框）之后一根收在高点、收在区间之上的大阳线（橙色箭头）；下一根是收在低点附近的阴线（红色箭头所指）。怎么读、怎么做？"
+        },
+        {
+          "imgPath": "enc/5168.webp",
+          "blindPath": "enc/5168m.webp",
+          "encTitle": "HL and LL MTR: Tight Bear Channel So Minor Reversal",
+          "hint": "5 分钟图：开盘后一段空头趋势，先在中段出现过一次更高低点主要趋势反转（蓝框，之前 6 根没有一根阳线实体），随后又是 8 根空头微型通道（橙框）跌出一个更低低"
+        },
+        {
+          "imgPath": "enc/1511.webp",
+          "blindPath": "enc/1511m.webp",
+          "encTitle": "HL MTR: After Strong Minor Reversal Up",
+          "hint": "开盘急跌之后反弹，形成一个双顶空头旗形（楔形），但没有再跌出新低；之后在均线附近横盘，形成一个双底（绿色线），现在出现买入信号（遮挡线前）。怎么看？"
+        },
+        {
+          "imgPath": "enc/2088.webp",
+          "blindPath": "enc/2088m.webp",
+          "encTitle": "BO on Open: 50% Have Major Reversal, 80% Have Minor Reversal",
+          "hint": "这是一张四格示意图（遮挡了文字）：左上是开盘强势上涨之后一次 5 根的回调，右上是开盘买入高潮之后 2 小时的空头趋势，左下和右下是开盘强势下跌之后的两种结局。"
+        },
+        {
+          "imgPath": "enc/5212.webp",
+          "blindPath": "enc/5212m.webp",
+          "encTitle": "LH MTR: Tight Bull Channel So Minor Reversal",
+          "hint": "全天偏多。楔形顶之后回落，再反弹到更低高点，在遮挡线处出现第二个卖出信号。这笔空单最合理的预期是？"
+        },
+        {
+          "imgPath": "enc/4990.webp",
+          "blindPath": "enc/4990m.webp",
+          "encTitle": "Strong Reversal Down: Minor, Became Major",
+          "hint": "抛物线楔形、紧密多头通道之后，第一次出现强劲下跌（遮挡线前那段蓝框里的阴线）。怎么定性这次下跌？"
+        },
+        {
+          "imgPath": "enc/5004.webp",
+          "blindPath": "enc/5004m.webp",
+          "encTitle": "Minor Reversal Up: Only 30% Chance of Being Major Reversal",
+          "hint": "10 根 K 线的空头微型通道（1–5 推），然后第一次向上突破（遮挡线处）。它成为主要反转的概率大约是？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "intro_kc_0",
+          "title": "仿图 I.2：利好高开后的反转（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "intro_kc_1",
+          "title": "强与弱：同样是新高（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "intro_kc_2",
+          "title": "K 线计数：多头趋势里的 High 1 与 High 2（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch13_kc_0",
+          "title": "仿图 13.1：一组越来越平的趋势线（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch13_kc_1",
+          "title": "仿图 13.7：被反复测试的空头趋势线（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-ch20_kc_0",
+          "title": "牛市里的\"头肩顶\"：三推下跌的楔形多头旗形（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "ranges",
+      "name": "震荡区间",
+      "group": "反转与区间",
+      "realm": 2,
+      "desc": "识别区间、在两端反做、处理区间里的突破",
+      "encCharts": [
+        {
+          "imgPath": "enc/686.webp",
+          "blindPath": "enc/686m.webp",
+          "encTitle": "BTC in TR: Better to Fade (Sell High, Buy Low)",
+          "hint": "开盘下跌之后，连续 6 根阳线急涨（粉框），带着影线去测试前高。在收盘买吗？"
+        },
+        {
+          "imgPath": "enc/694.webp",
+          "blindPath": "enc/694m.webp",
+          "encTitle": "Big Up, Big Down: Big Confusion, so TR Most Likely",
+          "hint": "开盘下跌后强势反转向上，出现一根大阳线突破（绿框），之后很快又出现一根大阴线反转（红框），跌回到大阳线的底部附近。接下来最可能？"
+        },
+        {
+          "imgPath": "enc/7844.webp",
+          "blindPath": "enc/7844m.webp",
+          "encTitle": "Trading Range Day: Buy Low, Sell High, Scalp",
+          "hint": "这一天开盘后先跌，然后几次大的反转：上去、下来、再上去，楔形顶和楔形底一个接一个。到图的中间，你该用什么方式交易这一天？"
+        },
+        {
+          "imgPath": "enc/5857.webp",
+          "blindPath": "enc/5857m.webp",
+          "encTitle": "Buying Pressure: Tight TR with Several Strong Bull Bars",
+          "hint": "开盘向下跳空，然后是一个约 25 根的紧密区间（蓝框）。区间里看不到收在低点附近的卖出信号 K 线，却有好几根收在高点附近的买入信号 K 线（绿色标记）。突破更"
+        },
+        {
+          "imgPath": "enc/5860.webp",
+          "blindPath": "enc/5860m.webp",
+          "encTitle": "Buying Pressure: Several Legs with 4 Consecutive Bull Bars",
+          "hint": "开盘后一个持续很久、慢慢向上倾斜的区间（蓝框）。区间里有几段上涨，每段都是 4 根连续阳线（棕色框），中间的回落都很小、很碎。区间末端贴着均线横着走。接下来？"
+        },
+        {
+          "imgPath": "enc/5888.webp",
+          "blindPath": "enc/5888m.webp",
+          "encTitle": "Selling Pressure: Lower Highs in TR",
+          "hint": "开盘后一个很窄的区间（浅蓝框），K 线都很小。仔细看，区间里的高点一个比一个低（红虚线标着几个更低的高点），后来还有一个更低的低点。区间末端开始下滑。怎么看？"
+        },
+        {
+          "imgPath": "enc/4981.webp",
+          "blindPath": "enc/4981m.webp",
+          "encTitle": "Minor Reversal: Strong Buying Pressure so No Bear Trend",
+          "hint": "开盘一段很强的上涨（两个棕色框里大多是收在高点附近的阳线），最后形成楔形顶，然后横着走。现在在一个更低高点处出现了卖出信号（红色标记）。这里卖，预期是？"
+        },
+        {
+          "imgPath": "enc/291.webp",
+          "blindPath": "enc/291m.webp",
+          "encTitle": "Big Down, Big Up: Big Confusion, so TR Most Likely",
+          "hint": "开盘向下跳空，几根大阴线（红色区）形成卖出高潮，然后一串阳线（绿色区）几乎全部涨回，高点（圈出）略高于开盘那根阴线的高点。接下来最可能？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "p2_kc_0",
+          "title": "示意：同一条多头通道里的顺势点与逆势点（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "p2_kc_1",
+          "title": "仿图 PII.1：一张图里的 10 条线（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch25_kc_0",
+          "title": "示意：午后假突破之后的趋势延续（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch25_kc_1",
+          "title": "仿图 25.1：向上跳空后的趋势延续（示意数据，时间轴压缩）",
+          "steps": 5
+        },
+        {
+          "id": "r4_kc_0",
+          "title": "Part IV 综合演练：一天换了三次名字（示意数据，时间轴压缩）",
+          "steps": 7
+        },
+        {
+          "id": "rg-p4_kc_0",
+          "title": "区间底部：两根大阴线跌破，等它回到区间里再买（示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "triangles",
+      "name": "三角形与紧密区间",
+      "group": "反转与区间",
+      "realm": 2,
+      "desc": "读三角形、扩张三角形，在紧密区间和铁丝网里停手",
+      "encCharts": [
+        {
+          "imgPath": "enc/6373.webp",
+          "blindPath": "enc/6373m.webp",
+          "encTitle": "Outside Up Buy Signal Bar: Small Pullback Bull Trend",
+          "hint": "开盘楔形之后一段脉冲加通道的空头趋势，低点处是一个嵌套楔形（红框是一路的卖点）。最后出现一根外包阳线（浅色框），收在高点附近、远高于前一根。怎么做？"
+        },
+        {
+          "imgPath": "enc/5432.webp",
+          "blindPath": "enc/5432m.webp",
+          "encTitle": "Outside Up Bar in Bear: Buy above Big Bull Bar",
+          "hint": "一段空头趋势跌到当日低点附近，最后出现一根很大的外包阳线（右侧蓝框），收在高点附近，接近均线。在它上方买吗？"
+        },
+        {
+          "imgPath": "enc/4478.webp",
+          "blindPath": "enc/4478m.webp",
+          "encTitle": "ii in B Climax: Usually Is Final Bull Flag",
+          "hint": "开盘就是极强的多头趋势，一路大阳线，最后几根做成抛物线楔形；顶部出现两根连续内包线（浅色框，ii）。接下来最可能？"
+        },
+        {
+          "imgPath": "enc/4550.webp",
+          "blindPath": "enc/4550m.webp",
+          "encTitle": "ioi so BO Mode: But Dojis in Tight TR so Low Probability",
+          "hint": "一段下跌后反转向上，在均线上方出现一个 ioi（浅色框），三根里有好几根十字星，紧接着又是一个 ioi。在它的哪一端挂止损单入场？"
+        },
+        {
+          "imgPath": "enc/1703.webp",
+          "blindPath": "enc/1703m.webp",
+          "encTitle": "Triangle Bull Flag: Often an ii on a Higher Time Frame",
+          "hint": "左边是 15 分钟图：一根大阳线之后两根连续内包线（ii）。右边是同一时段的 2 分钟图。2 分钟图上那段横盘是什么？"
+        },
+        {
+          "imgPath": "enc/1563.webp",
+          "blindPath": "enc/1563m.webp",
+          "encTitle": "Tight Trading Range at Bar 75: Bear Trend",
+          "hint": "空头趋势之后横盘了很久，现在蓝框里是 4 根以上的紧密区间，快到收盘。第 75 根（箭头）是一根收在低点附近的阴线，也是一个小双顶的入场 K 线。怎么看？"
+        },
+        {
+          "imgPath": "enc/2725.webp",
+          "blindPath": "enc/2725m.webp",
+          "encTitle": "Gap Down: Tight Trading Range",
+          "hint": "低开之后进入紧密区间（蓝框）。区间里没有一根收在低点附近的卖出信号 K 线，却有好几根收在高点附近的买入信号 K 线。突破更可能朝哪边？"
+        },
+        {
+          "imgPath": "enc/7496.webp",
+          "blindPath": "enc/7496m.webp",
+          "encTitle": "Tight Trading Range: Limit Order Market",
+          "hint": "高开急涨之后是很长的紧密区间。区间里一根大阳线收在前一个高点附近。按 Brooks，在这样的市场里怎么做？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "rg-ch22_kc_0",
+          "title": "趋势延续日：强开盘 → 数小时紧密区间 → 顺势突破、一根失败、突破后回调 → 第二段 ≈ 第一段（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-ch22_kc_1",
+          "title": "铁丝网：均线回调、大部分在均线上方 → 失败的 Low 2 与 High 2 → 趋势 K 线突破 → 逆势单与反手单（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rg-ch23_kc_0",
+          "title": "多头趋势里的下降三角形：先假下破，再顺势上破，目标约一个高度（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-r4_kc_0",
+          "title": "Part IV 综合演练：区间日 → 顶部 Low 2 → 紧密区间停手 → 突破后回调（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "rv-ch06_kc_0",
+          "title": "示意：扩张三角形底部，五段、第一目标与等距（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rv-r2_kc_0",
+          "title": "综合演练：最后旗形反转、两段下跌与双底回调（示意数据）",
+          "steps": 6
+        }
+      ]
+    },
+    {
+      "id": "day-types",
+      "name": "日型判断",
+      "group": "日内与周期",
+      "realm": 6,
+      "desc": "早早判断今天是趋势日、区间日还是反转日",
+      "encCharts": [
+        {
+          "imgPath": "enc/993.webp",
+          "blindPath": "enc/993m.webp",
+          "encTitle": "Tight Bear Channel: S above Bars with Limit Orders",
+          "hint": "一段下跌，每根 K 线都比前一根略低，K 线很小、重叠多，好几根卖出信号 K 线是阳线实体（蓝框，箭头处有人在 K 线上方挂限价单卖）。这种下跌该怎么看？"
+        },
+        {
+          "imgPath": "enc/1107.webp",
+          "blindPath": "enc/1107m.webp",
+          "encTitle": "Tight Bull Channel: Expect only Minor Reversal",
+          "hint": "开盘一段上涨后，楔形回调到更高低点双底（绿色虚线），然后一段非常紧的多头通道持续了 20 多根（浅蓝区，绿色是一个个买点），最后几根变小。现在出现第一根像样的阴"
+        },
+        {
+          "imgPath": "enc/2861.webp",
+          "blindPath": "enc/2861m.webp",
+          "encTitle": "Wedge Bottom: Tight Bear Channel so Minor Reversal",
+          "hint": "开盘一对 oo（外包外包）之后，一段小的脉冲加通道向下，形成小楔形（品红线），然后反弹、再回到前低附近（绿色虚线）。现在怎么做？"
+        },
+        {
+          "imgPath": "enc/6612.webp",
+          "blindPath": "enc/6612m.webp",
+          "encTitle": "Endless Pullback: Bull Flag, Then Bear Breakout",
+          "hint": "一段强多头趋势之后，楔形多头旗形（品红虚线）回调了一阵，现在出现两根连续的阴线收在低点附近，第二根完全落在均线下方（橙色箭头）。这还是多头旗形吗？"
+        },
+        {
+          "imgPath": "enc/6753.webp",
+          "blindPath": "enc/6753m.webp",
+          "encTitle": "Spike and Channel Bull Trend: Also, Trending Trading Range Day",
+          "hint": "开盘的一段下跌之后，橙色箭头处出现连续几根大阳线收在高点附近，超过了前面所有 K 线（棕色框）。按这一讲，这一天最可能是什么类型、该怎么做？"
+        },
+        {
+          "imgPath": "enc/7436.webp",
+          "blindPath": "enc/7436m.webp",
+          "encTitle": "BOM: Trend Resumption Up",
+          "hint": "第一天上午涨了一段，然后一整天都在一个区间里横（蓝色框），收盘前小幅回落。竖线是第二天开盘。第二天更可能？"
+        },
+        {
+          "imgPath": "enc/8329.webp",
+          "blindPath": "enc/8329m.webp",
+          "encTitle": "Bear Trending Trading Range Day: Close in Upper Range",
+          "hint": "开盘一个区间，向上突破失败后一段强跌（棕色框），在下面形成第二个区间；下面区间底部出现一个截短的楔形和更高低点双底（品红箭头）。这一天的类型和接下来的预期？"
+        },
+        {
+          "imgPath": "enc/7852.webp",
+          "blindPath": "enc/7852m.webp",
+          "encTitle": "Trading Range Day: Swings Up and Down, Close near Open",
+          "hint": "这一天先涨破三角形和昨日高点又失败，接着抛物线楔形卖出高潮跌到昨日低点和等距、微型双底反转，然后在开盘价附近反复横着走。遮挡线时是尾盘，市场又试图离开开盘价。之"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch01_kc_0",
+          "title": "仿图 1.1：强趋势 → 紧密区间 → 假突破 → 强趋势（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "r3_kc_0",
+          "title": "Part III 综合演练：从开盘突破到两段式修正（示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "ch22_kc_0",
+          "title": "示意：一个典型的多头趋势型震荡日（示意数据，时间轴压缩）",
+          "steps": 5
+        },
+        {
+          "id": "ch22_kc_1",
+          "title": "仿图 22.8：区间内部先走出趋势，再突破（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "ch23_kc_0",
+          "title": "示意：小回调日里的一笔波段单，止损怎么移（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch23_kc_1",
+          "title": "仿图 23.2：小回调多头趋势日（示意数据，时间轴压缩）",
+          "steps": 6
+        }
+      ]
+    },
+    {
+      "id": "sessions",
+      "name": "交易时段",
+      "group": "日内与周期",
+      "realm": 5,
+      "desc": "按时段调整预期：开盘、中段、午后、收盘、报告",
+      "encCharts": [
+        {
+          "imgPath": "enc/7497.webp",
+          "blindPath": "enc/7497m.webp",
+          "encTitle": "When TR Is Tight: Scalp or Wait",
+          "hint": "前半段是一个较宽的区间，图上标出了止损单（品红）和限价单（棕）两种进场。接下来区间越变越紧，K 线重叠、影线变多。紧的那一段怎么做？"
+        },
+        {
+          "imgPath": "enc/3102.webp",
+          "blindPath": "enc/3102m.webp",
+          "encTitle": "Globex Range: 90% Chance of BO Up or Down",
+          "hint": "15 分钟图，阴影是隔夜（Globex）时段的区间。日盘开盘后急跌到隔夜低点附近，做出一个很标准的双底。到收盘前，最可能发生什么？"
+        },
+        {
+          "imgPath": "enc/3068.webp",
+          "blindPath": "enc/3068m.webp",
+          "encTitle": "Globex Range: Small, Led to 6 New Extremes in Day Session",
+          "hint": "隔夜区间不到 0.5%，非常小。日盘先向上刺破隔夜高点（1），又跌到隔夜低点（2），然后回到中间。今天更可能怎样？"
+        },
+        {
+          "imgPath": "enc/6906.webp",
+          "blindPath": "enc/6906m.webp",
+          "encTitle": "STC at End of Day: Starts after 12:30 and Lasts 5 — 6 Bars",
+          "hint": "Emini 5 分钟：一整天的区间日。12:35（太平洋时间）开始，从区间上沿连续出现大阴线；你在第二根阴线收盘卖了（决策点）。这笔尾盘空单怎么止盈？"
+        },
+        {
+          "imgPath": "enc/7958.webp",
+          "blindPath": "enc/7958m.webp",
+          "encTitle": "Trading Range Day: Late Test of Open",
+          "hint": "区间日，开盘价（蓝色虚线）在当天区间的中部。尾盘一条紧密的多头通道涨到当天新高，上方有一个等距目标（橙色虚线）。怎么做？"
+        },
+        {
+          "imgPath": "enc/7990.webp",
+          "blindPath": "enc/7990m.webp",
+          "encTitle": "TR Day: Weak Rally to MM Target, Late Test of Open",
+          "hint": "开盘后一段 6 小时的弱上涨，没有缺口，涨到一个等距目标（从开盘区间低点量）；现在在等距目标上方刺出一根 K 线又掉回来。最后一小时最可能？"
+        },
+        {
+          "imgPath": "enc/7991.webp",
+          "blindPath": "enc/7991m.webp",
+          "encTitle": "TR Day: Test of Open, but C on H",
+          "hint": "区间日，开盘价（蓝线）在当天区间的中部偏下。下午市场涨到当天高点附近，出现一次向下反转。太平洋时间已过 11:00。卖这次反转、目标开盘价，合理吗？"
+        },
+        {
+          "imgPath": "enc/710.webp",
+          "blindPath": "enc/710m.webp",
+          "encTitle": "Buy Climax Yesterday: Expect 2 hours Sideways to Down",
+          "hint": "昨天是一个买入高潮日（强多头趋势收盘）。今天开盘先一个更高高点双顶（多头陷阱），接着连续几根阴线。今天剩下的时间，最该预期什么？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch01_kc_0",
+          "title": "仿图 1.1：强趋势 → 紧密区间 → 假突破 → 强趋势（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch17_kc_0",
+          "title": "示意：同一条水平线，两种日子里的两种用法（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch17_kc_1",
+          "title": "示意：趋势日里，水平线只用来找突破后回调（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rg-ch15_kc_0",
+          "title": "强趋势日的迟到扫止损：一根大阴线，然后新高（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rv-ch11_kc_0",
+          "title": "示意：一天三段——开盘三推下跌、8:30 前后反转、中段紧密区间、11:30 后无情上涨进入收盘（每根约 10 分钟，示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rv-ch13_kc_0",
+          "title": "示意：5 分钟图没有回调时，1 分钟图上的 High 1（1 分钟 K 线，示意数据）",
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "opening",
+      "name": "开盘与第一小时",
+      "group": "日内与周期",
+      "realm": 6,
+      "desc": "读开盘区间、昨日形态和开盘反转",
+      "encCharts": [
+        {
+          "imgPath": "enc/3765.webp",
+          "blindPath": "enc/3765m.webp",
+          "encTitle": "Gap Up and Bull Trend From The Open: 3 Possibilities",
+          "hint": "三张示意图：都是跳空高开后的多头开盘趋势。按 Brooks 的统计，开盘趋势之后三种结局（全天多头趋势、反转成空头趋势、演变成区间）大约各占多少？"
+        },
+        {
+          "imgPath": "enc/732.webp",
+          "blindPath": "enc/732m.webp",
+          "encTitle": "Bull Trend From Open: TR after Parabolic Wedge B Climax",
+          "hint": "开盘就是一段强多头趋势，形成抛物线式的连续买入高潮（品红线），最高点之后出现一根卖出信号 K 线，跌了一段（遮挡线前）。按 Brooks，买入高潮之后至少应该预"
+        },
+        {
+          "imgPath": "enc/1724.webp",
+          "blindPath": "enc/1724m.webp",
+          "encTitle": "Nested Parabolic Wedge Top: Weak Selloff, Then TR",
+          "hint": "一段强上涨冲到高点，是一个抛物线楔形（在 60 分钟图上也嵌套在更大的抛物线楔形里）；之后在阴线下方有人卖（红框），横了几根（蓝框），然后一根阴线跌破这个小多头"
+        },
+        {
+          "imgPath": "enc/3739.webp",
+          "blindPath": "enc/3739m.webp",
+          "encTitle": "Bull Trend From The Open: LH MTR",
+          "hint": "Emini 5 分钟：开盘后一段抛物线楔形式的上涨：7 根多头微型通道、很多收在高点的大阳线。之后第一次向下反转，又反弹成两个双顶更低高点（红色箭头，决策点）。"
+        },
+        {
+          "imgPath": "enc/5109.webp",
+          "blindPath": "enc/5109m.webp",
+          "encTitle": "HL MTR: Only 2 Bars, but in 1st Hour",
+          "hint": "Emini 5 分钟：开盘一段急跌（紫线），然后两根阳线（绿框）、两根阴线（粉框），做出一个更高低点，现在一根阳线收在高点附近（决策点）。整个形态只有四五根 K"
+        },
+        {
+          "imgPath": "enc/5141.webp",
+          "blindPath": "enc/5141m.webp",
+          "encTitle": "DB HL MTR: Expect Swing Up",
+          "hint": "Emini 5 分钟：开盘前几根上下震荡，两个低点（1、2）几乎一样高，第二个之后出现一根收在高点附近的阳线（决策点）。怎么做？"
+        },
+        {
+          "imgPath": "enc/743.webp",
+          "blindPath": "enc/743m.webp",
+          "encTitle": "Consecutive Buy Climaxes on Open: Often Leads to Tight TR",
+          "hint": "开盘第一个小时里连续三次买入高潮，每次只回调 1–5 根。接下来最可能的是？"
+        },
+        {
+          "imgPath": "enc/773.webp",
+          "blindPath": "enc/773m.webp",
+          "encTitle": "Yesterday Was Buy Climax: Expect 2 Hours Sideways to Down",
+          "hint": "昨天（周五）是一个买入高潮日，收在高点附近。今天开盘，你的默认预期是？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "ch23_kc_0",
+          "title": "示意：小回调日里的一笔波段单，止损怎么移（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch23_kc_1",
+          "title": "仿图 23.2：小回调多头趋势日（示意数据，时间轴压缩）",
+          "steps": 6
+        },
+        {
+          "id": "rv-p3_kc_0",
+          "title": "示意：开盘区间——强开盘、不完美双顶、当日低点的第二次尝试、五根难看的 K 线、Always In 翻多（5 分钟 Emini，示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "rv-ch18_kc_0",
+          "title": "示意：昨天的多头通道是空头旗形——跳空跌破昨日低点、两根 K 线反转、最后旗形 MTR、开盘区间突破后回调（5 分钟，示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "rv-ch19_kc_0",
+          "title": "示意：小开盘区间（约日均 1/4）——两个脉冲、双底多头旗形、两根阳线确认、回调很小、尾盘两倍回调（5 分钟个股，示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rv-r4_kc_0",
+          "title": "综合演练：昨日多头通道 → 跳空跌破昨日低点 → 失败突破 → 失败的失败 → 等距 → 8:30 PT 双底反转（5 分钟，示意数据）",
+          "steps": 8
+        }
+      ]
+    },
+    {
+      "id": "timeframes",
+      "name": "周期与读图",
+      "group": "日内与周期",
+      "realm": 5,
+      "desc": "守住周期，换视角读图，用剧本投票",
+      "encCharts": [
+        {
+          "imgPath": "enc/1182.webp",
+          "blindPath": "enc/1182m.webp",
+          "encTitle": "Close on Daily Chart: Can Be Different from 5-Min Chart",
+          "hint": "左边是 5 分钟图，蓝色虚线是今天开盘价，最后一根收在开盘价上方一点。右边被遮住的是 CME 的日线图。今天的日线 K 线最可能是？"
+        },
+        {
+          "imgPath": "enc/6287.webp",
+          "blindPath": "enc/6287m.webp",
+          "encTitle": "Rollover Day: Trade Expiring Futures Contract",
+          "hint": "今天是 Emini 的换月日：数据商的连续合约昨晚已经切到新的主力月份，但旧合约今天的成交量多得多。两张图（旧合约、新合约）的 K 线有几处高低点不一样。怎么处"
+        },
+        {
+          "imgPath": "enc/5567.webp",
+          "blindPath": "enc/5567m.webp",
+          "encTitle": "OO on 15 min: Do Not Exit on 5 min (Do Not Mix Time Frames)",
+          "hint": "你按 15 分钟图上连续外包 K 线（OO）后的阴线做空。5 分钟图上随后出现几根阳线，按 5 分钟的规矩会在阳线上方离场。怎么做？"
+        },
+        {
+          "imgPath": "enc/1920.webp",
+          "blindPath": "enc/1920m.webp",
+          "encTitle": "S Climax: Expect Profit-Taking for at Least 10 Bars and 2 Legs",
+          "hint": "下跌中出现两次连续的卖出高潮（橙色框），第二次之后有一次小反弹失败（红箭头），接着又跌出一个新低，然后出现第二次向上反转（蓝箭头，High 2）。接下来预期什么"
+        },
+        {
+          "imgPath": "enc/6339.webp",
+          "blindPath": "enc/6339m.webp",
+          "encTitle": "Higher Time Frame B Signal: Expect PB on 5 Min Chart",
+          "hint": "上周是多头趋势里一根收在高点附近的周线阳线，它的高点（蓝线）就是本周的周线买入信号。今天 5 分钟图一路上涨，刚刚突破上周高点，触发了这个周线买点。接下来 5 "
+        },
+        {
+          "imgPath": "enc/4921.webp",
+          "blindPath": "enc/4921m.webp",
+          "encTitle": "MM Down: Based on Daily Chart, Support on 5-Min Chart",
+          "hint": "今天开盘后先跌了几根，在箭头处止跌（红色虚线）。你在 5 分钟图上看不出这里有任何支撑。日线图上，前几天一个更低高点双顶跌破了颈线，等距目标恰好在这个价位。接下"
+        },
+        {
+          "imgPath": "enc/8194.webp",
+          "blindPath": "enc/8194m.webp",
+          "encTitle": "Triangle: Often an ii on a Higher Time Frame",
+          "hint": "比特币周线上（右图），高点降低、低点抬高，至少 5 次反转：一个三角形。左图是同一段的月线。在月线上，它是什么样子？"
+        },
+        {
+          "imgPath": "enc/1408.webp",
+          "blindPath": "enc/1408m.webp",
+          "encTitle": "DT Bear Flag: LH MTR",
+          "hint": "开盘后先跌，然后在均线附近横了很久（蓝色区间，约 38 根）。区间顶部附近刚出现两个几乎一样高的高点（蓝色箭头处的微型双顶），下一根是阴线（遮挡线前）。这里卖空"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "intro_kc_0",
+          "title": "仿图 I.2：利好高开后的反转（示意数据）",
+          "steps": 6
+        },
+        {
+          "id": "intro_kc_1",
+          "title": "强与弱：同样是新高（示意数据）",
+          "steps": 3
+        },
+        {
+          "id": "intro_kc_2",
+          "title": "K 线计数：多头趋势里的 High 1 与 High 2（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch01_kc_0",
+          "title": "仿图 1.1：强趋势 → 紧密区间 → 假突破 → 强趋势（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "ch08_kc_0",
+          "title": "示意：第 3 分钟的「强反转 K 线」，收盘时变成一根阴线（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "ch09_kc_0",
+          "title": "正着看：一个「多头旗形」？（示意数据）",
+          "steps": 3
+        }
+      ]
+    },
+    {
+      "id": "htf-options",
+      "name": "高周期与期权",
+      "group": "日内与周期",
+      "realm": 5,
+      "desc": "把日线信号落到日内执行，用期权控制风险",
+      "encCharts": [
+        {
+          "imgPath": "enc/6820.webp",
+          "blindPath": "enc/6820m.webp",
+          "encTitle": "Monthly Magnets: Important on Last Day of Month",
+          "hint": "今天是本月最后一个交易日。橙色虚线是本月区间的中点。当天先跌破、又涨回中点上方，再从高处大跌到下方的橙色虚线附近（遮挡线前），然后开始反弹。为什么这条中点线重要"
+        },
+        {
+          "imgPath": "enc/6827.webp",
+          "blindPath": "enc/6827m.webp",
+          "encTitle": "Weekly Support: Often Important in Final Hour of Friday",
+          "hint": "周五下午：一段多头通道（楔形）之后，最后一小时开始强势下跌，在一根阴线下方卖出（红框，遮挡线前）。右边下方的蓝色虚线是本周开盘价。接下来最可能？"
+        },
+        {
+          "imgPath": "enc/1828.webp",
+          "blindPath": "enc/1828m.webp",
+          "encTitle": "Small PB Bear: Bad Follow-Through",
+          "hint": "昨天是一个小回调空头趋势日（左边），今天开盘第一根是一根阳线。日线上昨天那根是大阴线。今天会怎样？"
+        },
+        {
+          "imgPath": "enc/8024.webp",
+          "blindPath": "enc/8024m.webp",
+          "encTitle": "Bull Trend Day on Daily Chart: Expect Bull Trend Days",
+          "hint": "日线处于多头趋势。今天开盘后先走了一段楔形回落，跌到均线下方，刚出现一根阳线、开始反转向上。怎么做？"
+        },
+        {
+          "imgPath": "enc/6398.webp",
+          "blindPath": "enc/6398m.webp",
+          "encTitle": "Higher Time Frame Sell Signal: Often Reversal Up after Triggering",
+          "hint": "今天跌破上个月的低点，触发了月线上的卖出信号（上个月是一根 Low 1 卖出信号 K 线）。日内怎么预期？"
+        },
+        {
+          "imgPath": "enc/6341.webp",
+          "blindPath": "enc/6341m.webp",
+          "encTitle": "Weekly B Signal: Expect PB to below Last Week’s H",
+          "hint": "上周在周线上是一根买入信号 K 线。今天一根巨大的阳线突破上周高点、触发信号；之后 18 根的空头微型通道一路回到上周高点，出现阳线。怎么做？"
+        }
+      ],
+      "kcharts": [
+        {
+          "id": "rv-ch10_kc_0",
+          "title": "示意：日线陡峭下跌后的巨量向下跳空日，强多头收盘（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rv-ch22_kc_0",
+          "title": "示意：个股日线接近 100——真空式上涨、越过约 7% 后回测关口、跌破一次再决定方向（示意数据）",
+          "steps": 5
+        },
+        {
+          "id": "rv-ch23_kc_0",
+          "title": "示意：日线强多头、昨天跳空越过整数关口 100；今天 5 分钟开盘区间后急跌、回测 100 并跌破；看跌期权价格为估算（示意数据）",
+          "steps": 4
+        },
+        {
+          "id": "rv-r5_kc_0",
+          "title": "综合演练：日线买入信号 → 次日跳空越过入场价 → 缺口回调与首根 K 线双底 → 均线 High 2 → 午间紧密区间 → 突然大阳线 → 突破后回调（5 分钟，示意数据）",
+          "steps": 7
+        },
+        {
+          "id": "vc-19_kc_0",
+          "title": "示意：买收盘的多头趋势 → 最高收盘 → 50% 回调 → 回不到最高收盘 → 回测买入入场价 → 越过前高 → 等距精确到一跳 → 回测突破点",
+          "steps": 11
+        }
+      ]
+    }
+  ]
+}

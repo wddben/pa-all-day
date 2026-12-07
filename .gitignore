@@ -1,0 +1,19 @@
+# Dependencies & build output
+node_modules/
+dist/
+.vercel/
+
+# Editor & OS
+.DS_Store
+Thumbs.db
+*.log
+__pycache__/
+*.pyc
+
+# Unused legacy v1-v3 static assets (100% replaced by pure-Chinese v4 interactive real-market data)
+public/media/
+public/data/vault/cases.json
+public/data/vault/cards.json
+public/data/vault/kcharts.json
+public/data/vault/units/
+public/data/vault/quizzes/
