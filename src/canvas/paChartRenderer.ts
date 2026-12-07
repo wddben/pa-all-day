@@ -323,8 +323,9 @@ export function renderPACandlestickFrame(
 
   const rightFutureGapBars = isCompact ? 3.5 : 6.5;
   const visibleCount = Math.max(12, Math.floor(plotWidth / barSpacing));
-  const endFloat = snap.cursorIdx - panOffsetBars;
-  const endIdx = Math.max(1, Math.min(snap.cursorIdx, Math.ceil(endFloat)));
+  const safePan = Math.max(0, Math.min(Math.max(0, snap.cursorIdx - 8), panOffsetBars));
+  const endFloat = snap.cursorIdx - safePan;
+  const endIdx = Math.max(1, Math.min(snap.cursorIdx, Math.ceil(endFloat + rightFutureGapBars + 1)));
   const startIdx = Math.max(0, Math.floor(endFloat - visibleCount + rightFutureGapBars));
 
   const liveBar: LiveBarSnapshot = opts.liveTickSim
@@ -369,7 +370,13 @@ export function renderPACandlestickFrame(
   // Smooth camera Y-axis easing
   if (opts.cameraRef) {
     const cam = opts.cameraRef;
-    const jumped = cam.bundleId !== meta.id || Math.abs(cam.lastCursorIdx - snap.cursorIdx) > 12;
+    const targetSpan = Math.max(1e-9, targetMax - targetMin);
+    const jumped =
+      cam.bundleId !== meta.id ||
+      Math.abs(cam.lastCursorIdx - snap.cursorIdx) > 12 ||
+      (Number.isFinite(cam.minPrice) &&
+        (Math.abs(targetMin - cam.minPrice) > targetSpan * 0.85 ||
+          Math.abs(targetMax - cam.maxPrice) > targetSpan * 0.85));
     if (jumped || !Number.isFinite(cam.minPrice) || cam.maxPrice <= cam.minPrice) {
       cam.bundleId = meta.id;
       cam.minPrice = targetMin;
@@ -721,12 +728,11 @@ export function renderPACandlestickFrame(
     const bodyH = Math.max(1.4, Math.abs(yC - yO));
 
     const kind = isLive && liveBar.isDeveloping ? 0 : bars.barKind[i];
-    const isDoji = kind === 2;
     const isStrong = kind === 1 || kind === -1;
 
     const baseCol = up ? pal.bull : pal.bear;
-    ctx.strokeStyle = isDoji && effectiveRealm === 1 ? pal.inkMuted : baseCol;
-    ctx.lineWidth = isStrong ? 1.5 : 1.15;
+    ctx.strokeStyle = baseCol;
+    ctx.lineWidth = isStrong ? 1.45 : 1.15;
 
     // Wick
     ctx.beginPath();
@@ -735,20 +741,11 @@ export function renderPACandlestickFrame(
     ctx.stroke();
 
     // Body
-    ctx.fillStyle = isDoji && effectiveRealm === 1 ? pal.inkMuted : baseCol;
+    ctx.fillStyle = baseCol;
     ctx.fillRect(x - candleWidth * 0.5, bodyTop, candleWidth, bodyH);
 
     // Reserve every visible candlestick box in LabelPlacer so pills NEVER paint over candles!
     placer.reserve(x - candleWidth * 0.65, Math.min(yH, yL) - 3, candleWidth * 1.3, Math.abs(yL - yH) + 6);
-
-    // Subtle crisp glow border on live developing bar
-    if (isLive && liveBar.isDeveloping) {
-      ctx.strokeStyle = pal.inkPrimary;
-      ctx.globalAlpha = 0.35;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x - candleWidth * 0.5 - 1, bodyTop - 1, candleWidth + 2, bodyH + 2);
-      ctx.globalAlpha = 1;
-    }
   }
 
   // 7. Foreground PA / ICT Event Markers & Swings (STRICTLY MASKED during unanswered blind quiz!)
@@ -1170,39 +1167,52 @@ export function renderPACandlestickFrame(
           emaRel,
           verdict,
         };
-
-        const bx = indexToX(rawIdx);
-        ctx.save();
-        ctx.fillStyle = pal.accent;
-        ctx.globalAlpha = 0.08;
-        ctx.fillRect(bx - barSpacing * 0.48, plotTop, barSpacing * 0.96, plotHeight);
-        ctx.restore();
       }
+
+      const snappedBarIdx = hoveredBar ? hoveredBar.barIdx : null;
+      const lineX = snappedBarIdx !== null ? indexToX(snappedBarIdx) : cx;
 
       ctx.save();
       ctx.strokeStyle = pal.crosshair;
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(Math.floor(cx) + 0.5, plotTop);
-      ctx.lineTo(Math.floor(cx) + 0.5, plotTop + plotHeight);
+      ctx.moveTo(Math.floor(lineX) + 0.5, plotTop);
+      ctx.lineTo(Math.floor(lineX) + 0.5, plotTop + plotHeight);
       ctx.moveTo(plotLeft, Math.floor(cy) + 0.5);
       ctx.lineTo(plotLeft + plotWidth, Math.floor(cy) + 0.5);
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Right-axis price pill
       const hoverPrice = targetMax - ((cy - plotTop) / plotHeight) * priceSpan;
-      ctx.fillStyle = pal.bgSurface;
-      ctx.strokeStyle = pal.borderHairline;
+      ctx.fillStyle = pal.inkPrimary;
       drawRoundedRect(ctx, plotLeft + plotWidth + 3, cy - 10, priceAxisWidth - 6, 20, 5);
       ctx.fill();
-      ctx.stroke();
 
-      ctx.fillStyle = pal.inkPrimary;
+      ctx.fillStyle = pal.bgCanvas;
       ctx.font = '600 11px Inter, -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(formatPrice(hoverPrice, meta.digits), plotLeft + plotWidth + priceAxisWidth * 0.5, cy + 0.5);
+
+      // Bottom-axis time pill (exact bar timestamp or #barIdx in blind mode)
+      const timeIdx = snappedBarIdx ?? Math.max(startIdx, Math.min(endIdx, rawIdx));
+      if (timeIdx >= 0 && timeIdx < bars.t.length) {
+        const timeLbl = opts.blindMode ? `#${timeIdx}` : formatAxisTime(bars.t[timeIdx], meta.timeframe);
+        ctx.font = '600 11px Inter, -apple-system, sans-serif';
+        const tw = Math.ceil(ctx.measureText(timeLbl).width) + 14;
+        const tx = Math.max(plotLeft + 2, Math.min(plotLeft + plotWidth - tw - 2, lineX - tw * 0.5));
+        const ty = H - timeAxisHeight + 2;
+        ctx.fillStyle = pal.inkPrimary;
+        drawRoundedRect(ctx, tx, ty, tw, timeAxisHeight - 4, 5);
+        ctx.fill();
+
+        ctx.fillStyle = pal.bgCanvas;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(timeLbl, tx + tw * 0.5, ty + (timeAxisHeight - 4) * 0.5 + 0.5);
+      }
       ctx.restore();
     }
   }

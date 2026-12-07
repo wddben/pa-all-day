@@ -311,7 +311,7 @@ body,
     border: 1px solid var(--border-hairline);
     box-shadow: var(--shadow-dock);
     max-width: 100%;
-    overflow-x: auto;
+    overflow: visible;
   }
 
   .dock-btn {

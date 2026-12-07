@@ -4,7 +4,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Film,
-  Headphones,
   Menu,
   Play,
   RotateCcw,
@@ -25,7 +24,6 @@ import type {
 } from '../types/schema';
 import { loadCurriculumVolume } from '../engine/dataLoader';
 import { RichInlineText } from './RichInlineText';
-import { ListenReaderModal } from './ListenReaderModal';
 import { InteractivePAChart } from './InteractivePAChart';
 
 interface VaultLibraryViewProps {
@@ -72,7 +70,6 @@ export function VaultLibraryView({
   const [loadingChapter, setLoadingChapter] = useState<boolean>(false);
   const [localPicked, setLocalPicked] = useState<Record<string, number>>({});
   const [mobileIndexOpen, setMobileIndexOpen] = useState<boolean>(false);
-  const [listenModeOpen, setListenModeOpen] = useState<boolean>(false);
   const [revealedFigs, setRevealedFigs] = useState<Record<string, boolean>>({});
 
   const readerScrollRef = useRef<HTMLDivElement | null>(null);
@@ -585,27 +582,6 @@ export function VaultLibraryView({
               </p>
 
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  onClick={() => setListenModeOpen(true)}
-                  className="ui-interactive type-meta"
-                  style={{
-                    padding: '5px 10px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    backgroundColor: 'var(--accent)',
-                    color: 'var(--bg-canvas)',
-                    fontWeight: 650,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
-                >
-                  <Headphones size={13} />
-                  云端沉浸听读本篇
-                </button>
-
                 {(() => {
                   const matchedTheater =
                     theaters.find((t) => t.chapterId === loadedChapter.id) ??
@@ -1019,17 +995,6 @@ export function VaultLibraryView({
           </div>
         )}
       </div>
-
-      {/* Cloud Spotlight Listen Mode */}
-      {listenModeOpen && loadedChapter && (
-        <ListenReaderModal
-          chapter={loadedChapter}
-          volumeLabel={currentVolMeta?.short ?? loadedChapter.volume}
-          voiceName={progress.preferences.ttsVoiceName}
-          onFinishedChapter={(cid) => onMarkUnitRead(cid)}
-          onClose={() => setListenModeOpen(false)}
-        />
-      )}
     </div>
   );
 }

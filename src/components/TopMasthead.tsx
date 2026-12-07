@@ -1,13 +1,11 @@
-import { BookOpen, Compass, Film, Layers, Lock, Newspaper, Search, SlidersHorizontal, SunMoon, Zap } from 'lucide-react';
+import { BookOpen, Compass, Film, Layers, SlidersHorizontal, Zap } from 'lucide-react';
 import {
   MARKET_CATALOG,
   type MarketBundleId,
   type PARealm,
-  type ThemeId,
   type UserProgressState,
 } from '../types/schema';
-import { getRealmDef, isIctLensUnlocked, isMarketUnlocked } from '../engine/progressionEngine';
-import { BgmPopoverButton } from './BgmPopoverButton';
+import { getRealmDef, isMarketUnlocked } from '../engine/progressionEngine';
 
 export type StudioView = 'CINEMA' | 'LABS' | 'THEATER' | 'DOJO' | 'VAULT';
 
@@ -19,21 +17,9 @@ interface TopMastheadProps {
   onLockedHint: (msg: string) => void;
   progress: UserProgressState;
   effectiveRealm: PARealm;
-  onToggleIctLens: () => void;
-  onOpenNewsArchive: () => void;
-  hasNewsMilestones?: boolean;
-  onOpenCommandPalette: () => void;
   onOpenMastery: () => void;
   onOpenProfile: () => void;
-  onCycleTheme: () => void;
 }
-
-const THEME_SHORT: Record<ThemeId, string> = {
-  obsidian: '墨',
-  gallery: '白',
-  paper: '纸',
-  sovereign: '金',
-};
 
 export function TopMasthead({
   activeView,
@@ -43,24 +29,17 @@ export function TopMasthead({
   onLockedHint,
   progress,
   effectiveRealm,
-  onToggleIctLens,
-  onOpenNewsArchive,
-  hasNewsMilestones = false,
-  onOpenCommandPalette,
   onOpenMastery,
   onOpenProfile,
-  onCycleTheme,
 }: TopMastheadProps) {
   const realmDef = getRealmDef(effectiveRealm);
-  const ictUnlocked = isIctLensUnlocked(progress);
-  const ictOn = progress.preferences.ictLensEnabled && ictUnlocked;
 
   const navItems: { id: StudioView; label: string; mobileLabel: string; icon: React.ReactNode }[] = [
-    { id: 'LABS', label: '成长工坊', mobileLabel: '工坊', icon: <Zap size={14} /> },
-    { id: 'VAULT', label: '原创六卷', mobileLabel: '六卷', icon: <BookOpen size={14} /> },
-    { id: 'THEATER', label: '实盘剧场', mobileLabel: '剧场', icon: <Layers size={14} /> },
-    { id: 'CINEMA', label: '实盘影院', mobileLabel: '影院', icon: <Film size={14} /> },
-    { id: 'DOJO', label: '实战道场', mobileLabel: '道场', icon: <Compass size={14} /> },
+    { id: 'LABS', label: '成长工坊', mobileLabel: '工坊', icon: <Zap size={13} /> },
+    { id: 'VAULT', label: '原创六卷', mobileLabel: '六卷', icon: <BookOpen size={13} /> },
+    { id: 'THEATER', label: '实盘剧场', mobileLabel: '剧场', icon: <Layers size={13} /> },
+    { id: 'CINEMA', label: '实盘影院', mobileLabel: '影院', icon: <Film size={13} /> },
+    { id: 'DOJO', label: '实战道场', mobileLabel: '道场', icon: <Compass size={13} /> },
   ];
 
   const assetGroups = ['历史日线', '股指', '贵金属', '加密', '外汇'] as const;
@@ -76,19 +55,19 @@ export function TopMasthead({
         zIndex: 30,
       }}
     >
-      {/* Primary Row: Desktop single-line; Mobile row 1 (brand + market + tools) */}
+      {/* Ultra-Calm 3-Zone Header: Brand+Market | Minimal Nav | Realm+Settings */}
       <div
         style={{
           height: '46px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '8px',
-          padding: '0 12px',
+          gap: '10px',
+          padding: '0 14px',
         }}
       >
         {/* Left: Brand Wordmark + Market Selector */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flexShrink: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flexShrink: 1 }}>
           <button
             type="button"
             onClick={() => onChangeView('CINEMA')}
@@ -116,9 +95,6 @@ export function TopMasthead({
             >
               PA All Day
             </span>
-            <span className="hidden lg:inline type-meta" style={{ color: 'var(--ink-muted)' }}>
-              价格行为影院
-            </span>
           </button>
 
           {activeView === 'CINEMA' && (
@@ -137,9 +113,9 @@ export function TopMasthead({
               className="type-meta num-tabular ui-interactive"
               style={{
                 height: '30px',
-                minWidth: '92px',
-                maxWidth: '142px',
-                padding: '0 7px',
+                minWidth: '90px',
+                maxWidth: '138px',
+                padding: '0 8px',
                 borderRadius: '8px',
                 border: '1px solid var(--border-hairline)',
                 backgroundColor: 'var(--bg-canvas)',
@@ -187,8 +163,8 @@ export function TopMasthead({
                 onClick={() => onChangeView(it.id)}
                 className="ui-interactive type-meta"
                 style={{
-                  height: '30px',
-                  padding: '0 10px',
+                  height: '29px',
+                  padding: '0 11px',
                   borderRadius: '7px',
                   border: 'none',
                   display: 'inline-flex',
@@ -208,71 +184,16 @@ export function TopMasthead({
           })}
         </nav>
 
-        {/* Right: ICT Lens Toggle + Six-Realm Progression + Theme + Profile */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-          {activeView === 'CINEMA' && (
-            <button
-              type="button"
-              onClick={() => {
-                if (!ictUnlocked) {
-                  onLockedHint('「ICT 同图双语滤镜」在五境「透视」开放，也可在六境面板一键开启自由沙盒体验');
-                  return;
-                }
-                onToggleIctLens();
-              }}
-              title="切换 ICT ↔ Brooks 同图双语对照滤镜"
-              className="hidden sm:inline-flex ui-interactive type-meta"
-              style={{
-                height: '30px',
-                padding: '0 9px',
-                borderRadius: '8px',
-                border: ictOn ? '1px solid var(--ict)' : '1px solid var(--border-hairline)',
-                backgroundColor: ictOn ? 'var(--ict-soft)' : 'var(--bg-canvas)',
-                color: ictOn ? 'var(--ict)' : 'var(--ink-muted)',
-                alignItems: 'center',
-                gap: '4px',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {!ictUnlocked && <Lock size={12} />}
-              <span>ICT滤镜</span>
-            </button>
-          )}
-
-          {activeView === 'CINEMA' && hasNewsMilestones && (
-            <button
-              type="button"
-              onClick={onOpenNewsArchive}
-              title="历史财经电报"
-              className="hidden sm:inline-flex ui-interactive type-meta"
-              style={{
-                height: '30px',
-                padding: '0 8px',
-                borderRadius: '8px',
-                border: '1px solid var(--border-hairline)',
-                backgroundColor: 'var(--bg-canvas)',
-                color: 'var(--ink-secondary)',
-                alignItems: 'center',
-                gap: '4px',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <Newspaper size={13} />
-              <span className="hidden sm:inline">电报</span>
-            </button>
-          )}
-
-          <BgmPopoverButton />
-
+        {/* Right: ONLY 2 Calm Controls — Six-Realm Badge & Unified Settings/Tools */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexShrink: 0 }}>
           <button
             type="button"
             onClick={onOpenMastery}
+            title="六境修炼与 39 核心图谱"
             className="ui-interactive type-meta"
             style={{
               height: '30px',
-              padding: '0 9px',
+              padding: '0 10px',
               borderRadius: '8px',
               border: '1px solid var(--accent)',
               backgroundColor: 'var(--accent-soft)',
@@ -287,56 +208,13 @@ export function TopMasthead({
 
           <button
             type="button"
-            onClick={onOpenCommandPalette}
-            aria-label="全站瞬移搜索 (Ctrl+K)"
-            title="全站瞬移搜索 · 支持同义词展开 (Ctrl+K / ⌘K)"
-            className="ui-interactive type-meta"
-            style={{
-              height: '30px',
-              padding: '0 8px',
-              borderRadius: '8px',
-              border: '1px solid var(--border-hairline)',
-              backgroundColor: 'var(--bg-canvas)',
-              color: 'var(--ink-secondary)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              cursor: 'pointer',
-            }}
-          >
-            <Search size={14} />
-            <span className="hidden xl:inline" style={{ fontSize: '11.5px', opacity: 0.75 }}>⌘K</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onCycleTheme}
-            title="切换外观皮肤（深墨 / 画廊白 / 暖纸 / 黑金）"
-            className="hidden sm:inline-flex ui-interactive type-meta"
-            style={{
-              height: '30px',
-              padding: '0 8px',
-              borderRadius: '8px',
-              border: '1px solid var(--border-hairline)',
-              backgroundColor: 'var(--bg-canvas)',
-              color: 'var(--ink-secondary)',
-              alignItems: 'center',
-              gap: '4px',
-              cursor: 'pointer',
-            }}
-          >
-            <SunMoon size={14} />
-            <span>{THEME_SHORT[progress.theme]}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={onOpenProfile}
-            aria-label="盘感档案与偏好设置"
+            aria-label="设置与更多工具"
+            title="主题皮肤、静心雅乐、全站搜索与画布偏好"
             className="ui-interactive"
             style={{
               height: '30px',
-              width: '30px',
+              width: '32px',
               borderRadius: '8px',
               border: '1px solid var(--border-hairline)',
               backgroundColor: 'var(--bg-canvas)',
@@ -352,7 +230,7 @@ export function TopMasthead({
         </div>
       </div>
 
-      {/* Clean Row 2 Nav Bar on Mobile (< 768px): 4 equal-width tabs, ZERO overlap/clipping */}
+      {/* Clean Row 2 Nav Bar on Mobile (< 768px) */}
       <nav
         aria-label="移动端主功能导航"
         className="flex md:hidden"

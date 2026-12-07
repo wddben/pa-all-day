@@ -69,18 +69,8 @@ import {
 } from './engine/replayController';
 import { evaluatePAReflexQuizAtBar, type ReflexScheduleContext } from './engine/quizEngine';
 import { composeBubbleInsight, composeLivePACommentary } from './engine/commentaryComposer';
-import {
-  isNarrating,
-  isTtsSupported,
-  prefetchSubtitleCues,
-  resetTtsDedupe,
-  speakSubtitleQueue,
-  stopNarration,
-  unlockMobileAudio,
-} from './engine/ttsNarrator';
 import { TopMasthead, type StudioView } from './components/TopMasthead';
 import { CinemaStage } from './components/CinemaStage';
-import { CinemaSubtitleOverlay } from './components/CinemaSubtitleOverlay';
 import type { AnchoredBubbleSignal } from './components/CinemaBubbleLayer';
 import { nextSpeed, PlaybackDock } from './components/PlaybackDock';
 import { MicroQuizBar } from './components/MicroQuizBar';
@@ -155,7 +145,6 @@ export default function App() {
   // Blind reflex quiz state
   const [activeQuiz, setActiveQuiz] = useState<ActiveReflexPrompt | null>(null);
   const [quizAnswered, setQuizAnswered] = useState<boolean>(false);
-  const [activeCueIdx, setActiveCueIdx] = useState<number>(0);
 
   const progressRef = useRef(progress);
   progressRef.current = progress;
@@ -164,10 +153,10 @@ export default function App() {
   const handledQuizKeysRef = useRef<Set<string>>(new Set());
   const countedEventIdsRef = useRef<Set<string>>(new Set());
   const quizScheduleRef = useRef<ReflexScheduleContext>({ lastQuizBar: -999, recentKinds: [] });
-  const ttsSupported = useMemo(() => isTtsSupported(), []);
 
   const effectiveRealm = getEffectiveRealm(progress);
-  const ictLensActive = progress.preferences.ictLensEnabled && isIctLensUnlocked(progress);
+  const ictUnlocked = isIctLensUnlocked(progress);
+  const ictLensActive = progress.preferences.ictLensEnabled && ictUnlocked;
 
   // Sync theme & tactile sound engine
   useLayoutEffect(() => {
@@ -273,7 +262,6 @@ export default function App() {
     }
     if (activeView !== 'CINEMA') {
       setIsPlaying(false);
-      stopNarration();
     }
   }, [activeView, blindDrills.length]);
 
@@ -284,7 +272,6 @@ export default function App() {
     setIsPlaying(false);
     setActiveQuiz(null);
     setQuizAnswered(false);
-    stopNarration();
 
     loadMarketBundle(bundleId)
       .then((data) => {
@@ -550,36 +537,6 @@ export default function App() {
     cursorIdx,
   ]);
 
-  // Yunyang Neural TTS + Documentary Subtitle Sync
-  useEffect(() => {
-    if (activeView !== 'CINEMA' || !commentary || quizMaskActive) {
-      stopNarration();
-      return;
-    }
-    setActiveCueIdx(0);
-    if (!progress.preferences.ttsEnabled) {
-      stopNarration();
-      return;
-    }
-    prefetchSubtitleCues(commentary.subtitleCues, progress.preferences.ttsVoiceName, 1);
-    if (isPlaying || snap?.currentEvent) {
-      speakSubtitleQueue(commentary.subtitleCues, commentary.dedupeKey, {
-        preferredVoiceName: progress.preferences.ttsVoiceName,
-        rate: progress.preferences.speed >= 4 ? 1.15 : 1.0,
-        onCueStart: (idx) => setActiveCueIdx(idx),
-      });
-    }
-  }, [
-    activeView,
-    commentary?.dedupeKey,
-    quizMaskActive,
-    progress.preferences.ttsEnabled,
-    progress.preferences.ttsVoiceName,
-    progress.preferences.speed,
-    isPlaying,
-    snap?.currentEvent,
-  ]);
-
   // Advance Cinema playback cursor cleanly after candle finishes growing + postCloseHoldMs
   useEffect(() => {
     if (activeView !== 'CINEMA' || !bundle || !isPlaying || activeQuiz || celebrationRealm !== null) return;
@@ -590,18 +547,13 @@ export default function App() {
       return;
     }
 
-    const waitMs =
-      progress.preferences.ttsEnabled && pacing.isKeyBeat && isNarrating()
-        ? Math.max(pacing.postCloseHoldMs, 3800)
-        : pacing.postCloseHoldMs;
-
     const id = window.setTimeout(() => {
       setCursorIdx((prev) => {
         const next = Math.min(bundle.meta.totalBars - 1, prev + 1);
         setProgress((p) => updateBundleCursor(p, bundle.meta.id, next, 1));
         return next;
       });
-    }, Math.max(60, waitMs));
+    }, Math.max(60, pacing.postCloseHoldMs));
 
     return () => window.clearTimeout(id);
   }, [
@@ -613,8 +565,6 @@ export default function App() {
     barSettled,
     cursorIdx,
     pacing.postCloseHoldMs,
-    pacing.isKeyBeat,
-    progress.preferences.ttsEnabled,
   ]);
 
   // Latest anchored SVG callout bubble signal (near-bar, complete 2-point plain-Chinese insight!)
@@ -646,7 +596,6 @@ export default function App() {
   }, []);
 
   const handleTogglePlay = useCallback(() => {
-    unlockMobileAudio();
     if (activeQuiz && !quizAnswered) return;
     if (activeQuiz && quizAnswered) {
       setActiveQuiz(null);
@@ -676,10 +625,8 @@ export default function App() {
 
   const handleRandomBlindBox = useCallback(() => {
     if (!bundle) return;
-    unlockMobileAudio();
     setActiveQuiz(null);
     setQuizAnswered(false);
-    resetTtsDedupe();
     const target = targetedReplayCoreId
       ? pickTargetedCoreBar(bundle, targetedReplayCoreId, cursorIdx)?.barIdx ??
         pickRandomPAStart(bundle, effectiveRealm, ictLensActive)
@@ -744,9 +691,6 @@ export default function App() {
         updatePrefs({ blindMode: !progress.preferences.blindMode });
       } else if (e.key === 'f' || e.key === 'F') {
         updatePrefs({ focusChart: !progress.preferences.focusChart });
-      } else if (e.key === 'v' || e.key === 'V') {
-        unlockMobileAudio();
-        updatePrefs({ ttsEnabled: !progress.preferences.ttsEnabled });
       } else if (e.key === 't' || e.key === 'T') {
         handleCycleTheme();
       }
@@ -766,7 +710,6 @@ export default function App() {
     updatePrefs,
     progress.preferences.blindMode,
     progress.preferences.focusChart,
-    progress.preferences.ttsEnabled,
   ]);
 
   const targetedCoreName = useMemo(() => {
@@ -858,6 +801,11 @@ export default function App() {
         setActiveQuiz(null);
         setQuizAnswered(false);
         setIsPlaying(true);
+        if (bundle && cursorIdx < bundle.meta.totalBars - 2) {
+          const next = cursorIdx + 1;
+          setCursorIdx(next);
+          setProgress((p) => updateBundleCursor(p, bundle.meta.id, next, 1));
+        }
       }}
     />
   ) : null;
@@ -879,16 +827,11 @@ export default function App() {
         }}
         progress={progress}
         effectiveRealm={effectiveRealm}
-        onToggleIctLens={() => updatePrefs({ ictLensEnabled: !progress.preferences.ictLensEnabled })}
-        onOpenNewsArchive={() => setNewsArchiveTick((t) => t + 1)}
-        hasNewsMilestones={bundleNewsMilestones.length > 0}
-        onOpenCommandPalette={() => setPaletteOpen(true)}
         onOpenMastery={() => {
           setLockedHint(null);
           setMasteryOpen(true);
         }}
         onOpenProfile={() => setProfileOpen(true)}
-        onCycleTheme={handleCycleTheme}
       />
 
       {/* VIEW 1: LIVE 120Hz PA+ICT REAL-MARKET CINEMA */}
@@ -1039,22 +982,16 @@ export default function App() {
                   onJumpToTimestamp={handleJumpToHistoricalTimestamp}
                 />
 
-                <CinemaSubtitleOverlay
-                  enabled={progress.preferences.showSubtitles}
-                  suppressed={quizMaskActive || activeQuiz !== null}
-                  cues={commentary.subtitleCues}
-                  activeCueIdx={activeCueIdx}
-                  badge={commentary.badge}
-                />
-
                 <PlaybackDock
                   isPlaying={isPlaying}
                   speed={progress.preferences.speed}
                   smartDirector={progress.preferences.smartDirector}
                   quizEnabled={progress.preferences.quizEnabled}
-                  ttsEnabled={progress.preferences.ttsEnabled}
-                  ttsSupported={ttsSupported}
                   sketchActive={sketchTool !== 'none'}
+                  blindMode={progress.preferences.blindMode}
+                  ictLensActive={ictLensActive}
+                  ictUnlocked={ictUnlocked}
+                  hasNewsMilestones={bundleNewsMilestones.length > 0}
                   focusChart={progress.preferences.focusChart}
                   onTogglePlay={handleTogglePlay}
                   onStepPrev={() => handleStep(-1)}
@@ -1070,10 +1007,16 @@ export default function App() {
                       return next;
                     });
                   }}
-                  onToggleTts={() => {
-                    unlockMobileAudio();
-                    updatePrefs({ ttsEnabled: !progress.preferences.ttsEnabled });
+                  onToggleBlindMode={() => updatePrefs({ blindMode: !progress.preferences.blindMode })}
+                  onToggleIctLens={() => {
+                    if (!ictUnlocked) {
+                      setLockedHint('「ICT 同图双语滤镜」在五境「透视」开放，也可在六境面板一键开启自由沙盒体验');
+                      setMasteryOpen(true);
+                      return;
+                    }
+                    updatePrefs({ ictLensEnabled: !progress.preferences.ictLensEnabled });
                   }}
+                  onOpenNewsArchive={() => setNewsArchiveTick((t) => t + 1)}
                   onToggleFocusChart={() => updatePrefs({ focusChart: !progress.preferences.focusChart })}
                 />
               </CinemaStage>
@@ -1227,13 +1170,14 @@ export default function App() {
         }
       />
 
-      {/* Profile, Reflex Stats, TTS Voice & Backup Modal */}
+      {/* Settings, Ambient Music, Reflex Stats & Backup Modal */}
       <ProfileModal
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
         progress={progress}
         onUpdatePrefs={updatePrefs}
         onSelectTheme={(t) => setProgress((p) => ({ ...p, theme: t }))}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
         onImportProgress={(imported) => setProgress(imported)}
         onResetProgress={() => {
           setProgress(resetProgress());

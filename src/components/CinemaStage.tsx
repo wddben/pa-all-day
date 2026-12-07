@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Minus, PenTool, RotateCcw, Ruler, Target, Trash2, TrendingUp, X } from 'lucide-react';
+import { EyeOff, Minus, PenTool, RotateCcw, Ruler, Target, Trash2, TrendingUp, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PAMarketBundle, PARealm, ThemeId } from '../types/schema';
 import type { CausalPAFrameSnapshot } from '../engine/replayController';
@@ -84,7 +84,8 @@ export function CinemaStage({
     typeof window !== 'undefined' && window.innerWidth < 640 ? 9.5 : 12.5,
   );
   const [panOffsetBars, setPanOffsetBars] = useState<number>(0);
-  const [crosshair, setCrosshair] = useState<CrosshairState>({ active: false, x: 0, y: 0 });
+  const crosshairRef = useRef<CrosshairState>({ active: false, x: 0, y: 0 });
+  const pendingCrosshairRafRef = useRef<number>(0);
   const [viewport, setViewport] = useState<ChartViewport | null>(null);
   const [selectedCard, setSelectedCard] = useState<PATeachingCard | null>(null);
   const [stageDims, setStageDims] = useState<{ w: number; h: number }>({ w: 800, h: 520 });
@@ -111,26 +112,151 @@ export function CinemaStage({
   const growthRef = useRef<number>(1);
   const lastCursorKeyRef = useRef<string>('');
   const settledNotifiedRef = useRef<string>('');
+  const wasPlayingRef = useRef<boolean>(isPlaying);
 
   const cursorKey = `${bundle.meta.id}_${snap.cursorIdx}`;
 
-  // Reset pan & hand sketches when switching bundle
+  // Always-fresh render props ref (zero stale closures inside 120fps rAF loops!)
+  const renderStateRef = useRef({
+    bundle,
+    snap,
+    theme,
+    effectiveRealm,
+    showEma20,
+    showEma200,
+    showOverlays,
+    ictLensEnabled,
+    blindMode,
+    quizMaskActive,
+    liveTickSim,
+    highlightedHotspotId: selectedCard?.id ?? null,
+    sketches,
+    draftSketch,
+    intuitionPin,
+  });
+  renderStateRef.current = {
+    bundle,
+    snap,
+    theme,
+    effectiveRealm,
+    showEma20,
+    showEma200,
+    showOverlays,
+    ictLensEnabled,
+    blindMode,
+    quizMaskActive,
+    liveTickSim,
+    highlightedHotspotId: selectedCard?.id ?? null,
+    sketches,
+    draftSketch,
+    intuitionPin,
+  };
+
+  const paintCanvas = useCallback((syncViewportState: boolean) => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const s = renderStateRef.current;
+    const res = renderPACandlestickFrame(cv, {
+      bundle: s.bundle,
+      snap: s.snap,
+      theme: s.theme,
+      effectiveRealm: s.effectiveRealm,
+      barSpacing: barSpacingRef.current,
+      panOffsetBars: panOffsetRef.current,
+      showEma20: s.showEma20,
+      showEma200: s.showEma200,
+      showOverlays: s.showOverlays,
+      ictLensEnabled: s.ictLensEnabled,
+      blindMode: s.blindMode,
+      quizMaskActive: s.quizMaskActive,
+      growthProgress: growthRef.current,
+      liveTickSim: s.liveTickSim,
+      cameraRef: cameraRef.current,
+      crosshair: crosshairRef.current,
+      highlightedHotspotId: s.highlightedHotspotId,
+      sketches: s.sketches,
+      draftSketch: s.draftSketch,
+      intuitionPin: s.intuitionPin,
+    });
+    if (res) {
+      hotspotsRef.current = res.hotspots;
+      viewportRef.current = res.viewport;
+      if (syncViewportState) {
+        setViewport(res.viewport);
+      }
+      setHoveredBar((prev) => {
+        if (!res.hoveredBar && !prev) return prev;
+        if (
+          prev &&
+          res.hoveredBar &&
+          prev.barIdx === res.hoveredBar.barIdx &&
+          prev.c === res.hoveredBar.c
+        ) {
+          return prev;
+        }
+        return res.hoveredBar;
+      });
+    }
+  }, []);
+
+  const scheduleFastPaint = useCallback(() => {
+    if (pendingCrosshairRafRef.current) return;
+    pendingCrosshairRafRef.current = requestAnimationFrame(() => {
+      pendingCrosshairRafRef.current = 0;
+      paintCanvas(false);
+    });
+  }, [paintCanvas]);
+
   useEffect(() => {
+    return () => {
+      if (pendingCrosshairRafRef.current) cancelAnimationFrame(pendingCrosshairRafRef.current);
+    };
+  }, []);
+
+  // Reset pan, crosshair & hand sketches when switching bundle
+  useEffect(() => {
+    panOffsetRef.current = 0;
     setPanOffsetBars(0);
+    crosshairRef.current = { active: false, x: 0, y: 0 };
+    setHoveredBar(null);
     setSelectedCard(null);
     setSketches([]);
     setDraftSketch(null);
     sketchAnchorRef.current = null;
   }, [bundle.meta.id]);
 
+  // Whenever playback resumes (e.g. Play or after answering a quiz), auto-snap back to live right edge
+  // and clear stale crosshair so the developing current bar is ALWAYS visible!
+  useEffect(() => {
+    const started = isPlaying && !wasPlayingRef.current;
+    wasPlayingRef.current = isPlaying;
+    if (started) {
+      if (panOffsetRef.current > 0) {
+        panOffsetRef.current = 0;
+        setPanOffsetBars(0);
+      }
+      if (crosshairRef.current.active) {
+        crosshairRef.current = { active: false, x: 0, y: 0 };
+        setHoveredBar(null);
+      }
+      paintCanvas(true);
+    }
+  }, [isPlaying, paintCanvas]);
+
   useEffect(() => {
     sketchAnchorRef.current = null;
     setDraftSketch(null);
   }, [sketchTool]);
 
-  // Clear popover on new quiz
+  // Clear popover & stale crosshair on new quiz
   useEffect(() => {
-    if (quizMaskActive) setSelectedCard(null);
+    if (quizMaskActive) {
+      setSelectedCard(null);
+      if (crosshairRef.current.active) {
+        crosshairRef.current = { active: false, x: 0, y: 0 };
+        setHoveredBar(null);
+      }
+    }
   }, [quizMaskActive]);
 
   // Trigger smooth candle growth when advancing by +1 during active playback
@@ -143,6 +269,7 @@ export function CinemaStage({
 
     if (!liveTickSim || !isPlaying || tickDurationMs <= 80 || !steppedForwardOne) {
       growthRef.current = 1;
+      paintCanvas(true);
       if (settledNotifiedRef.current !== cursorKey) {
         settledNotifiedRef.current = cursorKey;
         onBarSettled(cursorKey);
@@ -150,7 +277,7 @@ export function CinemaStage({
       return;
     }
 
-    growthRef.current = 0.02;
+    growthRef.current = 0.04;
     let rafId = 0;
     const startTs = performance.now();
 
@@ -159,35 +286,7 @@ export function CinemaStage({
       const p = Math.min(1, elapsed / Math.max(120, tickDurationMs));
       growthRef.current = p;
 
-      const cv = canvasRef.current;
-      if (cv) {
-        const res = renderPACandlestickFrame(cv, {
-          bundle,
-          snap,
-          theme,
-          effectiveRealm,
-          barSpacing: barSpacingRef.current,
-          panOffsetBars: panOffsetRef.current,
-          showEma20,
-          showEma200,
-          showOverlays,
-          ictLensEnabled,
-          blindMode,
-          quizMaskActive,
-          growthProgress: p,
-          liveTickSim,
-          cameraRef: cameraRef.current,
-          crosshair,
-          highlightedHotspotId: selectedCard?.id ?? null,
-          sketches,
-          draftSketch,
-          intuitionPin,
-        });
-        if (res) {
-          hotspotsRef.current = res.hotspots;
-          setViewport(res.viewport);
-        }
-      }
+      paintCanvas(p >= 1);
 
       if (p < 1) {
         rafId = requestAnimationFrame(tick);
@@ -203,47 +302,13 @@ export function CinemaStage({
   }, [cursorKey, isPlaying, liveTickSim, tickDurationMs]);
 
   const drawNow = useCallback(() => {
-    const cv = canvasRef.current;
-    if (!cv) return;
-    const res = renderPACandlestickFrame(cv, {
-      bundle,
-      snap,
-      theme,
-      effectiveRealm,
-      barSpacing,
-      panOffsetBars,
-      showEma20,
-      showEma200,
-      showOverlays,
-      ictLensEnabled,
-      blindMode,
-      quizMaskActive,
-      growthProgress: growthRef.current,
-      liveTickSim,
-      cameraRef: cameraRef.current,
-      crosshair,
-      highlightedHotspotId: selectedCard?.id ?? null,
-      sketches,
-      draftSketch,
-      intuitionPin,
-    });
-    if (res) {
-      hotspotsRef.current = res.hotspots;
-      setViewport(res.viewport);
-      setHoveredBar((prev) => {
-        if (!res.hoveredBar && !prev) return prev;
-        if (
-          prev &&
-          res.hoveredBar &&
-          prev.barIdx === res.hoveredBar.barIdx &&
-          prev.c === res.hoveredBar.c
-        ) {
-          return prev;
-        }
-        return res.hoveredBar;
-      });
-    }
+    paintCanvas(true);
+  }, [paintCanvas]);
+
+  useEffect(() => {
+    drawNow();
   }, [
+    drawNow,
     bundle,
     snap,
     theme,
@@ -257,16 +322,11 @@ export function CinemaStage({
     blindMode,
     quizMaskActive,
     liveTickSim,
-    crosshair,
     selectedCard?.id,
     sketches,
     draftSketch,
     intuitionPin,
   ]);
-
-  useEffect(() => {
-    drawNow();
-  }, [drawNow]);
 
   // ResizeObserver for crisp 120Hz DPR scaling across orientation changes
   useEffect(() => {
@@ -290,23 +350,38 @@ export function CinemaStage({
     if (sketchTool !== 'none') return;
     return attachChartGestureController(cv, {
       getBarSpacing: () => barSpacingRef.current,
-      setBarSpacing: (v) => setBarSpacing(v),
+      setBarSpacing: (v) => {
+        barSpacingRef.current = v;
+        setBarSpacing(v);
+      },
       getPanOffset: () => panOffsetRef.current,
-      setPanOffset: (v) => setPanOffsetBars(v),
-      onCrosshairChange: (next) => setCrosshair(next),
-      onResetFollow: () => setPanOffsetBars(0),
+      setPanOffset: (v) => {
+        const clamped = Math.max(0, Math.min(Math.max(0, renderStateRef.current.snap.cursorIdx - 8), v));
+        panOffsetRef.current = clamped;
+        setPanOffsetBars(clamped);
+      },
+      getCrosshair: () => crosshairRef.current,
+      onCrosshairChange: (next) => {
+        crosshairRef.current = next;
+        scheduleFastPaint();
+      },
+      onResetFollow: () => {
+        panOffsetRef.current = 0;
+        setPanOffsetBars(0);
+      },
       onHoverPoint: (x, y) => hitTestPAHotspots(hotspotsRef.current, x, y, false) !== null,
       onTapPoint: (x, y, isTouch) => {
-        if (quizMaskActive) return;
+        if (quizMaskActive) return false;
         const hit = hitTestPAHotspots(hotspotsRef.current, x, y, isTouch);
         if (hit) {
           setSelectedCard(buildPATeachingCard(hit, bundle));
-        } else {
-          setSelectedCard(null);
+          return true;
         }
+        setSelectedCard(null);
+        return false;
       },
     });
-  }, [bundle, quizMaskActive, sketchTool]);
+  }, [bundle, quizMaskActive, sketchTool, scheduleFastPaint]);
 
   // Interactive Sketch Drawing Handlers (Trendline / Horizontal Magnet / Measured Move Ruler)
   const coordFromPointer = useCallback((clientX: number, clientY: number) => {
@@ -365,7 +440,8 @@ export function CinemaStage({
     if (sketchTool === 'none') return;
     const pt = coordFromPointer(e.clientX, e.clientY);
     if (!pt) return;
-    setCrosshair({ active: true, x: pt.x, y: pt.y });
+    crosshairRef.current = { active: true, x: pt.x, y: pt.y };
+    scheduleFastPaint();
     if (sketchAnchorRef.current && (sketchTool === 'trendline' || sketchTool === 'mm')) {
       const a = sketchAnchorRef.current;
       setDraftSketch({
@@ -494,7 +570,10 @@ export function CinemaStage({
           {panOffsetBars > 0.5 && (
             <button
               type="button"
-              onClick={() => setPanOffsetBars(0)}
+              onClick={() => {
+                panOffsetRef.current = 0;
+                setPanOffsetBars(0);
+              }}
               className="ui-interactive type-meta"
               style={{
                 display: 'inline-flex',
@@ -512,26 +591,28 @@ export function CinemaStage({
               <span>回现价</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={onToggleBlindMode}
-            title={blindMode ? '显示品种与日期' : '盲测模式：隐藏品种与日期防背图'}
-            className="ui-interactive type-meta"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '3px 8px',
-              borderRadius: '7px',
-              border: '1px solid var(--border-hairline)',
-              backgroundColor: 'var(--bg-dock)',
-              color: blindMode ? 'var(--accent)' : 'var(--ink-muted)',
-              cursor: 'pointer',
-            }}
-          >
-            {blindMode ? <EyeOff size={13} /> : <Eye size={13} />}
-            <span className="hidden sm:inline">{blindMode ? '盲测中' : '隐日期'}</span>
-          </button>
+          {blindMode && (
+            <button
+              type="button"
+              onClick={onToggleBlindMode}
+              title="点击退出盲测，恢复品种与日期显示"
+              className="ui-interactive type-meta"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '3px 8px',
+                borderRadius: '7px',
+                border: '1px solid var(--accent)',
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent)',
+                cursor: 'pointer',
+              }}
+            >
+              <EyeOff size={13} />
+              <span>盲测中</span>
+            </button>
+          )}
         </div>
       </div>
 

@@ -1,8 +1,8 @@
-import { Download, RotateCcw, Upload, Volume2, X } from 'lucide-react';
-import { useRef, useState } from 'react';
-import type { ReflexQuizKind, ThemeId, UserPreferences, UserProgressState } from '../types/schema';
-import { getChineseVoiceOptions, speakSubtitleQueue, unlockMobileAudio } from '../engine/ttsNarrator';
+import { Download, Music2, RotateCcw, Search, Upload, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { BgmMode, ReflexQuizKind, ThemeId, UserPreferences, UserProgressState } from '../types/schema';
 import { isSovereignUnlocked } from '../engine/progressionEngine';
+import { BGM_TRACKS, bgmEngine } from '../engine/bgmEngine';
 
 interface ProfileModalProps {
   open: boolean;
@@ -10,6 +10,7 @@ interface ProfileModalProps {
   progress: UserProgressState;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onSelectTheme: (theme: ThemeId) => void;
+  onOpenCommandPalette: () => void;
   onImportProgress: (data: UserProgressState) => void;
   onResetProgress: () => void;
 }
@@ -17,10 +18,10 @@ interface ProfileModalProps {
 const REFLEX_LABELS: Record<ReflexQuizKind, string> = {
   ALWAYS_IN: 'Always In 方向直觉',
   MARKET_CYCLE: '市场周期四态归类',
-  SIGNAL_QUALITY: '信号 K 线五维解剖',
-  PATTERN_COUNT: 'PA 计数与经典形态',
-  ICT_TRANSLATE: 'ICT ↔ Brooks 双语翻译',
-  TRADERS_EQUATION: '交易者方程与订单执行',
+  SIGNAL_QUALITY: 'Al Brooks 信号 × 背景研判',
+  PATTERN_COUNT: 'PA 计数与经典结构',
+  ICT_TRANSLATE: 'ICT ↔ Brooks 双语对照',
+  TRADERS_EQUATION: '交易者方程与订单思维',
 };
 
 export function ProfileModal({
@@ -29,16 +30,19 @@ export function ProfileModal({
   progress,
   onUpdatePrefs,
   onSelectTheme,
+  onOpenCommandPalette,
   onImportProgress,
   onResetProgress,
 }: ProfileModalProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [bgmSnap, setBgmSnap] = useState(() => bgmEngine.getSnapshot());
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => bgmEngine.subscribe(setBgmSnap), []);
 
   if (!open) return null;
 
-  const voices = getChineseVoiceOptions();
   const sovUnlocked = isSovereignUnlocked(progress);
 
   const handleExport = () => {
@@ -78,19 +82,18 @@ export function ProfileModal({
 
   const toggleRows: { key: keyof UserPreferences; label: string; desc: string }[] = [
     { key: 'liveTickSim', label: '盘中多 Tick 呼吸生长', desc: '模拟真实盘口影线拉扯与收盘定型节奏' },
-    { key: 'showEma20', label: '显示 20 EMA 均线', desc: 'Brooks 体系唯一核心均线（二境起生效）' },
+    { key: 'showEma20', label: '显示 20 EMA 均线', desc: 'Brooks 体系核心均线（二境起生效）' },
     { key: 'showEma200', label: '显示 200 EMA 均线', desc: '大周期多空分水岭参考' },
     { key: 'showOverlays', label: '显示 PA 结构与波段标注', desc: '关闭后即进入纯裸 K 读图模式' },
-    { key: 'showBubbles', label: '无遮挡引线点位气泡', desc: '在画布留白区用引线指向刚发生的 PA 结构' },
-    { key: 'showSubtitles', label: '纪录片底部逐句字幕', desc: '眼睛不离开 K 线也能同步吸收导师解说' },
-    { key: 'soundEnabled', label: '机械触觉微音效', desc: '推进 K 线、结构确认与盲测判定时的极轻声学反馈' },
+    { key: 'showBubbles', label: '近端结构速览气泡', desc: '在触发 K 线附近展示「看盘面 + 盯下步」双行要点' },
+    { key: 'soundEnabled', label: '触觉微音效', desc: '步进 K 线与直觉校准时的轻声反馈' },
   ];
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="盘感档案与偏好设置"
+      aria-label="设置与盘感档案"
       style={{
         position: 'fixed',
         inset: 0,
@@ -108,7 +111,7 @@ export function ProfileModal({
       <div
         className="cinema-fade editorial-scroll"
         style={{
-          width: 'min(580px, 100%)',
+          width: 'min(560px, 100%)',
           maxHeight: '88dvh',
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-strong)',
@@ -116,13 +119,13 @@ export function ProfileModal({
           padding: '18px 20px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '18px',
+          gap: '16px',
           boxShadow: 'var(--shadow-dock)',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 className="type-serif-heading" style={{ margin: 0, color: 'var(--ink-primary)' }}>
-            盘感校准与影院设置
+            影院设置与盘感档案
           </h2>
           <button
             type="button"
@@ -134,43 +137,97 @@ export function ProfileModal({
           </button>
         </div>
 
-        {/* 6-Axis PA Reflex Accuracy */}
-        <div>
-          <div className="type-meta" style={{ color: 'var(--accent)', fontWeight: 700, marginBottom: '8px' }}>
-            六维 PA 盲读条件反射准率（连对纪录：{progress.bestReflexStreak}）
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
-            {(Object.keys(REFLEX_LABELS) as ReflexQuizKind[]).map((k) => {
-              const st = progress.reflexByType[k] ?? { total: 0, correct: 0 };
-              const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : null;
-              return (
-                <div
-                  key={k}
-                  style={{
-                    padding: '9px 11px',
-                    borderRadius: '9px',
-                    backgroundColor: 'var(--bg-canvas)',
-                    border: '1px solid var(--border-hairline)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <span className="type-meta" style={{ color: 'var(--ink-secondary)' }}>
-                    {REFLEX_LABELS[k]}
-                  </span>
-                  <span
-                    className="type-meta num-tabular"
+        {/* Quick Search & Calm Ambient Music (folded off top bar for Zen flow) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenCommandPalette();
+            }}
+            className="ui-interactive type-meta"
+            style={{
+              width: '100%',
+              padding: '9px 12px',
+              borderRadius: '10px',
+              border: '1px solid var(--border-hairline)',
+              backgroundColor: 'var(--bg-canvas)',
+              color: 'var(--ink-primary)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              cursor: 'pointer',
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
+              <Search size={14} style={{ color: 'var(--accent)' }} />
+              全站瞬移搜索（课程 / 剧场 / 市场 / 术语）
+            </span>
+            <span className="num-tabular" style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
+              ⌘K
+            </span>
+          </button>
+
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: '10px',
+              backgroundColor: 'var(--bg-canvas)',
+              border: '1px solid var(--border-hairline)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+              <span className="type-meta" style={{ fontWeight: 650, color: 'var(--ink-primary)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Music2 size={14} style={{ color: bgmSnap.playing ? 'var(--bull)' : 'var(--ink-muted)' }} />
+                静心背景雅乐
+              </span>
+              <button
+                type="button"
+                onClick={() => bgmEngine.toggle()}
+                className="ui-interactive type-meta"
+                style={{
+                  padding: '4px 11px',
+                  borderRadius: '7px',
+                  border: 'none',
+                  backgroundColor: bgmSnap.playing ? 'var(--bull)' : 'var(--accent)',
+                  color: '#FFFFFF',
+                  fontWeight: 650,
+                  cursor: 'pointer',
+                }}
+              >
+                {bgmSnap.playing ? '暂停雅乐' : '奏响雅乐'}
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {BGM_TRACKS.map((tr) => {
+                const active = bgmSnap.mode === tr.id;
+                return (
+                  <button
+                    key={tr.id}
+                    type="button"
+                    onClick={() => {
+                      bgmEngine.setMode(tr.id as BgmMode);
+                      if (!bgmSnap.playing) bgmEngine.start();
+                    }}
+                    className="ui-interactive type-meta"
                     style={{
-                      fontWeight: 700,
-                      color: pct === null ? 'var(--ink-muted)' : pct >= 70 ? 'var(--bull)' : 'var(--accent)',
+                      padding: '4px 9px',
+                      borderRadius: '7px',
+                      border: active ? '1px solid var(--bull)' : '1px solid var(--border-hairline)',
+                      backgroundColor: active ? 'var(--bull-soft)' : 'var(--bg-surface)',
+                      color: active ? 'var(--bull)' : 'var(--ink-secondary)',
+                      fontSize: '12px',
+                      cursor: 'pointer',
                     }}
                   >
-                    {pct === null ? '—' : `${pct}% (${st.correct}/${st.total})`}
-                  </span>
-                </div>
-              );
-            })}
+                    {tr.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -206,65 +263,10 @@ export function ProfileModal({
           </div>
         </div>
 
-        {/* Yunyang Neural TTS Voice Picker */}
-        <div>
-          <div className="type-meta" style={{ color: 'var(--ink-muted)', fontWeight: 650, marginBottom: '7px' }}>
-            云扬神经语音播音音色
-          </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <select
-              value={progress.preferences.ttsVoiceName}
-              onChange={(e) => onUpdatePrefs({ ttsVoiceName: e.target.value })}
-              className="type-meta"
-              style={{
-                flex: 1,
-                height: '36px',
-                padding: '0 10px',
-                borderRadius: '8px',
-                border: '1px solid var(--border-hairline)',
-                backgroundColor: 'var(--bg-canvas)',
-                color: 'var(--ink-primary)',
-              }}
-            >
-              {voices.map((v) => (
-                <option key={v.name} value={v.name}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => {
-                unlockMobileAudio();
-                speakSubtitleQueue(
-                  ['欢迎来到价格行为肌肉记忆影院。先看背景与 Always In，再看信号 K 线收盘。'],
-                  `preview_${Date.now()}`,
-                  { preferredVoiceName: progress.preferences.ttsVoiceName, rate: 1 },
-                );
-              }}
-              className="ui-interactive type-meta"
-              style={{
-                padding: '0 12px',
-                borderRadius: '8px',
-                border: '1px solid var(--accent)',
-                backgroundColor: 'var(--accent-soft)',
-                color: 'var(--accent)',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-              }}
-            >
-              <Volume2 size={14} />
-              试听
-            </button>
-          </div>
-        </div>
-
         {/* Quiz Auto-Reveal Timing */}
         <div>
           <div className="type-meta" style={{ color: 'var(--ink-muted)', fontWeight: 650, marginBottom: '7px' }}>
-            盲读微测验倒计时
+            直觉校准等待节奏
           </div>
           <div style={{ display: 'inline-flex', gap: '6px' }}>
             {([0, 8, 12] as const).map((sec) => {
@@ -292,7 +294,7 @@ export function ProfileModal({
         </div>
 
         {/* Display Toggles */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
           {toggleRows.map((row) => {
             const on = Boolean(progress.preferences[row.key]);
             return (
@@ -327,6 +329,47 @@ export function ProfileModal({
               </label>
             );
           })}
+        </div>
+
+        {/* 6-Axis PA Intuition Calibration Stats */}
+        <div>
+          <div className="type-meta" style={{ color: 'var(--accent)', fontWeight: 700, marginBottom: '7px' }}>
+            六维盘感直觉共振统计（连共振纪录：{progress.bestReflexStreak}）
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '7px' }}>
+            {(Object.keys(REFLEX_LABELS) as ReflexQuizKind[]).map((k) => {
+              const st = progress.reflexByType[k] ?? { total: 0, correct: 0 };
+              const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : null;
+              return (
+                <div
+                  key={k}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: '9px',
+                    backgroundColor: 'var(--bg-canvas)',
+                    border: '1px solid var(--border-hairline)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <span className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px' }}>
+                    {REFLEX_LABELS[k]}
+                  </span>
+                  <span
+                    className="type-meta num-tabular"
+                    style={{
+                      fontWeight: 700,
+                      fontSize: '12px',
+                      color: pct === null ? 'var(--ink-muted)' : pct >= 70 ? 'var(--bull)' : 'var(--accent)',
+                    }}
+                  >
+                    {pct === null ? '—' : `${pct}% (${st.correct}/${st.total})`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Backup & Safe Reset */}
