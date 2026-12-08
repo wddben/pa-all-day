@@ -216,7 +216,7 @@ def compute_focus_criteria(
 
     dom_bull = above >= below
     if kind == "BARBWIRE":
-        return [f"左侧 {win_bars}K", f"均线旁重叠 {ov_pct}%", f"箱幅仅 {span_atr:.1f}×ATR"]
+        return [f"左侧 {win_bars}K", f"均线旁重叠 {ov_pct}%", f"窄幅压缩 · 约 {span_atr:.1f} 根 K 高"]
     if kind == "TREND_UP" or (kind == "TREND" and dom_bull):
         return [
             f"左侧 {win_bars}K",
@@ -243,8 +243,89 @@ def compute_focus_criteria(
         ]
     if kind == "WEDGE":
         dist_e = abs(c[i] - e20[i]) / a_now
-        return [f"左侧 {win_bars}K", f"穿线 {crosses} 次 · 动能递减", f"偏离 20EMA {dist_e:.1f}×ATR"]
-    return [f"左侧 {win_bars}K", f"反复穿 20EMA {crosses} 次", f"箱体跨度 {span_atr:.1f}×ATR"]
+        return [f"左侧 {win_bars}K", f"穿线 {crosses} 次 · 动能递减", f"偏离均线约 {dist_e:.1f} 根 K"]
+    return [f"左侧 {win_bars}K", f"反复穿 20EMA {crosses} 次", f"箱高约 {span_atr:.1f} 根 K 线"]
+
+
+def find_causal_mm_guide(
+    b: dict[str, list[Any]],
+    sig_idx: int,
+    entry_idx: int,
+    side: int,
+    entry_px: float,
+    risk: float,
+    a_now: float,
+    digits: int,
+) -> dict[str, Any] | None:
+    """Strictly causal Al Brooks Measured Move (Leg 1 = Leg 2 or Spike Height 1:1) with exact drawable anchor coords."""
+    h, l = b["h"], b["l"]
+    min_tgt = 1.40 * risk
+    max_tgt = 2.60 * risk
+
+    # Method 1: Classic Leg 1 = Leg 2 pullback projection (all indices <= entry_idx)
+    win_start = max(0, sig_idx - 18)
+    if side > 0:
+        b_idx = max(range(win_start, sig_idx + 1), key=lambda k: h[k])
+        if b_idx >= win_start + 3:
+            a_start = max(0, b_idx - 14)
+            a_idx = min(range(a_start, b_idx - 1), key=lambda k: l[k])
+            c_idx = min(range(b_idx, entry_idx + 1), key=lambda k: l[k])
+            leg_h = h[b_idx] - l[a_idx]
+            if leg_h >= 1.2 * a_now and l[c_idx] > l[a_idx] and c_idx >= b_idx:
+                d_px = l[c_idx] + leg_h
+                if min_tgt <= (d_px - entry_px) <= max_tgt:
+                    return {
+                        "aIdx": a_idx, "aPx": round(l[a_idx], digits),
+                        "bIdx": b_idx, "bPx": round(h[b_idx], digits),
+                        "cIdx": c_idx, "cPx": round(l[c_idx], digits),
+                        "dPx": round(d_px, digits),
+                        "label": "MM 等距（第一腿 = 第二腿）",
+                    }
+        # Method 2: Launch / Breakout leg 1:1 height projection
+        a_idx = min(range(max(0, sig_idx - 8), sig_idx + 1), key=lambda k: l[k])
+        b_idx = entry_idx
+        leg_h = h[b_idx] - l[a_idx]
+        if b_idx > a_idx and leg_h >= 1.1 * a_now:
+            d_px = h[b_idx] + leg_h
+            if min_tgt <= (d_px - entry_px) <= max_tgt:
+                return {
+                    "aIdx": a_idx, "aPx": round(l[a_idx], digits),
+                    "bIdx": b_idx, "bPx": round(h[b_idx], digits),
+                    "cIdx": b_idx, "cPx": round(h[b_idx], digits),
+                    "dPx": round(d_px, digits),
+                    "label": "MM 等距（突破腿翻倍）",
+                }
+    else:
+        b_idx = min(range(win_start, sig_idx + 1), key=lambda k: l[k])
+        if b_idx >= win_start + 3:
+            a_start = max(0, b_idx - 14)
+            a_idx = max(range(a_start, b_idx - 1), key=lambda k: h[k])
+            c_idx = max(range(b_idx, entry_idx + 1), key=lambda k: h[k])
+            leg_h = h[a_idx] - l[b_idx]
+            if leg_h >= 1.2 * a_now and h[c_idx] < h[a_idx] and c_idx >= b_idx:
+                d_px = h[c_idx] - leg_h
+                if min_tgt <= (entry_px - d_px) <= max_tgt:
+                    return {
+                        "aIdx": a_idx, "aPx": round(h[a_idx], digits),
+                        "bIdx": b_idx, "bPx": round(l[b_idx], digits),
+                        "cIdx": c_idx, "cPx": round(h[c_idx], digits),
+                        "dPx": round(d_px, digits),
+                        "label": "MM 等距（第一腿 = 第二腿）",
+                    }
+        a_idx = max(range(max(0, sig_idx - 8), sig_idx + 1), key=lambda k: h[k])
+        b_idx = entry_idx
+        leg_h = h[a_idx] - l[b_idx]
+        if b_idx > a_idx and leg_h >= 1.1 * a_now:
+            d_px = l[b_idx] - leg_h
+            if min_tgt <= (entry_px - d_px) <= max_tgt:
+                return {
+                    "aIdx": a_idx, "aPx": round(h[a_idx], digits),
+                    "bIdx": b_idx, "bPx": round(l[b_idx], digits),
+                    "cIdx": b_idx, "cPx": round(l[b_idx], digits),
+                    "dPx": round(d_px, digits),
+                    "label": "MM 等距（突破腿翻倍）",
+                }
+    return None
 
 
 def build_focus_zones(b: dict[str, list[Any]], feat: dict[str, Any], digits: int) -> list[dict[str, Any]]:
@@ -446,8 +527,8 @@ def simulate_master_trade(
             # 4. Safe With-Trend Pyramid Add-on (ONLY when base tranche already has profit cushion — NEVER average down!)
             if (
                 allow_addon and is_swing and not added_on and not scaled_out
-                and entry_idx + 3 <= j <= entry_idx + 16 and j < last_bar_limit - 1
-                and peak_r_seen >= 0.52 and cur_r_base >= 0.28
+                and entry_idx + 2 <= j <= entry_idx + 18 and j < last_bar_limit - 1
+                and peak_r_seen >= 0.48 and cur_r_base >= 0.22
                 and c[j] < target_px - 0.35 * risk
             ):
                 rj = max(1e-9, h[j] - l[j])
@@ -572,8 +653,8 @@ def simulate_master_trade(
             # 4. Safe With-Trend Pyramid Add-on (Short mirror)
             if (
                 allow_addon and is_swing and not added_on and not scaled_out
-                and entry_idx + 3 <= j <= entry_idx + 16 and j < last_bar_limit - 1
-                and peak_r_seen >= 0.52 and cur_r_base >= 0.28
+                and entry_idx + 2 <= j <= entry_idx + 18 and j < last_bar_limit - 1
+                and peak_r_seen >= 0.48 and cur_r_base >= 0.22
                 and c[j] > target_px + 0.35 * risk
             ):
                 rj = max(1e-9, h[j] - l[j])
@@ -925,23 +1006,23 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             ev = ek["MTR_SETUP"]
             if ev["side"] == 1 and is_bull and cp >= 0.56 and bp >= 0.25:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "MTR_REVERSAL", 1, "WAIT_CONFIRM", "SWING", 3, 1.85, "WEDGE"
+                    "MTR_REVERSAL", 1, "WAIT_CONFIRM", "SWING", 3, 2.0, "WEDGE"
                 )
             elif ev["side"] == -1 and is_bear and cp <= 0.44 and bp >= 0.25:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "MTR_REVERSAL", -1, "WAIT_CONFIRM", "SWING", 3, 1.85, "WEDGE"
+                    "MTR_REVERSAL", -1, "WAIT_CONFIRM", "SWING", 3, 2.0, "WEDGE"
                 )
 
-        # 2. 20 Gap Bars (First EMA Touch) — High-Prob Scalp
+        # 2. 20 Gap Bars (First EMA Touch) — High-Prob Scalp (>= 1.0R)
         elif "TWENTY_GAP_BARS" in ek:
             ev = ek["TWENTY_GAP_BARS"]
             if ev["side"] == 1 and is_bull and cp >= 0.52:
                 setup, side, order_style, trade_style, confluence, target_r, stop_atr, focus_kind = (
-                    "TWENTY_GB", 1, "STOP", "SCALP", 3, 0.95, 2.3, "TREND"
+                    "TWENTY_GB", 1, "STOP", "SCALP", 3, 1.0, 2.0, "TREND"
                 )
             elif ev["side"] == -1 and is_bear and cp <= 0.48:
                 setup, side, order_style, trade_style, confluence, target_r, stop_atr, focus_kind = (
-                    "TWENTY_GB", -1, "STOP", "SCALP", 3, 0.95, 2.3, "TREND"
+                    "TWENTY_GB", -1, "STOP", "SCALP", 3, 1.0, 2.0, "TREND"
                 )
 
         # 3. Wedge 3-Push Reversal — Swing (Wait 1-2 bars confirmation!)
@@ -949,11 +1030,11 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             ev = ek["WEDGE_THREE_PUSH"]
             if ev["side"] == 1 and is_bull and cp >= 0.56 and bp >= 0.24:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "WEDGE_REV", 1, "WAIT_CONFIRM", "SWING", 3, 1.40, "WEDGE"
+                    "WEDGE_REV", 1, "WAIT_CONFIRM", "SWING", 3, 1.8, "WEDGE"
                 )
             elif ev["side"] == -1 and is_bear and cp <= 0.44 and bp >= 0.24:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "WEDGE_REV", -1, "WAIT_CONFIRM", "SWING", 3, 1.40, "WEDGE"
+                    "WEDGE_REV", -1, "WAIT_CONFIRM", "SWING", 3, 1.8, "WEDGE"
                 )
 
         # 4. Breakout + Good Follow-Through — Direct Close Swing
@@ -961,23 +1042,23 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             ev = ek["BREAKOUT_FT_OK"]
             if ev["side"] == 1 and 0.10 <= dist_e <= 2.45 and feat["ema_slope10"][i] > 0.06:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "BO_FOLLOW_THROUGH", 1, "DIRECT_CLOSE", "SWING", 3, 1.35, "TREND"
+                    "BO_FOLLOW_THROUGH", 1, "DIRECT_CLOSE", "SWING", 3, 1.8, "TREND"
                 )
             elif ev["side"] == -1 and -2.45 <= dist_e <= -0.10 and feat["ema_slope10"][i] < -0.06:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "BO_FOLLOW_THROUGH", -1, "DIRECT_CLOSE", "SWING", 3, 1.35, "TREND"
+                    "BO_FOLLOW_THROUGH", -1, "DIRECT_CLOSE", "SWING", 3, 1.8, "TREND"
                 )
 
-        # 5. Micro Channel First PB — High-Prob Scalp
+        # 5. Micro Channel First PB — High-Prob Scalp (>= 1.0R)
         elif "MICRO_CHANNEL_BREAK" in ek:
             ev = ek["MICRO_CHANNEL_BREAK"]
             if ev["side"] == 1 and ai[i] == 1 and is_bull and cp >= 0.52 and dist_e < 2.3:
                 setup, side, order_style, trade_style, confluence, target_r, stop_atr, focus_kind = (
-                    "MICRO_CH_PB", 1, "STOP", "SCALP", 3, 0.90, 2.3, "TREND"
+                    "MICRO_CH_PB", 1, "STOP", "SCALP", 3, 1.0, 2.0, "TREND"
                 )
             elif ev["side"] == -1 and ai[i] == -1 and is_bear and cp <= 0.48 and dist_e > -2.3:
                 setup, side, order_style, trade_style, confluence, target_r, stop_atr, focus_kind = (
-                    "MICRO_CH_PB", -1, "STOP", "SCALP", 3, 0.90, 2.3, "TREND"
+                    "MICRO_CH_PB", -1, "STOP", "SCALP", 3, 1.0, 2.0, "TREND"
                 )
 
         # 6. Double Top / Double Bottom Second Test — Swing (Wait 1-2 bars!)
@@ -985,22 +1066,22 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             ev = ek["DOUBLE_TOP_BOTTOM"]
             if ev["side"] == 1 and is_bull and cp >= 0.56 and bp >= 0.25:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "DB_DT_TEST", 1, "WAIT_CONFIRM", "SWING", 3, 1.35, "RANGE" if reg[i] == 0 else "CHANNEL"
+                    "DB_DT_TEST", 1, "WAIT_CONFIRM", "SWING", 3, 1.8, "RANGE" if reg[i] == 0 else "CHANNEL"
                 )
             elif ev["side"] == -1 and is_bear and cp <= 0.44 and bp >= 0.25:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "DB_DT_TEST", -1, "WAIT_CONFIRM", "SWING", 3, 1.35, "RANGE" if reg[i] == 0 else "CHANNEL"
+                    "DB_DT_TEST", -1, "WAIT_CONFIRM", "SWING", 3, 1.8, "RANGE" if reg[i] == 0 else "CHANNEL"
                 )
 
         # 7. ii / ioi Breakout Mode — Swing (Wait 1-2 bars!)
         elif "II_IOI_MODE" in ek:
             if ai[i] == 1 and feat["ema_slope10"][i] > 0.10:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "II_BREAKOUT", 1, "WAIT_CONFIRM", "SWING", 2, 1.30, "CHANNEL"
+                    "II_BREAKOUT", 1, "WAIT_CONFIRM", "SWING", 2, 1.8, "CHANNEL"
                 )
             elif ai[i] == -1 and feat["ema_slope10"][i] < -0.10:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "II_BREAKOUT", -1, "WAIT_CONFIRM", "SWING", 2, 1.30, "CHANNEL"
+                    "II_BREAKOUT", -1, "WAIT_CONFIRM", "SWING", 2, 1.8, "CHANNEL"
                 )
 
         # 8. Two-Bar Reversal / Strong Outside Bar at Key Area — Scalp/Swing
@@ -1008,11 +1089,11 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             ev = ek.get("TWO_BAR_REVERSAL") or ek["OUTSIDE_BAR"]
             if ev["side"] == 1 and is_bull and cp >= 0.64 and bp >= 0.36 and (ai[i] >= 0 or dist_e < -0.9):
                 setup, side, order_style, trade_style, confluence, target_r, stop_atr, focus_kind = (
-                    "TWO_BAR_REV", 1, "STOP", "SCALP" if reg[i] == 0 else "SWING", 3, 0.95 if reg[i] == 0 else 1.25, 2.3, "RANGE" if reg[i] == 0 else "CHANNEL"
+                    "TWO_BAR_REV", 1, "STOP", "SCALP" if reg[i] == 0 else "SWING", 3, 1.0 if reg[i] == 0 else 1.8, 2.0, "RANGE" if reg[i] == 0 else "CHANNEL"
                 )
             elif ev["side"] == -1 and is_bear and cp <= 0.36 and bp >= 0.36 and (ai[i] <= 0 or dist_e > 0.9):
                 setup, side, order_style, trade_style, confluence, target_r, stop_atr, focus_kind = (
-                    "TWO_BAR_REV", -1, "STOP", "SCALP" if reg[i] == 0 else "SWING", 3, 0.95 if reg[i] == 0 else 1.25, 2.3, "RANGE" if reg[i] == 0 else "CHANNEL"
+                    "TWO_BAR_REV", -1, "STOP", "SCALP" if reg[i] == 0 else "SWING", 3, 1.0 if reg[i] == 0 else 1.8, 2.0, "RANGE" if reg[i] == 0 else "CHANNEL"
                 )
 
         # 9. M2B / M2S (EMA20 Second-Entry Pullback in Trend) — Swing
@@ -1023,7 +1104,7 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             and (hc[i] >= 2 or "H2_L2_PB" in ek or "REVERSAL_BAR" in ek)
         ):
             setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                "M2B_PB", 1, "STOP", "SWING", 3 if (bull_gap or hc[i] >= 2) else 2, 1.35, "CHANNEL"
+                "M2B_PB", 1, "STOP", "SWING", 3 if (bull_gap or hc[i] >= 2) else 2, 1.8, "CHANNEL"
             )
             if bull_gap:
                 gap_anchor = {"idx": bull_gap["createdIdx"], "price": bull_gap["level"]}
@@ -1034,19 +1115,19 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             and (lc[i] >= 2 or "H2_L2_PB" in ek or "REVERSAL_BAR" in ek)
         ):
             setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                "M2S_PB", -1, "STOP", "SWING", 3 if (bear_gap or lc[i] >= 2) else 2, 1.35, "CHANNEL"
+                "M2S_PB", -1, "STOP", "SWING", 3 if (bear_gap or lc[i] >= 2) else 2, 1.8, "CHANNEL"
             )
             if bear_gap:
                 gap_anchor = {"idx": bear_gap["createdIdx"], "price": bear_gap["level"]}
 
-        # 10. H1 / L1 With-Trend Pullback / EMA20 Rejection — High-Prob Intraday Scalp!
+        # 10. H1 / L1 With-Trend Pullback / EMA20 Rejection — High-Prob Intraday Scalp (>= 1.0R!)
         elif (
             ai[i] == 1 and reg[i] in (1, 2, 3) and feat["ema_slope10"][i] > 0.12
             and l[i] <= e20[i] + 1.15 * a and c[i] > e20[i] - 0.12 * a
             and is_bull and cp >= 0.58 and bp >= 0.25
         ):
             setup, side, order_style, trade_style, confluence, target_r, stop_atr, focus_kind = (
-                "H1_L1_SCALP", 1, "STOP", "SCALP", 2, 0.85, 2.3, "TREND" if reg[i] >= 2 else "CHANNEL"
+                "H1_L1_SCALP", 1, "STOP", "SCALP", 2, 1.0, 2.0, "TREND" if reg[i] >= 2 else "CHANNEL"
             )
         elif (
             ai[i] == -1 and reg[i] in (-1, -2, -3) and feat["ema_slope10"][i] < -0.12
@@ -1054,34 +1135,34 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             and is_bear and cp <= 0.42 and bp >= 0.25
         ):
             setup, side, order_style, trade_style, confluence, target_r, stop_atr, focus_kind = (
-                "H1_L1_SCALP", -1, "STOP", "SCALP", 2, 0.85, 2.3, "TREND" if reg[i] <= -2 else "CHANNEL"
+                "H1_L1_SCALP", -1, "STOP", "SCALP", 2, 1.0, 2.0, "TREND" if reg[i] <= -2 else "CHANNEL"
             )
 
-        # 11. Wide Trading Range Outer 1/3 BLSHS / Failed Breakout Trap — High-Prob Scalp!
+        # 11. Wide Trading Range Outer 1/3 BLSHS / Failed Breakout Trap — High-Prob Scalp (>= 1.0R!)
         elif reg[i] == 0:
             span = feat["hh25"][i] - feat["ll25"][i]
             if span >= 2.4 * a:
                 pos = (c[i] - feat["ll25"][i]) / span
                 mid_px = feat["ll25"][i] + 0.5 * span
                 if pos <= 0.30 and is_bull and cp >= 0.60 and bp >= 0.25:
-                    setup, side, trade_style, confluence, stop_atr, focus_kind = "TR_EDGE_BLSHS", 1, "SCALP", 3 if ("FAILED_BREAKOUT_TRAP" in ek or "REVERSAL_BAR" in ek) else 2, 2.35, "RANGE"
+                    setup, side, trade_style, confluence, target_r, stop_atr, focus_kind = "TR_EDGE_BLSHS", 1, "SCALP", 3 if ("FAILED_BREAKOUT_TRAP" in ek or "REVERSAL_BAR" in ek) else 2, 1.0, 2.0, "RANGE"
                     order_style = "WAIT_CONFIRM" if bp < 0.42 else "STOP"
-                    custom_target = max(c[i] + 0.95 * a, mid_px)
+                    custom_target = mid_px
                 elif pos >= 0.70 and is_bear and cp <= 0.40 and bp >= 0.25:
-                    setup, side, trade_style, confluence, stop_atr, focus_kind = "TR_EDGE_BLSHS", -1, "SCALP", 3 if ("FAILED_BREAKOUT_TRAP" in ek or "REVERSAL_BAR" in ek) else 2, 2.35, "RANGE"
+                    setup, side, trade_style, confluence, target_r, stop_atr, focus_kind = "TR_EDGE_BLSHS", -1, "SCALP", 3 if ("FAILED_BREAKOUT_TRAP" in ek or "REVERSAL_BAR" in ek) else 2, 1.0, 2.0, "RANGE"
                     order_style = "WAIT_CONFIRM" if bp < 0.42 else "STOP"
-                    custom_target = min(c[i] - 0.95 * a, mid_px)
+                    custom_target = mid_px
 
         # 12. Open Breakout Gap Hold — Swing
         if not setup:
             if bull_gap and bull_gap["closedIdx"] is None and ai[i] == 1 and is_bull and cp >= 0.58 and bp >= 0.28 and feat["ema_slope10"][i] > 0.14:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "GAP_HOLD", 1, "STOP", "SWING", 3, 1.35, "TREND"
+                    "GAP_HOLD", 1, "STOP", "SWING", 3, 1.8, "TREND"
                 )
                 gap_anchor = {"idx": bull_gap["createdIdx"], "price": bull_gap["level"]}
             elif bear_gap and bear_gap["closedIdx"] is None and ai[i] == -1 and is_bear and cp <= 0.42 and bp >= 0.28 and feat["ema_slope10"][i] < -0.14:
                 setup, side, order_style, trade_style, confluence, target_r, focus_kind = (
-                    "GAP_HOLD", -1, "STOP", "SWING", 3, 1.35, "TREND"
+                    "GAP_HOLD", -1, "STOP", "SWING", 3, 1.8, "TREND"
                 )
                 gap_anchor = {"idx": bear_gap["createdIdx"], "price": bear_gap["level"]}
 
@@ -1116,106 +1197,151 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
                 continue
             entry_idx, entry_px, wait_bars = confirmed
 
-        # Logical structural stop & REAL chart-anchored target (with transparent Plan vs Intuition attribution!)
-        sw_win_l = l[max(0, i - 6) : entry_idx + 1]
-        sw_win_h = h[max(0, i - 6) : entry_idx + 1]
+        # Pure Naked-Chart Al Brooks Stops (Signal Bar 1R / Left Swing Extreme / Wide ~2-Bar Initial Stop — ZERO ATR jargon!)
+        sw_start = max(0, i - 7)
+        tick_buf = max(d["meta"].get("tick", 0.0), 0.10 * a)
         is_swing_bool = trade_style == "SWING"
+        mm_guide: dict[str, Any] | None = None
+        sig_stop_eligible = setup in (
+            "H1_L1_SCALP", "M2B_PB", "M2S_PB", "TWO_BAR_REV", "BO_FOLLOW_THROUGH", "TWENTY_GB", "MICRO_CH_PB", "II_BREAKOUT"
+        )
 
         if side > 0:
-            sw_raw = min(sw_win_l)
-            sw_stop = sw_raw - 0.25 * a
-            atr_stop = entry_px - stop_atr * a
-            cap_stop = entry_px - 3.3 * a
-            raw_s = min(sw_stop, atr_stop)
-            stop_px = max(raw_s, cap_stop)
-            if abs(stop_px - cap_stop) < 1e-6 and raw_s < cap_stop:
-                stop_basis = "计划 · 风险上限控损"
-                stop_reason = f"左侧波段低点偏远，为守住单笔盈亏比，止损上限收在 3.3×ATR 外沿 {fmt_px(stop_px, digits)}。"
-            elif sw_stop <= atr_stop:
-                stop_basis = "计划 · 结构低点外"
-                stop_reason = f"放在近期波段低点（{fmt_px(sw_raw, digits)}）外侧留 0.25×ATR 缓冲（{fmt_px(stop_px, digits)}），未跌破此处说明结构前提仍在。"
+            sig_ext = min(l[i], l[entry_idx])
+            sig_stop = sig_ext - tick_buf
+            sig_risk = entry_px - sig_stop
+            sw_idx = min(range(sw_start, entry_idx + 1), key=lambda k: l[k])
+            sw_raw = l[sw_idx]
+            sw_stop = sw_raw - tick_buf
+            sw_risk = entry_px - sw_stop
+
+            if sig_stop_eligible and 0.85 * a <= sig_risk <= 2.35 * a:
+                stop_px = sig_stop
+                stop_basis = "计划 · 信号 K 低点外 (1R)"
+                stop_reason = f"直接以信号 K（#{i}）低点外侧 {fmt_px(stop_px, digits)} 作为 1R 结构止损，不破信号 K 根基就按原计划持有。"
+            elif 1.05 * a <= sw_risk <= 2.85 * a:
+                stop_px = sw_stop
+                stop_basis = "计划 · 左侧波段低点外"
+                stop_reason = f"止损安在左侧起涨波段低点（#{sw_idx}，{fmt_px(sw_raw, digits)}）外侧 {fmt_px(stop_px, digits)}，未跌破此处说明结构前提仍在。"
+            elif sw_risk > 2.85 * a and sig_risk >= 0.72 * a:
+                stop_px = sig_stop
+                stop_basis = "计划 · 信号 K 低点外 (1R)"
+                stop_reason = f"左侧大波段低点偏远，改为紧贴信号 K（#{i}）低点外侧 {fmt_px(stop_px, digits)} 控损，守住清晰盈亏比。"
+            elif sw_risk > 2.85 * a:
+                stop_px = entry_px - 2.4 * a
+                stop_basis = "计划 · 两根半 K 线控损"
+                stop_reason = f"左侧波段低点偏远，为保住单笔盈亏比，初始止损收在约两根半平均 K 线外 {fmt_px(stop_px, digits)}，走强后再抬至实际结构点。"
             else:
-                stop_basis = f"计划 · {stop_atr:.1f}×ATR 宽止损"
-                stop_reason = f"前低（{fmt_px(sw_raw, digits)}）离入场过近易被正常毛刺扫损，按 {stop_atr:.1f}×ATR 给盘面留呼吸空间，设在 {fmt_px(stop_px, digits)}。"
+                stop_px = entry_px - 2.0 * a
+                stop_basis = "计划 · 约两根 K 线宽损"
+                stop_reason = f"信号 K 与前低（{fmt_px(sw_raw, digits)}）偏窄，紧贴极易被毛刺扫损；初始止损先放约两根平均 K 线外 {fmt_px(stop_px, digits)}，走强后再移回实际结构低点。"
 
             risk = max(1e-9, entry_px - stop_px)
-            # Pick most authentic chart-anchored target in order: TR midpoint -> Prior extreme (Scalp) -> Opposite open gap -> 1:1 MM (Swing) -> R-multiple equation
-            opp_gap = next((g["level"] for g in reversed(og) if g["side"] == -1 and entry_px + 0.65 * risk <= g["level"] <= entry_px + 1.65 * risk), None)
+            opp_gap = next((g["level"] for g in reversed(og) if g["side"] == -1 and entry_px + 1.00 * risk <= g["level"] <= entry_px + 2.25 * risk), None)
             prior_hi = feat["hh20"][i]
-            leg_span = max(h[max(0, i - 12) : i + 1]) - min(l[max(0, i - 12) : i + 1])
-            mm_px = entry_px + leg_span * 0.85
+            if is_swing_bool:
+                mm_guide = find_causal_mm_guide(b, i, entry_idx, side, entry_px, risk, a, digits)
 
-            if custom_target and custom_target > entry_px + 0.62 * risk:
+            if custom_target and custom_target >= entry_px + 1.00 * risk:
                 target_px = custom_target
                 target_basis = "计划 · 震荡箱体中轴"
-                target_reason = f"左侧震荡箱体（{fmt_px(feat['ll25'][i], digits)}–{fmt_px(feat['hh25'][i], digits)}）的中轴位在 {fmt_px(target_px, digits)}，震荡八成先回中轴，短波到此落袋。"
-            elif not is_swing_bool and entry_px + 0.62 * risk <= prior_hi <= entry_px + 1.25 * risk:
+                target_reason = f"左侧震荡箱体（{fmt_px(feat['ll25'][i], digits)}–{fmt_px(feat['hh25'][i], digits)}）中轴位在 {fmt_px(target_px, digits)}（≥1R），震荡八成先回中轴，短波到此落袋。"
+            elif not is_swing_bool and entry_px + 1.00 * risk <= prior_hi <= entry_px + 1.65 * risk:
                 target_px = prior_hi
                 if setup == "TR_EDGE_BLSHS":
                     target_basis = "计划 · 箱体对侧前高"
-                    target_reason = f"箱体中轴空间偏窄，短波直接看向对侧边界前高 {fmt_px(target_px, digits)}，接近箱体上沿即落袋。"
+                    target_reason = f"箱体中轴距离不足 1R，短波直接看向对侧边界前高 {fmt_px(target_px, digits)}，接近箱体上沿即落袋。"
                 else:
                     target_basis = "计划 · 重测前波段高点"
-                    target_reason = f"顺势短波优先看重测左侧前高 {fmt_px(target_px, digits)}，早先多头常在此获利了结，摸到即收。"
-            elif opp_gap is not None:
+                    target_reason = f"顺势短波看向左侧波段前高 {fmt_px(target_px, digits)}（≥1R），早先多头常在此获利了结，摸到即收。"
+            elif is_swing_bool and mm_guide is not None:
+                target_px = mm_guide["dPx"]
+                target_basis = f"计划 · {mm_guide['label']}"
+                act_r = (target_px - entry_px) / risk
+                target_reason = (
+                    f"按图上左侧第一腿（#{mm_guide['aIdx']} 的 {fmt_px(mm_guide['aPx'], digits)} → #{mm_guide['bIdx']} 的 {fmt_px(mm_guide['bPx'], digits)}）"
+                    f"从 #{mm_guide['cIdx']}（{fmt_px(mm_guide['cPx'], digits)}）1:1 等距投射，MM 目标落在 {fmt_px(target_px, digits)}（约 {act_r:.1f}R）。"
+                )
+            elif opp_gap is not None and (is_swing_bool or opp_gap <= entry_px + 1.60 * risk):
                 target_px = opp_gap
                 target_basis = "计划 · 前方缺口磁力位"
-                target_reason = f"上方 {fmt_px(target_px, digits)} 留有左侧未补缺口阻力，套牢空头在此解套易引发停顿，设为落袋目标。"
-            elif is_swing_bool and entry_px + 1.10 * risk <= mm_px <= entry_px + 2.05 * risk:
-                target_px = mm_px
-                target_basis = "计划 · 1:1 等距测算 (MM)"
-                target_reason = f"按左侧推进段幅度向上投射等距（AB=CD），测算目标落在 {fmt_px(target_px, digits)}，机构波段常在此集中止盈。"
+                target_reason = f"上方 {fmt_px(target_px, digits)} 留有左侧未补缺口阻力（≥1R），套牢空头在此解套易引发停顿，设为目标。"
             else:
                 target_px = entry_px + target_r * risk
-                target_basis = f"计划 · 方程 {target_r:.2f}R 目标"
-                target_reason = f"前方暂无紧邻旧极值阻挡，按交易者方程取 {target_r:.2f} 倍结构止损空间，目标定在 {fmt_px(target_px, digits)}。"
+                if not is_swing_bool:
+                    target_basis = "计划 · 1.0R 等距短波"
+                    target_reason = f"按当前结构止损取标准 1:1 等距（1.0R），短波目标定在 {fmt_px(target_px, digits)}，到位干脆落袋。"
+                else:
+                    target_basis = f"计划 · {target_r:.1f}R 波段目标"
+                    target_reason = f"前方空间开阔，按交易者方程取 {target_r:.1f} 倍结构止损空间（{target_r:.1f}R），波段目标定在 {fmt_px(target_px, digits)}。"
         else:
-            sw_raw = max(sw_win_h)
-            sw_stop = sw_raw + 0.25 * a
-            atr_stop = entry_px + stop_atr * a
-            cap_stop = entry_px + 3.3 * a
-            raw_s = max(sw_stop, atr_stop)
-            stop_px = min(raw_s, cap_stop)
-            if abs(stop_px - cap_stop) < 1e-6 and raw_s > cap_stop:
-                stop_basis = "计划 · 风险上限控损"
-                stop_reason = f"左侧波段高点偏远，为守住单笔盈亏比，止损上限收在 3.3×ATR 外沿 {fmt_px(stop_px, digits)}。"
-            elif sw_stop >= atr_stop:
-                stop_basis = "计划 · 结构高点外"
-                stop_reason = f"放在近期波段高点（{fmt_px(sw_raw, digits)}）外侧留 0.25×ATR 缓冲（{fmt_px(stop_px, digits)}），未冲破此处说明空头前提仍在。"
+            sig_ext = max(h[i], h[entry_idx])
+            sig_stop = sig_ext + tick_buf
+            sig_risk = sig_stop - entry_px
+            sw_idx = max(range(sw_start, entry_idx + 1), key=lambda k: h[k])
+            sw_raw = h[sw_idx]
+            sw_stop = sw_raw + tick_buf
+            sw_risk = sw_stop - entry_px
+
+            if sig_stop_eligible and 0.85 * a <= sig_risk <= 2.35 * a:
+                stop_px = sig_stop
+                stop_basis = "计划 · 信号 K 高点外 (1R)"
+                stop_reason = f"直接以信号 K（#{i}）高点外侧 {fmt_px(stop_px, digits)} 作为 1R 结构止损，不破信号 K 压制就按原计划持有。"
+            elif 1.05 * a <= sw_risk <= 2.85 * a:
+                stop_px = sw_stop
+                stop_basis = "计划 · 左侧波段高点外"
+                stop_reason = f"止损安在左侧起跌波段高点（#{sw_idx}，{fmt_px(sw_raw, digits)}）外侧 {fmt_px(stop_px, digits)}，未冲破此处说明空头前提仍在。"
+            elif sw_risk > 2.85 * a and sig_risk >= 0.72 * a:
+                stop_px = sig_stop
+                stop_basis = "计划 · 信号 K 高点外 (1R)"
+                stop_reason = f"左侧大波段高点偏远，改为紧贴信号 K（#{i}）高点外侧 {fmt_px(stop_px, digits)} 控损，守住清晰盈亏比。"
+            elif sw_risk > 2.85 * a:
+                stop_px = entry_px + 2.4 * a
+                stop_basis = "计划 · 两根半 K 线控损"
+                stop_reason = f"左侧波段高点偏远，为保住单笔盈亏比，初始止损收在约两根半平均 K 线外 {fmt_px(stop_px, digits)}，走弱后再下移至实际结构点。"
             else:
-                stop_basis = f"计划 · {stop_atr:.1f}×ATR 宽止损"
-                stop_reason = f"前高（{fmt_px(sw_raw, digits)}）离入场过近易被正常反抽扫损，按 {stop_atr:.1f}×ATR 给盘面留呼吸空间，设在 {fmt_px(stop_px, digits)}。"
+                stop_px = entry_px + 2.0 * a
+                stop_basis = "计划 · 约两根 K 线宽损"
+                stop_reason = f"信号 K 与前高（{fmt_px(sw_raw, digits)}）偏窄，紧贴极易被反抽扫损；初始止损先放约两根平均 K 线外 {fmt_px(stop_px, digits)}，走弱后再移回实际结构高点。"
 
             risk = max(1e-9, stop_px - entry_px)
-            opp_gap = next((g["level"] for g in reversed(og) if g["side"] == 1 and entry_px - 1.65 * risk <= g["level"] <= entry_px - 0.65 * risk), None)
+            opp_gap = next((g["level"] for g in reversed(og) if g["side"] == 1 and entry_px - 2.25 * risk <= g["level"] <= entry_px - 1.00 * risk), None)
             prior_lo = feat["ll20"][i]
-            leg_span = max(h[max(0, i - 12) : i + 1]) - min(l[max(0, i - 12) : i + 1])
-            mm_px = entry_px - leg_span * 0.85
+            if is_swing_bool:
+                mm_guide = find_causal_mm_guide(b, i, entry_idx, side, entry_px, risk, a, digits)
 
-            if custom_target and custom_target < entry_px - 0.62 * risk:
+            if custom_target and custom_target <= entry_px - 1.00 * risk:
                 target_px = custom_target
                 target_basis = "计划 · 震荡箱体中轴"
-                target_reason = f"左侧震荡箱体（{fmt_px(feat['ll25'][i], digits)}–{fmt_px(feat['hh25'][i], digits)}）的中轴位在 {fmt_px(target_px, digits)}，震荡八成先回中轴，短波到此落袋。"
-            elif not is_swing_bool and entry_px - 1.25 * risk <= prior_lo <= entry_px - 0.62 * risk:
+                target_reason = f"左侧震荡箱体（{fmt_px(feat['ll25'][i], digits)}–{fmt_px(feat['hh25'][i], digits)}）中轴位在 {fmt_px(target_px, digits)}（≥1R），震荡八成先回中轴，短波到此落袋。"
+            elif not is_swing_bool and entry_px - 1.65 * risk <= prior_lo <= entry_px - 1.00 * risk:
                 target_px = prior_lo
                 if setup == "TR_EDGE_BLSHS":
                     target_basis = "计划 · 箱体对侧前低"
-                    target_reason = f"箱体中轴空间偏窄，短波直接看向对侧边界前低 {fmt_px(target_px, digits)}，接近箱体下沿即落袋。"
+                    target_reason = f"箱体中轴距离不足 1R，短波直接看向对侧边界前低 {fmt_px(target_px, digits)}，接近箱体下沿即落袋。"
                 else:
                     target_basis = "计划 · 重测前波段低点"
-                    target_reason = f"顺势短波优先看重测左侧前低 {fmt_px(target_px, digits)}，早先空头常在此获利了结，摸到即收。"
-            elif opp_gap is not None:
+                    target_reason = f"顺势短波看向左侧波段前低 {fmt_px(target_px, digits)}（≥1R），早先空头常在此获利了结，摸到即收。"
+            elif is_swing_bool and mm_guide is not None:
+                target_px = mm_guide["dPx"]
+                target_basis = f"计划 · {mm_guide['label']}"
+                act_r = (entry_px - target_px) / risk
+                target_reason = (
+                    f"按图上左侧第一腿（#{mm_guide['aIdx']} 的 {fmt_px(mm_guide['aPx'], digits)} → #{mm_guide['bIdx']} 的 {fmt_px(mm_guide['bPx'], digits)}）"
+                    f"从 #{mm_guide['cIdx']}（{fmt_px(mm_guide['cPx'], digits)}）1:1 等距投射，MM 目标落在 {fmt_px(target_px, digits)}（约 {act_r:.1f}R）。"
+                )
+            elif opp_gap is not None and (is_swing_bool or opp_gap >= entry_px - 1.60 * risk):
                 target_px = opp_gap
                 target_basis = "计划 · 前方缺口磁力位"
-                target_reason = f"下方 {fmt_px(target_px, digits)} 留有左侧未补缺口支撑，套牢多头在此解套易引发反弹，设为落袋目标。"
-            elif is_swing_bool and entry_px - 2.05 * risk <= mm_px <= entry_px - 1.10 * risk:
-                target_px = mm_px
-                target_basis = "计划 · 1:1 等距测算 (MM)"
-                target_reason = f"按左侧下推段幅度向下投射等距（AB=CD），测算目标落在 {fmt_px(target_px, digits)}，机构波段常在此集中止盈。"
+                target_reason = f"下方 {fmt_px(target_px, digits)} 留有左侧未补缺口支撑（≥1R），套牢多头在此解套易引发反弹，设为目标。"
             else:
                 target_px = entry_px - target_r * risk
-                target_basis = f"计划 · 方程 {target_r:.2f}R 目标"
-                target_reason = f"前方暂无紧邻旧极值阻挡，按交易者方程取 {target_r:.2f} 倍结构止损空间，目标定在 {fmt_px(target_px, digits)}。"
+                if not is_swing_bool:
+                    target_basis = "计划 · 1.0R 等距短波"
+                    target_reason = f"按当前结构止损取标准 1:1 等距（1.0R），短波目标定在 {fmt_px(target_px, digits)}，到位干脆落袋。"
+                else:
+                    target_basis = f"计划 · {target_r:.1f}R 波段目标"
+                    target_reason = f"前方空间开阔，按交易者方程取 {target_r:.1f} 倍结构止损空间（{target_r:.1f}R），波段目标定在 {fmt_px(target_px, digits)}。"
 
         if order_style == "STOP":
             entry_basis = "计划 · Stop 单突破触发"
@@ -1227,30 +1353,30 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             entry_basis = "计划 · 强跟进收盘直进"
             entry_reason = f"突破 K 后紧跟饱满同向实体，为防踏空直接在 #{entry_idx} 收盘 {fmt_px(entry_px, digits)} 顺势跟进。"
 
-        # Compute planned first partial target (TP1) for Swings so Master takes 50% off & trails runner to BE!
+        # Compute planned first partial target (TP1 >= 1.0R) for Swings so Master takes 50% off & trails runner to BE!
         tp1_px: float | None = None
         tp1_basis: str | None = None
-        if is_swing_bool and abs(target_px - entry_px) >= 1.25 * risk:
+        if is_swing_bool and abs(target_px - entry_px) >= 1.45 * risk:
             if side > 0:
-                if entry_px + 0.72 * risk <= prior_hi <= entry_px + 1.08 * risk and prior_hi < target_px - 0.25 * risk:
+                if entry_px + 0.95 * risk <= prior_hi <= entry_px + 1.25 * risk and prior_hi < target_px - 0.30 * risk:
                     tp1_px = prior_hi
                     tp1_basis = "前波段高点"
-                elif opp_gap is not None and entry_px + 0.70 * risk <= opp_gap <= entry_px + 1.08 * risk and opp_gap < target_px - 0.25 * risk:
+                elif opp_gap is not None and entry_px + 0.95 * risk <= opp_gap <= entry_px + 1.25 * risk and opp_gap < target_px - 0.30 * risk:
                     tp1_px = opp_gap
                     tp1_basis = "前方缺口位"
                 else:
-                    tp1_px = entry_px + 0.88 * risk
-                    tp1_basis = "0.88R 第一锁利位"
+                    tp1_px = entry_px + 1.00 * risk
+                    tp1_basis = "1.0R 第一锁利位"
             else:
-                if entry_px - 1.08 * risk <= prior_lo <= entry_px - 0.72 * risk and prior_lo > target_px + 0.25 * risk:
+                if entry_px - 1.25 * risk <= prior_lo <= entry_px - 0.95 * risk and prior_lo > target_px + 0.30 * risk:
                     tp1_px = prior_lo
                     tp1_basis = "前波段低点"
-                elif opp_gap is not None and entry_px - 1.08 * risk <= opp_gap <= entry_px - 0.70 * risk and opp_gap > target_px + 0.25 * risk:
+                elif opp_gap is not None and entry_px - 1.25 * risk <= opp_gap <= entry_px - 0.95 * risk and opp_gap > target_px + 0.30 * risk:
                     tp1_px = opp_gap
                     tp1_basis = "前方缺口位"
                 else:
-                    tp1_px = entry_px - 0.88 * risk
-                    tp1_basis = "0.88R 第一锁利位"
+                    tp1_px = entry_px - 1.00 * risk
+                    tp1_basis = "1.0R 第一锁利位"
             target_reason = f"{target_reason[:-1]}；波段分两步执行：先在 {fmt_px(tp1_px, digits)}（{tp1_basis}）平半仓锁利并移保本损，余仓博取 {fmt_px(target_px, digits)}。"
 
         allow_addon = is_swing_bool and setup in (
@@ -1326,6 +1452,7 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             "midHoldEvent": sim["midHoldEvent"],
             "tp1Px": round(tp1_px, digits) if tp1_px is not None else None,
             "tp1Basis": tp1_basis,
+            "mmGuide": mm_guide,
             "scaleOutEvent": sim["scaleOutEvent"],
             "addOnEvent": sim["addOnEvent"],
             "focusRange": focus_range,
@@ -1429,6 +1556,8 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             tr_obj["tp1Px"] = cand["tp1Px"]
         if cand.get("tp1Basis"):
             tr_obj["tp1Basis"] = cand["tp1Basis"]
+        if cand.get("mmGuide"):
+            tr_obj["mmGuide"] = cand["mmGuide"]
         if cand.get("scaleOutEvent"):
             tr_obj["scaleOutEvent"] = cand["scaleOutEvent"]
         if cand.get("addOnEvent"):

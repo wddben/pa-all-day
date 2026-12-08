@@ -498,8 +498,14 @@ export function renderPACandlestickFrame(
   const ms = snap.masterState;
 
   if (opts.showOverlays && !opts.blindMode) {
-    // 4.0a Left-Side Attention / Focus Zone ("What exact range is the Master looking at?")
-    const activeZone = ms.activeTrade
+    // 4.0a Live Dynamic Left-Side Focus Zone ("What exact range is the Master looking at right now?")
+    // During STALKING or the first 6 bars of OPEN, anchor to the trade's setup focusRange;
+    // otherwise glide smoothly with the live dynamic Focus Zone right up to the current bar!
+    const useTradeFocus =
+      ms.activeTrade &&
+      (ms.activeTrade.stage === 'STALKING' ||
+        (ms.activeTrade.stage === 'OPEN' && snap.cursorIdx - ms.activeTrade.trade.signalIdx <= 6));
+    const activeZone = useTradeFocus && ms.activeTrade
       ? {
           startIdx: ms.activeTrade.trade.focusRange.startIdx,
           endIdx: ms.activeTrade.trade.focusRange.endIdx,
@@ -507,6 +513,7 @@ export function renderPACandlestickFrame(
           lowPx: ms.activeTrade.trade.focusRange.lowPx,
           kind: ms.activeTrade.trade.focusRange.kind,
           label: ms.activeTrade.trade.focusRange.label,
+          side: ms.activeTrade.trade.side,
         }
       : ms.activeFocusZone
       ? {
@@ -516,6 +523,12 @@ export function renderPACandlestickFrame(
           lowPx: ms.activeFocusZone.lowPx,
           kind: ms.activeFocusZone.kind,
           label: ms.activeFocusZone.label,
+          side:
+            ms.activeFocusZone.kind === 'TREND_UP' || ms.activeFocusZone.kind === 'CHANNEL_UP'
+              ? 1
+              : ms.activeFocusZone.kind === 'TREND_DOWN' || ms.activeFocusZone.kind === 'CHANNEL_DOWN'
+              ? -1
+              : 0,
         }
       : null;
 
@@ -529,9 +542,13 @@ export function renderPACandlestickFrame(
       if (zw > 22 && zh > 18) {
         const zCol = opts.quizMaskActive
           ? pal.accent
-          : activeZone.kind === 'TREND_UP' || activeZone.kind === 'CHANNEL_UP' || activeZone.kind === 'TREND'
+          : activeZone.kind === 'TREND_UP' ||
+            activeZone.kind === 'CHANNEL_UP' ||
+            ((activeZone.kind === 'TREND' || activeZone.kind === 'CHANNEL') && activeZone.side > 0)
           ? pal.bull
-          : activeZone.kind === 'TREND_DOWN' || activeZone.kind === 'CHANNEL_DOWN'
+          : activeZone.kind === 'TREND_DOWN' ||
+            activeZone.kind === 'CHANNEL_DOWN' ||
+            ((activeZone.kind === 'TREND' || activeZone.kind === 'CHANNEL') && activeZone.side < 0)
           ? pal.bear
           : pal.accent;
         ctx.save();
@@ -1084,6 +1101,111 @@ export function renderPACandlestickFrame(
         }
 
         if (!entered) continue;
+
+        // Real Al Brooks Measured Move (MM: Leg 1 = Leg 2 / Breakout Height 1:1) Caliper on Chart!
+        // Shown while trade is OPEN, JUST_CLOSED, or highlighted/inspected — strictly causal anchors (aIdx, bIdx, cIdx <= entryIdx)!
+        const showMmGuide =
+          tr.mmGuide &&
+          (!closed || isHi || (msFore.activeTrade?.trade.id === tr.id && msFore.activeTrade.stage === 'JUST_CLOSED'));
+        if (showMmGuide && tr.mmGuide) {
+          const mg = tr.mmGuide;
+          if (mg.bIdx >= startIdx - 4 && mg.aIdx <= endIdx) {
+            const ax = Math.max(plotLeft + 4, indexToX(mg.aIdx));
+            const ay = Math.max(plotTop + 14, Math.min(plotTop + plotHeight - 20, priceToY(mg.aPx)));
+            const bx = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - 6, indexToX(mg.bIdx)));
+            const by = Math.max(plotTop + 14, Math.min(plotTop + plotHeight - 20, priceToY(mg.bPx)));
+            const cx = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - 6, indexToX(mg.cIdx)));
+            const cy = Math.max(plotTop + 14, Math.min(plotTop + plotHeight - 20, priceToY(mg.cPx)));
+            const rawDy = priceToY(mg.dPx);
+            const dockPad = isCompact ? 28 : 84;
+            const dy = Math.max(plotTop + 16, Math.min(plotTop + plotHeight - dockPad, rawDy));
+            const dxProj = closed
+              ? Math.min(plotLeft + plotWidth - 8, Math.max(cx + 12, indexToX(tr.exitIdx)))
+              : Math.min(plotLeft + plotWidth - 8, Math.max(cx + barSpacing * 4, indexToX(snap.cursorIdx) + barSpacing * 1.6));
+
+            ctx.save();
+            // Leg 1 reference vector (A -> B)
+            ctx.strokeStyle = pal.accent;
+            ctx.globalAlpha = 0.72;
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(bx, by);
+            ctx.stroke();
+
+            // Pullback connector (B -> C) if distinct
+            if (mg.bIdx !== mg.cIdx) {
+              ctx.globalAlpha = 0.38;
+              ctx.lineWidth = 1.1;
+              ctx.setLineDash([2, 3]);
+              ctx.beginPath();
+              ctx.moveTo(bx, by);
+              ctx.lineTo(cx, cy);
+              ctx.stroke();
+            }
+
+            // Projected 1:1 Second Leg (C -> D)
+            ctx.strokeStyle = pal.bull;
+            ctx.globalAlpha = 0.72;
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([5, 3]);
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(dxProj, dy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Clean anchor nodes at A, B, (C), D
+            const drawAnchor = (px: number, py: number, col: string, lbl: string, preferUp: boolean) => {
+              bubbleObstacles.push({ x: px - 18, y: py - 18, w: 36, h: 36 });
+              ctx.fillStyle = pal.bgCanvas;
+              ctx.strokeStyle = col;
+              ctx.globalAlpha = 0.95;
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(px, py, 3.3, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+
+              ctx.font = '600 9.5px Inter, "PingFang SC", sans-serif';
+              const tw = Math.ceil(ctx.measureText(lbl).width) + 8;
+              const rawX = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, px - tw * 0.5));
+              const rawY = preferUp ? py - 18 : py + 5;
+              const pos = placer.place(rawX, rawY, tw, 14, plotTop + 10, plotTop + plotHeight - dockPad, preferUp ? 'up' : 'down');
+              if (pos.clean) {
+                ctx.fillStyle = pal.bgCanvas;
+                ctx.globalAlpha = 0.88;
+                drawRoundedRect(ctx, pos.x, pos.y, tw, 14, 3);
+                ctx.fill();
+                ctx.globalAlpha = 0.92;
+                ctx.fillStyle = col;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(lbl, pos.x + tw * 0.5, pos.y + 7);
+                bubbleObstacles.push({ x: pos.x - 2, y: pos.y - 2, w: tw + 4, h: 18 });
+              }
+            };
+
+            const isSpikeMm = mg.bIdx === mg.cIdx;
+            if (mg.aIdx >= startIdx) {
+              drawAnchor(ax, ay, pal.accent, isSpikeMm ? '腿1起' : '腿1起', !isLong);
+            }
+            if (mg.bIdx >= startIdx && mg.bIdx <= endIdx) {
+              drawAnchor(bx, by, pal.accent, isSpikeMm ? '突破端' : '腿1终', isLong);
+            }
+            if (!isSpikeMm && mg.cIdx >= startIdx && mg.cIdx <= endIdx) {
+              drawAnchor(cx, cy, pal.bull, '等距起', !isLong);
+            }
+            // Projected D target dot (subtle)
+            ctx.fillStyle = pal.bull;
+            ctx.globalAlpha = 0.88;
+            ctx.beginPath();
+            ctx.arc(dxProj, dy, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
 
         const enX = indexToX(tr.entryIdx);
         const enPxY = priceToY(tr.entryPx);

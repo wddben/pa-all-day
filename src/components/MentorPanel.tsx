@@ -604,46 +604,55 @@ export function MentorPanel({
                 </>
               )}
 
-              {/* Quiet Focus-Range Footer + 3 Causal Judgment Criteria */}
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                  paddingTop: '8px',
-                  borderTop: '1px solid var(--border-hairline)',
-                }}
-              >
-                <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '11.5px' }}>
-                  {at
-                    ? `左侧视线框：${at.trade.focusRange.label}（#${at.trade.focusRange.startIdx}–#${at.trade.focusRange.endIdx}）`
-                    : fz
-                    ? `左侧视线框：${fz.label}（#${fz.startIdx}–#${fz.endIdx}）`
-                    : `当前第 #${snap.cursorIdx} 根 K 线`}
-                </span>
-                {((at?.trade.focusRange.criteria && at.trade.focusRange.criteria.length > 0) ||
-                  (fz?.criteria && fz.criteria.length > 0)) && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                    {(at?.trade.focusRange.criteria ?? fz?.criteria ?? []).map((item, idx) => (
-                      <span
-                        key={idx}
-                        className="type-meta num-tabular"
-                        style={{
-                          padding: '2px 7px',
-                          borderRadius: '6px',
-                          backgroundColor: 'var(--bg-surface)',
-                          border: '1px solid var(--border-hairline)',
-                          color: 'var(--ink-secondary)',
-                          fontSize: '11px',
-                          fontWeight: 550,
-                        }}
-                      >
-                        {item}
-                      </span>
-                    ))}
+              {/* Quiet Focus-Range Footer + 3 Live Causal Judgment Criteria */}
+              {(() => {
+                const useTradeFocus =
+                  at && (at.stage === 'STALKING' || (at.stage === 'OPEN' && snap.cursorIdx - at.trade.signalIdx <= 6));
+                const activeCriteria = useTradeFocus
+                  ? at.trade.focusRange.criteria
+                  : fz?.criteria ?? at?.trade.focusRange.criteria;
+                const focusText = useTradeFocus
+                  ? `左侧视线框：${at.trade.focusRange.label}（#${at.trade.focusRange.startIdx}–#${at.trade.focusRange.endIdx}）`
+                  : fz
+                  ? `实时视线框：${fz.label}（#${fz.startIdx}–#${fz.endIdx}）`
+                  : `当前第 #${snap.cursorIdx} 根 K 线`;
+                return (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px',
+                      paddingTop: '8px',
+                      borderTop: '1px solid var(--border-hairline)',
+                    }}
+                  >
+                    <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '11.5px' }}>
+                      {focusText}
+                    </span>
+                    {activeCriteria && activeCriteria.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                        {activeCriteria.map((item, idx) => (
+                          <span
+                            key={idx}
+                            className="type-meta num-tabular"
+                            style={{
+                              padding: '2px 7px',
+                              borderRadius: '6px',
+                              backgroundColor: 'var(--bg-surface)',
+                              border: '1px solid var(--border-hairline)',
+                              color: 'var(--ink-secondary)',
+                              fontSize: '11px',
+                              fontWeight: 550,
+                            }}
+                          >
+                            {item}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                );
+              })()}
             </div>
 
             {/* 2. AL BROOKS FIRST-PRINCIPLES ANATOMY (Expanded by Default!) */}

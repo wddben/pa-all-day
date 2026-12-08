@@ -138,6 +138,163 @@ export function isEventVisibleForLens(
   return ev.realm <= effectiveRealm;
 }
 
+function mapRegimeToFocusKind(r: MarketCycleCode): MasterFocusZone['kind'] {
+  if (r === 9) return 'BARBWIRE';
+  if (r === 3) return 'TREND_UP';
+  if (r === -3) return 'TREND_DOWN';
+  if (r === 1 || r === 2) return 'CHANNEL_UP';
+  if (r === -1 || r === -2) return 'CHANNEL_DOWN';
+  return 'RANGE';
+}
+
+/**
+ * Computes a live, strictly-causal sliding Focus Zone anchored right at `cutoff` (ZERO 46-bar freeze!).
+ * Automatically tracks every new bar, adapts window width (11K barbwire / 15K impulse / 20K channel or range),
+ * switches promptly when market cycle shifts, and calculates real-time naked-chart criteria without ATR jargon.
+ */
+function buildLiveDynamicFocusZone(
+  bundle: PAMarketBundle,
+  cutoff: number,
+  visibleGaps: MasterGapLine[],
+): MasterFocusZone | null {
+  const { bars, meta } = bundle;
+  if (cutoff < 24 || cutoff >= bars.t.length) return null;
+
+  let kind = mapRegimeToFocusKind(bars.regime[cutoff]);
+  // 1-bar anti-flicker only between CHANNEL and RANGE; impulses & barbwire react immediately!
+  if (cutoff >= 2 && kind !== 'BARBWIRE' && kind !== 'TREND_UP' && kind !== 'TREND_DOWN') {
+    const prev1 = mapRegimeToFocusKind(bars.regime[cutoff - 1]);
+    const prev2 = mapRegimeToFocusKind(bars.regime[cutoff - 2]);
+    if (kind !== prev1 && prev1 === prev2) {
+      kind = prev1;
+    }
+  }
+
+  const win = kind === 'BARBWIRE' ? 11 : kind === 'TREND_UP' || kind === 'TREND_DOWN' ? 15 : 20;
+  const s = Math.max(0, cutoff - (win - 1));
+  const winBars = cutoff - s + 1;
+
+  let hiPx = -Infinity;
+  let loPx = Infinity;
+  let above = 0;
+  let crosses = 0;
+  for (let k = s; k <= cutoff; k++) {
+    if (bars.h[k] > hiPx) hiPx = bars.h[k];
+    if (bars.l[k] < loPx) loPx = bars.l[k];
+    const isAbove = bars.c[k] >= bars.ema20[k];
+    if (isAbove) above++;
+    if (k > s) {
+      const prevAbove = bars.c[k - 1] >= bars.ema20[k - 1];
+      if (isAbove !== prevAbove) crosses++;
+    }
+  }
+  const below = winBars - above;
+  const avgBarH = Math.max(1e-9, bars.atr[cutoff]);
+  const spanBars = (hiPx - loPx) / avgBarH;
+
+  let ovSum = 0;
+  let ovCnt = 0;
+  for (let k = Math.max(s + 1, cutoff - 7); k <= cutoff; k++) {
+    const r0 = Math.max(1e-9, bars.h[k] - bars.l[k]);
+    const r1 = Math.max(1e-9, bars.h[k - 1] - bars.l[k - 1]);
+    const ov = Math.max(0, Math.min(bars.h[k], bars.h[k - 1]) - Math.max(bars.l[k], bars.l[k - 1])) / Math.max(r0, r1);
+    ovSum += ov;
+    ovCnt++;
+  }
+  const ovPct = Math.round((ovSum / Math.max(1, ovCnt)) * 100);
+
+  const openSameGap = [...visibleGaps]
+    .reverse()
+    .find(
+      (g) =>
+        (g.closedIdx === null || g.closedIdx > cutoff) &&
+        (((kind === 'TREND_UP' || kind === 'CHANNEL_UP') && g.side > 0) ||
+          ((kind === 'TREND_DOWN' || kind === 'CHANNEL_DOWN') && g.side < 0)),
+    );
+
+  // Find stable regime stretch start so prose doesn't flicker every bar while the box & numbers glide live!
+  let stretchStart = cutoff;
+  for (let k = cutoff - 1; k >= Math.max(0, cutoff - 45); k--) {
+    if (mapRegimeToFocusKind(bars.regime[k]) === kind) stretchStart = k;
+    else break;
+  }
+
+  const pick = (opts: string[]) => opts[stretchStart % opts.length];
+  const d = meta.digits;
+  const loStr = loPx.toFixed(d);
+  const hiStr = hiPx.toFixed(d);
+  const gapStr = openSameGap ? openSameGap.level.toFixed(d) : null;
+
+  let label: string;
+  let note: string;
+  let criteria: string[];
+
+  if (kind === 'BARBWIRE') {
+    label = '铁丝网重叠停手区';
+    note = pick([
+      '注意眼前这一小块：几根小实体和十字星挤在 20 EMA 旁边互相重叠。这是典型的铁丝网，多空都在犹豫，我也把手放在键盘外面，安静等着。',
+      '上下影线来回扫，谁也没把谁推出去。铁丝网里空仓就是最稳的交易，等市场先走出离开这里的实体再看。',
+      '波动缩得很紧，贴着均线左右晃。我希望市场先走出两根脱离这里的扎实 K 线，在那之前，什么都不做。',
+    ]);
+    criteria = [`左侧 ${winBars}K`, `均线旁重叠 ${ovPct}%`, `窄幅压缩 · 约 ${spanBars.toFixed(1)} 根 K 高`];
+  } else if (kind === 'TREND_UP') {
+    label = '多头脉冲推进区';
+    note = pick([
+      `看眼前左侧这十来根：阳线实体连续推离 20 EMA，回调很浅。${gapStr ? `下方 ${gapStr} 那个突破缺口还敞开着，多头控盘很稳。` : '这种时候别猜顶，耐心等一个浅回踩。'}`,
+      '买盘愿意在相对高位继续接力，空头连两根像样的阴线都凑不齐。我希望接下来能有一个小停顿，给我顺手接多的落脚点。',
+      '左边走得很干脆，回调几乎不怎么重叠。此刻脑子里只留顺多思路，哪怕错过第一下也不去逆势摸顶。',
+    ]);
+    criteria = [`左侧 ${winBars}K`, `${above}/${winBars} 站 20EMA 上`, openSameGap ? '突破缺口未补' : `穿均线仅 ${crosses} 次`];
+  } else if (kind === 'TREND_DOWN') {
+    label = '空头脉冲下推区';
+    note = pick([
+      `看眼前左侧这一段急跌：阴线实体扎实，反抽很弱。${gapStr ? `上方 ${gapStr} 的缺口一直没补上，卖盘没有松手。` : '顺着这股劲儿，只等反弹遇阻再空，不去盲目接刀。'}`,
+      '空头连续把收盘压在低端，左侧早抄底的多头基本被套住了。我希望后面走一两根弱反抽，让我用舒服的结构止损顺空。',
+      '单边下推阶段，第一次反向阳线大概率只是空头短线落袋。先尊重空头，耐心等均线一带的卖压表态。',
+    ]);
+    criteria = [`左侧 ${winBars}K`, `${below}/${winBars} 压 20EMA 下`, openSameGap ? '突破缺口未补' : `穿均线仅 ${crosses} 次`];
+  } else if (kind === 'CHANNEL_UP') {
+    label = '左侧多头通道';
+    note = pick([
+      `退后半步看左边这段：价格沿着 20 EMA 稳步抬高高低点（${loStr}–${hiStr}）。通道里追高容易挨回踩，等靠拢均线或前低再看。`,
+      '典型的进二退一上涨通道。空头偶尔拉出一两根阴线，但很快又被买盘兜回来。我把视线放在均线附近，等一个干净的 H1 或 H2 回调。',
+      '左侧多头通道有节奏地往上爬。做这种盘面不用急，回调到位时顺势接一段短波或波段，容错率最高。',
+    ]);
+    criteria = [`左侧 ${winBars}K`, `${above}/${winBars} 站 20EMA 上`, `穿线 ${crosses} 次${openSameGap ? ' · 缺口未补' : ''}`];
+  } else if (kind === 'CHANNEL_DOWN') {
+    label = '左侧空头通道';
+    note = pick([
+      `看左边这段：高点一次比一次低，价格稳稳压在 20 EMA 下方（${loStr}–${hiStr}）。别在底沿追空，等反抽靠拢均线再看卖压。`,
+      '持续压制的下跌通道，多头反弹往往走不远就受阻。我把注意力留在上沿和 20 EMA 一带，希望下一段反抽给出干净的 L1/L2 信号。',
+      '每次反弹都有套牢盘趁机解套离场，高点不断下移。稳住节奏，只等反弹乏力后的顺空机会。',
+    ]);
+    criteria = [`左侧 ${winBars}K`, `${below}/${winBars} 压 20EMA 下`, `穿线 ${crosses} 次${openSameGap ? ' · 缺口未补' : ''}`];
+  } else {
+    label = '左侧震荡箱体';
+    note = pick([
+      `把左侧这二十根框起来看：${loStr} 到 ${hiStr} 之间反复穿均线，缺口也留不住。箱体中间三分之一一律不动，只盯上下边缘的反应。`,
+      '这里明显走成了双向震荡：涨上去有人卖，跌下来有人接。在这种背景里，追突破八成吃回拉的亏，不如等价格摸到箱体边界再做高抛低吸。',
+      '影线来回交错，市场暂时没有单边共识。箱体中段安安静静空仓，只有贴近上下沿且出现清晰拒斥时，我才会出手。',
+    ]);
+    criteria = [`左侧 ${winBars}K`, `反复穿 20EMA ${crosses} 次`, `箱高约 ${spanBars.toFixed(1)} 根 K 线`];
+  }
+
+  return {
+    id: stretchStart,
+    startIdx: s,
+    endIdx: cutoff,
+    activeUntilIdx: cutoff,
+    highPx: hiPx,
+    lowPx: loPx,
+    kind,
+    label,
+    note,
+    criteria,
+    gapLevel: openSameGap?.level,
+    gapIdx: openSameGap?.createdIdx,
+  };
+}
+
 /**
  * Strictly causal frame snapshot at `cursorIdx`:
  * - NEVER reveals any event/swing/FVG/trendline with `confirmIdx > cursorIdx`.
@@ -247,16 +404,7 @@ export function getCausalFrameSnapshot(
   let realizedNetR = 0;
 
   if (ledger) {
-    // 1. Focus Zone (most recent zone already confirmed at <= confirmedCutoff)
-    for (let i = 0; i < ledger.focusZones.length; i++) {
-      const fz = ledger.focusZones[i];
-      if (fz.endIdx > confirmedCutoff) break;
-      if (fz.activeUntilIdx >= cursorIdx) {
-        activeFocusZone = fz;
-      }
-    }
-
-    // 2. Breakout Gap Lines (created <= confirmedCutoff, still open or closed within recent window)
+    // 1. Breakout Gap Lines (created <= confirmedCutoff, still open or closed within recent window)
     for (let i = 0; i < ledger.gaps.length; i++) {
       const g = ledger.gaps[i];
       if (g.createdIdx > confirmedCutoff) break;
@@ -267,6 +415,9 @@ export function getCausalFrameSnapshot(
         visibleGaps.push(g);
       }
     }
+
+    // 2. Live Dynamic Sliding Focus Zone (tracks every new candle strictly causally!)
+    activeFocusZone = buildLiveDynamicFocusZone(bundle, confirmedCutoff, visibleGaps);
 
     // 3. Master Trades (strictly causal stage resolution!)
     const curClose = bars.c[cursorIdx] ?? bars.c[confirmedCutoff];

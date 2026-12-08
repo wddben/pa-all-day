@@ -651,7 +651,7 @@ export function buildPATeachingCard(
     return {
       id: hs.id,
       kindLabel: '等距运动目标 (Measured Move)',
-      title: m.side > 0 ? '多头 AB = CD 等距投影' : '空头 AB = CD 等距投影',
+      title: m.side > 0 ? '多头等距运动（第一腿 = 第二腿）' : '空头等距运动（第一腿 = 第二腿）',
       tone: m.side > 0 ? 'bull' : 'bear',
       metrics: [
         { label: '第一段幅度', value: formatPrice(Math.abs(m.bPx - m.aPx), digits) },

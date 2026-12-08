@@ -285,6 +285,16 @@ export interface MasterTrade {
   midHoldEvent?: { idx: number; note: string };
   tp1Px?: number;
   tp1Basis?: string;
+  mmGuide?: {
+    aIdx: number;
+    aPx: number;
+    bIdx: number;
+    bPx: number;
+    cIdx: number;
+    cPx: number;
+    dPx: number;
+    label: string;
+  };
   scaleOutEvent?: {
     idx: number;
     price: number;
