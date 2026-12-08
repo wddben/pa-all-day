@@ -204,12 +204,14 @@ export interface PADayMagnet {
 export type MasterSetupKind =
   | 'M2B_PB'
   | 'M2S_PB'
+  | 'H1_L1_SCALP'
   | 'GAP_HOLD'
   | 'BO_FOLLOW_THROUGH'
   | 'MICRO_CH_PB'
   | 'TWENTY_GB'
   | 'II_BREAKOUT'
   | 'TR_EDGE_BLSHS'
+  | 'TWO_BAR_REV'
   | 'WEDGE_REV'
   | 'DB_DT_TEST'
   | 'MTR_REVERSAL';
@@ -255,6 +257,7 @@ export interface MasterTrade {
   id: number;
   setup: MasterSetupKind;
   setupLabel: string;
+  tradeStyle?: 'SCALP' | 'SWING';
   side: 1 | -1;
   orderStyle: 'STOP' | 'DIRECT_CLOSE' | 'WAIT_CONFIRM';
   waitBars: 0 | 1 | 2;
@@ -295,6 +298,8 @@ export interface PAMasterLedger {
     profitFactor: number;
     skippedCount: number;
     waitConfirmCount: number;
+    scalpCount?: number;
+    swingCount?: number;
   };
   trades: MasterTrade[];
   skipped: MasterSkippedNote[];

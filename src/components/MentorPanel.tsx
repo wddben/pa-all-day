@@ -42,7 +42,7 @@ interface MentorPanelProps {
 }
 
 type DeskTab = 'MIND' | 'LEDGER';
-type LedgerFilter = 'ALL' | 'SWING' | 'WAIT' | 'LOSS' | 'SKIP';
+type LedgerFilter = 'ALL' | 'SCALP' | 'SWING' | 'WAIT' | 'LOSS' | 'SKIP';
 
 function formatBarStamp(tsSec: number, tfMinutes: number): string {
   const d = new Date(tsSec * 1000);
@@ -92,7 +92,8 @@ export function MentorPanel({
 
   const filteredTrades = useMemo<MasterTrade[]>(() => {
     if (!ledger) return [];
-    if (ledgerFilter === 'SWING') return ledger.trades.filter((t) => t.rMult >= 1.25);
+    if (ledgerFilter === 'SCALP') return ledger.trades.filter((t) => t.tradeStyle === 'SCALP');
+    if (ledgerFilter === 'SWING') return ledger.trades.filter((t) => t.tradeStyle === 'SWING' || (!t.tradeStyle && t.rMult >= 1.25));
     if (ledgerFilter === 'WAIT') return ledger.trades.filter((t) => t.waitBars > 0);
     if (ledgerFilter === 'LOSS') return ledger.trades.filter((t) => t.rMult <= 0.12);
     return ledger.trades;
@@ -305,22 +306,40 @@ export function MentorPanel({
                     : '大师陪看 · 静候清晰结构'}
                 </span>
 
-                {at && at.stage !== 'STALKING' && (
-                  <span
-                    className="type-meta num-tabular"
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: '99px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      backgroundColor: at.liveR >= 0 ? 'var(--bull-soft)' : 'var(--bear-soft)',
-                      color: at.liveR >= 0 ? 'var(--bull)' : 'var(--bear)',
-                    }}
-                  >
-                    {at.liveR >= 0 ? '+' : ''}
-                    {at.liveR.toFixed(2)}R
-                  </span>
-                )}
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                  {at?.trade.tradeStyle && (
+                    <span
+                      className="type-meta"
+                      style={{
+                        padding: '2px 7px',
+                        borderRadius: '99px',
+                        fontSize: '11px',
+                        fontWeight: 650,
+                        backgroundColor: 'var(--bg-surface)',
+                        border: '1px solid var(--border-hairline)',
+                        color: 'var(--ink-secondary)',
+                      }}
+                    >
+                      {at.trade.tradeStyle === 'SCALP' ? '短波 Scalp' : '波段 Swing'}
+                    </span>
+                  )}
+                  {at && at.stage !== 'STALKING' && (
+                    <span
+                      className="type-meta num-tabular"
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: '99px',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        backgroundColor: at.liveR >= 0 ? 'var(--bull-soft)' : 'var(--bear-soft)',
+                        color: at.liveR >= 0 ? 'var(--bull)' : 'var(--bear)',
+                      }}
+                    >
+                      {at.liveR >= 0 ? '+' : ''}
+                      {at.liveR.toFixed(2)}R
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Headline */}
@@ -813,10 +832,11 @@ export function MentorPanel({
               {(
                 [
                   ['ALL', `全部 (${ledger?.stats.totalTrades ?? 0})`],
-                  ['WAIT', `等1-2根确认 (${ledger?.stats.waitConfirmCount ?? 0})`],
-                  ['SWING', '大波段'],
-                  ['LOSS', `大师失手 (${ledger?.stats.losses ?? 0})`],
-                  ['SKIP', `空仓跳过 (${ledger?.stats.skippedCount ?? 0})`],
+                  ['SCALP', `短波 Scalp (${ledger?.stats.scalpCount ?? 0})`],
+                  ['SWING', `波段 Swing (${ledger?.stats.swingCount ?? 0})`],
+                  ['WAIT', `等1-2根 (${ledger?.stats.waitConfirmCount ?? 0})`],
+                  ['LOSS', `失手 (${ledger?.stats.losses ?? 0})`],
+                  ['SKIP', `跳过 (${ledger?.stats.skippedCount ?? 0})`],
                 ] as const
               ).map(([fid, label]) => {
                 const active = ledgerFilter === fid;
@@ -938,7 +958,7 @@ export function MentorPanel({
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                         <span className="type-meta" style={{ color: 'var(--ink-muted)', fontSize: '11.5px' }}>
-                          {styleBadge} · {tr.outcome === 'PREMISE_EXIT' ? '前提变了提前认错' : tr.outcome === 'STOP_LOSS' ? '触发结构止损' : tr.outcome === 'TRAIL_WIN' ? '移损保护落袋' : '抵达目标位'}
+                          {tr.tradeStyle === 'SCALP' ? '短波' : '波段'} · {styleBadge} · {tr.outcome === 'PREMISE_EXIT' ? '提前认错' : tr.outcome === 'STOP_LOSS' ? '触发止损' : tr.outcome === 'TRAIL_WIN' ? '移损落袋' : '抵达目标'}
                         </span>
                         <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '11px' }}>
                           {stamp}
