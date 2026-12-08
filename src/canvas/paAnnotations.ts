@@ -10,6 +10,7 @@ import type {
 } from '../types/schema';
 import { PA_EVENT_SCRIPTS } from '../content/paNarratives';
 import { formatPrice } from '../engine/commentaryComposer';
+import { resolveCausalMasterStopAndR } from '../engine/replayController';
 
 export type PAHotspotKind = 'EVENT' | 'FVG' | 'TRENDLINE' | 'MM' | 'SWING' | 'MASTER_TRADE' | 'MASTER_SKIP';
 
@@ -73,6 +74,22 @@ export interface MasterTradePlanCard {
   midHoldNote?: string;
   targetBasis: string;
   targetReason: string;
+  focusCriteria?: string[];
+  addOn?: {
+    price: string;
+    addSize: number;
+    newStopPx: string;
+    basis: string;
+    note: string;
+  };
+  scaleOut?: {
+    price: string;
+    pct: number;
+    lockedR: string;
+    newStopPx: string;
+    basis: string;
+    note: string;
+  };
   exitBasis?: string;
   exitIsDiscretionary?: boolean;
   exitNote?: string;
@@ -393,8 +410,12 @@ export function buildPATeachingCard(
     const tr = hs.masterTrade;
     const closed = cutoff >= tr.exitIdx;
     const entered = cutoff >= tr.entryIdx;
-    const trailed = Boolean(tr.trailEvent && cutoff >= tr.trailEvent.idx);
-    const liveStop = trailed && tr.trailEvent ? tr.trailEvent.newStopPx : tr.stopPx;
+    const refPx = closed ? tr.exitPx : bundle.bars.c[Math.min(bundle.bars.c.length - 1, cutoff)] ?? tr.entryPx;
+    const pos = resolveCausalMasterStopAndR(tr, closed ? tr.exitIdx : cutoff, refPx);
+    const trailed = pos.trailed;
+    const scaledOut = pos.scaledOut;
+    const addedOn = pos.addedOn;
+    const liveStop = pos.liveStopPx;
     const isWin = tr.rMult > 0.12;
     const orderText =
       tr.orderStyle === 'WAIT_CONFIRM'
@@ -404,7 +425,7 @@ export function buildPATeachingCard(
         : '信号 K 极值 Stop 单触发';
 
     const styleLabel = tr.tradeStyle === 'SCALP' ? '短波 Scalp' : '波段 Swing';
-    const stopLabel = trailed ? '移损保护' : '结构止损';
+    const stopLabel = addedOn ? '统一保护损' : scaledOut ? '保本保护损' : trailed ? '移损保护' : '结构止损';
 
     const metrics: { label: string; value: string }[] = entered
       ? [
@@ -469,6 +490,28 @@ export function buildPATeachingCard(
       midHoldNote: !closed && tr.midHoldEvent && cutoff >= tr.midHoldEvent.idx ? tr.midHoldEvent.note : undefined,
       targetBasis: tr.targetBasis ?? '计划 · 结构盈亏比目标',
       targetReason: tr.targetReason ?? `结合左侧关键极值与交易者方程，将目标位定在 ${formatPrice(tr.targetPx, digits)}。`,
+      focusCriteria: tr.focusRange.criteria,
+      addOn:
+        addedOn && tr.addOnEvent
+          ? {
+              price: formatPrice(tr.addOnEvent.price, digits),
+              addSize: tr.addOnEvent.addSize,
+              newStopPx: formatPrice(tr.addOnEvent.newStopPx, digits),
+              basis: tr.addOnEvent.basis,
+              note: tr.addOnEvent.note,
+            }
+          : undefined,
+      scaleOut:
+        scaledOut && tr.scaleOutEvent
+          ? {
+              price: formatPrice(tr.scaleOutEvent.price, digits),
+              pct: tr.scaleOutEvent.pct,
+              lockedR: `+${tr.scaleOutEvent.lockedR.toFixed(2)}R`,
+              newStopPx: formatPrice(tr.scaleOutEvent.newStopPx, digits),
+              basis: tr.scaleOutEvent.basis,
+              note: tr.scaleOutEvent.note,
+            }
+          : undefined,
       exitBasis: closed ? (tr.exitBasis ?? defaultExitBasis) : undefined,
       exitIsDiscretionary: closed ? exitIsDiscretionary : undefined,
       exitNote: closed ? tr.reviewNote : undefined,

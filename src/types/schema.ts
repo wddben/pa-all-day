@@ -226,6 +226,7 @@ export interface MasterFocusZone {
   kind: 'TREND_UP' | 'TREND_DOWN' | 'CHANNEL_UP' | 'CHANNEL_DOWN' | 'RANGE' | 'BARBWIRE';
   label: string;
   note: string;
+  criteria?: string[];
   gapLevel?: number;
   gapIdx?: number;
 }
@@ -277,10 +278,31 @@ export interface MasterTrade {
     lowPx: number;
     kind: 'TREND' | 'CHANNEL' | 'RANGE' | 'WEDGE';
     label: string;
+    criteria?: string[];
   };
   gapAnchor?: { idx: number; price: number };
   trailEvent?: { idx: number; newStopPx: number; note: string };
   midHoldEvent?: { idx: number; note: string };
+  tp1Px?: number;
+  tp1Basis?: string;
+  scaleOutEvent?: {
+    idx: number;
+    price: number;
+    pct: number;
+    closeSize: number;
+    lockedR: number;
+    newStopPx: number;
+    basis: string;
+    note: string;
+  };
+  addOnEvent?: {
+    idx: number;
+    price: number;
+    addSize: number;
+    newStopPx: number;
+    basis: string;
+    note: string;
+  };
   stalkNote: string;
   entryNote: string;
   reviewNote: string;
@@ -307,6 +329,8 @@ export interface PAMasterLedger {
     waitConfirmCount: number;
     scalpCount?: number;
     swingCount?: number;
+    scaleOutCount?: number;
+    addOnCount?: number;
   };
   trades: MasterTrade[];
   skipped: MasterSkippedNote[];

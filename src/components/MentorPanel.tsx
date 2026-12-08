@@ -239,6 +239,23 @@ export function MentorPanel({
                       {at.trade.tradeStyle === 'SCALP' ? '短波 Scalp' : '波段 Swing'}
                     </span>
                   )}
+                  {at && at.stage === 'OPEN' && (at.scaledOut || at.addedOn) && (
+                    <span
+                      className="type-meta num-tabular"
+                      style={{
+                        padding: '2px 7px',
+                        borderRadius: '99px',
+                        fontSize: '11px',
+                        fontWeight: 650,
+                        backgroundColor: at.scaledOut ? 'var(--bull-soft)' : 'var(--accent-soft)',
+                        color: at.scaledOut ? 'var(--bull)' : 'var(--accent)',
+                      }}
+                    >
+                      {at.scaledOut
+                        ? `已锁 +${at.lockedR.toFixed(2)}R · 余 ${at.positionSize}×`
+                        : `滚仓 ${at.positionSize}×`}
+                    </span>
+                  )}
                   {at && at.stage !== 'STALKING' && (
                     <span
                       className="type-meta num-tabular"
@@ -363,7 +380,7 @@ export function MentorPanel({
                         </div>
                         <div>
                           <div className="type-meta" style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>
-                            {at.trailed ? '移损保护' : '止损位'}
+                            {at.addedOn ? '统一保护损' : at.scaledOut ? '保本保护损' : at.trailed ? '移损保护' : '止损位'}
                           </div>
                           <div
                             style={{
@@ -495,6 +512,58 @@ export function MentorPanel({
                           </div>
                         </div>
 
+                        {at.addedOn && at.trade.addOnEvent && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', paddingTop: '5px', borderTop: '1px dashed var(--border-hairline)' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <span className="type-meta" style={{ fontSize: '11.5px', fontWeight: 680, color: 'var(--accent)' }}>
+                                顺势滚仓
+                              </span>
+                              <span
+                                className="type-meta num-tabular"
+                                style={{
+                                  padding: '1px 6px',
+                                  borderRadius: '99px',
+                                  fontSize: '10.5px',
+                                  fontWeight: 600,
+                                  backgroundColor: 'var(--accent-soft)',
+                                  color: 'var(--accent)',
+                                }}
+                              >
+                                {formatPrice(at.trade.addOnEvent.price, digits)} 加 {at.trade.addOnEvent.addSize}× · 统一止损 {formatPrice(at.trade.addOnEvent.newStopPx, digits)}
+                              </span>
+                            </div>
+                            <div className="type-meta" style={{ fontSize: '12px', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                              {at.trade.addOnEvent.basis}
+                            </div>
+                          </div>
+                        )}
+
+                        {at.scaledOut && at.trade.scaleOutEvent && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', paddingTop: '5px', borderTop: '1px dashed var(--border-hairline)' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <span className="type-meta" style={{ fontSize: '11.5px', fontWeight: 680, color: 'var(--bull)' }}>
+                                分批止盈
+                              </span>
+                              <span
+                                className="type-meta num-tabular"
+                                style={{
+                                  padding: '1px 6px',
+                                  borderRadius: '99px',
+                                  fontSize: '10.5px',
+                                  fontWeight: 600,
+                                  backgroundColor: 'var(--bull-soft)',
+                                  color: 'var(--bull)',
+                                }}
+                              >
+                                {formatPrice(at.trade.scaleOutEvent.price, digits)} 平 {at.trade.scaleOutEvent.pct}%（锁 +{at.trade.scaleOutEvent.lockedR.toFixed(2)}R）
+                              </span>
+                            </div>
+                            <div className="type-meta" style={{ fontSize: '12px', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                              {at.trade.scaleOutEvent.basis}，余仓保本损移至 {formatPrice(at.trade.scaleOutEvent.newStopPx, digits)}。
+                            </div>
+                          </div>
+                        )}
+
                         {at.stage === 'JUST_CLOSED' && at.trade.exitBasis && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', paddingTop: '6px', borderTop: '1px dashed var(--border-hairline)' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -535,25 +604,45 @@ export function MentorPanel({
                 </>
               )}
 
-              {/* Quiet Focus-Range Footer */}
+              {/* Quiet Focus-Range Footer + 3 Causal Judgment Criteria */}
               <div
                 style={{
                   display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '8px',
+                  flexDirection: 'column',
+                  gap: '6px',
                   paddingTop: '8px',
                   borderTop: '1px solid var(--border-hairline)',
-                  flexWrap: 'wrap',
                 }}
               >
                 <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '11.5px' }}>
                   {at
-                    ? `左侧参考：${at.trade.focusRange.label}（#${at.trade.focusRange.startIdx}–#${at.trade.focusRange.endIdx}）`
+                    ? `左侧视线框：${at.trade.focusRange.label}（#${at.trade.focusRange.startIdx}–#${at.trade.focusRange.endIdx}）`
                     : fz
-                    ? `左侧关注区间：#${fz.startIdx}–#${fz.endIdx}`
+                    ? `左侧视线框：${fz.label}（#${fz.startIdx}–#${fz.endIdx}）`
                     : `当前第 #${snap.cursorIdx} 根 K 线`}
                 </span>
+                {((at?.trade.focusRange.criteria && at.trade.focusRange.criteria.length > 0) ||
+                  (fz?.criteria && fz.criteria.length > 0)) && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                    {(at?.trade.focusRange.criteria ?? fz?.criteria ?? []).map((item, idx) => (
+                      <span
+                        key={idx}
+                        className="type-meta num-tabular"
+                        style={{
+                          padding: '2px 7px',
+                          borderRadius: '6px',
+                          backgroundColor: 'var(--bg-surface)',
+                          border: '1px solid var(--border-hairline)',
+                          color: 'var(--ink-secondary)',
+                          fontSize: '11px',
+                          fontWeight: 550,
+                        }}
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 

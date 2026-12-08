@@ -185,6 +185,68 @@ def compute_master_features(b: dict[str, list[Any]]) -> dict[str, Any]:
     }
 
 
+def compute_focus_criteria(
+    b: dict[str, list[Any]],
+    s: int,
+    i: int,
+    kind: str,
+    side: int = 0,
+    gap_lv: float | None = None,
+) -> list[str]:
+    """Strictly causal 3-bullet visual rule checklist explaining why this Focus Zone is classified this way."""
+    h, l, c, e20, atr = b["h"], b["l"], b["c"], b["ema20"], b["atr"]
+    win_bars = max(1, i - s + 1)
+    above = sum(1 for k in range(s, i + 1) if c[k] >= e20[k])
+    below = win_bars - above
+    crosses = sum(
+        1 for k in range(s + 1, i + 1)
+        if (c[k] >= e20[k]) != (c[k - 1] >= e20[k - 1])
+    )
+    a_now = max(1e-9, atr[i])
+    span_atr = (max(h[s : i + 1]) - min(l[s : i + 1])) / a_now
+
+    ov_start = max(s + 1, i - 7)
+    ov_vals: list[float] = []
+    for k in range(ov_start, i + 1):
+        r0 = max(1e-9, h[k] - l[k])
+        r1 = max(1e-9, h[k - 1] - l[k - 1])
+        ov = max(0.0, min(h[k], h[k - 1]) - max(l[k], l[k - 1])) / max(r0, r1)
+        ov_vals.append(ov)
+    ov_pct = int(round((sum(ov_vals) / max(1, len(ov_vals))) * 100))
+
+    dom_bull = above >= below
+    if kind == "BARBWIRE":
+        return [f"左侧 {win_bars}K", f"均线旁重叠 {ov_pct}%", f"箱幅仅 {span_atr:.1f}×ATR"]
+    if kind == "TREND_UP" or (kind == "TREND" and dom_bull):
+        return [
+            f"左侧 {win_bars}K",
+            f"{above}/{win_bars} 站 20EMA 上",
+            "突破缺口未补" if gap_lv is not None else f"穿均线仅 {crosses} 次",
+        ]
+    if kind == "TREND_DOWN" or (kind == "TREND" and not dom_bull):
+        return [
+            f"左侧 {win_bars}K",
+            f"{below}/{win_bars} 压 20EMA 下",
+            "突破缺口未补" if gap_lv is not None else f"穿均线仅 {crosses} 次",
+        ]
+    if kind == "CHANNEL_UP" or (kind == "CHANNEL" and dom_bull):
+        return [
+            f"左侧 {win_bars}K",
+            f"{above}/{win_bars} 站 20EMA 上",
+            f"穿线 {crosses} 次" + (" · 缺口未补" if gap_lv is not None else ""),
+        ]
+    if kind == "CHANNEL_DOWN" or (kind == "CHANNEL" and not dom_bull):
+        return [
+            f"左侧 {win_bars}K",
+            f"{below}/{win_bars} 压 20EMA 下",
+            f"穿线 {crosses} 次" + (" · 缺口未补" if gap_lv is not None else ""),
+        ]
+    if kind == "WEDGE":
+        dist_e = abs(c[i] - e20[i]) / a_now
+        return [f"左侧 {win_bars}K", f"穿线 {crosses} 次 · 动能递减", f"偏离 20EMA {dist_e:.1f}×ATR"]
+    return [f"左侧 {win_bars}K", f"反复穿 20EMA {crosses} 次", f"箱体跨度 {span_atr:.1f}×ATR"]
+
+
 def build_focus_zones(b: dict[str, list[Any]], feat: dict[str, Any], digits: int) -> list[dict[str, Any]]:
     """Denser, always-alive Master attention zones (refreshes every ~16-48 bars)."""
     n = len(b["t"])
@@ -281,6 +343,7 @@ def build_focus_zones(b: dict[str, list[Any]], feat: dict[str, Any], digits: int
             "kind": kind,
             "label": label,
             "note": note,
+            "criteria": compute_focus_criteria(b, s, i, kind, 1 if kind.endswith("_UP") else (-1 if kind.endswith("_DOWN") else 0), gap_lv),
             **({"gapLevel": gap_lv, "gapIdx": gap_idx} if gap_lv is not None else {}),
         })
         zid += 1
@@ -299,35 +362,124 @@ def simulate_master_trade(
     target_px: float,
     is_swing: bool,
     digits: int,
+    tp1_px: float | None = None,
+    tp1_basis: str | None = None,
+    allow_addon: bool = False,
     max_hold: int = 26,
 ) -> dict[str, Any]:
     n = len(b["t"])
     o, h, l, c, e20, atr = b["o"], b["h"], b["l"], b["c"], b["ema20"], b["atr"]
     risk = max(1e-9, abs(entry_px - stop_px))
+    tranches: list[dict[str, float]] = [{"size": 1.0, "entry": entry_px}]
+    realized_r = 0.0
     cur_stop = stop_px
     trail_event = None
     mid_hold_event = None
+    scale_out_event = None
+    add_on_event = None
     be_moved = False
+    scaled_out = False
+    added_on = False
+    peak_r_seen = 0.0
 
-    for j in range(entry_idx + 1, min(n, entry_idx + max_hold + 1)):
+    def total_r_at(px: float) -> float:
+        open_r = sum(t["size"] * (((px - t["entry"]) * side) / risk) for t in tranches)
+        return realized_r + open_r
+
+    last_bar_limit = min(n - 1, entry_idx + max_hold)
+
+    for j in range(entry_idx + 1, last_bar_limit + 1):
         a = max(1e-9, atr[j])
         if side > 0:
+            # 1. Stop check (strictly causal intra-bar low)
             if l[j] <= cur_stop:
-                r = (cur_stop - entry_px) / risk
+                r = total_r_at(cur_stop)
                 out = "TRAIL_WIN" if r > 0.10 else ("BE" if r >= -0.08 else "STOP_LOSS")
                 return {
                     "exitIdx": j, "exitPx": round(cur_stop, digits), "r": round(r, 2),
                     "outcome": out, "trailEvent": trail_event, "midHoldEvent": mid_hold_event,
+                    "scaleOutEvent": scale_out_event, "addOnEvent": add_on_event,
                 }
+            # 2. Final target check
             if h[j] >= target_px:
-                r = (target_px - entry_px) / risk
+                r = total_r_at(target_px)
                 return {
                     "exitIdx": j, "exitPx": round(target_px, digits), "r": round(r, 2),
                     "outcome": "TARGET_HIT", "trailEvent": trail_event, "midHoldEvent": mid_hold_event,
+                    "scaleOutEvent": scale_out_event, "addOnEvent": add_on_event,
                 }
-            cur_r = (c[j] - entry_px) / risk
-            peak_r = (h[j] - entry_px) / risk
-            if mid_hold_event is None and entry_idx + 2 <= j <= entry_idx + 6 and -0.65 <= cur_r <= -0.18:
+
+            cur_r_base = (c[j] - entry_px) / risk
+            peak_r_bar = (h[j] - entry_px) / risk
+            if peak_r_bar > peak_r_seen:
+                peak_r_seen = peak_r_bar
+
+            # 3. Planned Partial Scale Out (TP1: take 50% off + move stop to breakeven!)
+            if is_swing and tp1_px is not None and not scaled_out and j < last_bar_limit and h[j] >= tp1_px:
+                close_sz = 0.5
+                locked_r_exact = close_sz * ((tp1_px - entry_px) / risk)
+                realized_r += locked_r_exact
+                tranches[0]["size"] -= close_sz
+                be_cand = entry_px + 0.06 * risk
+                if be_cand > c[j] - 0.10 * a:
+                    be_cand = entry_px
+                cur_stop = round(max(cur_stop, be_cand), digits)
+                be_moved = True
+                scaled_out = True
+                pct_lbl = 50 if not added_on else 33
+                tb = tp1_basis or "第一结构目标"
+                scale_out_event = {
+                    "idx": j,
+                    "price": round(tp1_px, digits),
+                    "pct": pct_lbl,
+                    "closeSize": close_sz,
+                    "lockedR": round(locked_r_exact, 2),
+                    "newStopPx": cur_stop,
+                    "basis": f"计划分批 · 先平 {pct_lbl}% 锁利（{tb}）",
+                    "note": pick_variant(f"so_{entry_idx}_{j}", [
+                        f"价格摸到第一目标 {fmt_px(tp1_px, digits)}（{tb}），我先落袋 {pct_lbl}% 仓位锁定 +{locked_r_exact:.2f}R，同时把剩下仓位的止损推到保本位 {fmt_px(cur_stop, digits)}。心态彻底放松，余仓安心看远端波段。",
+                        f"抵达第一个高概率获利位 {fmt_px(tp1_px, digits)}，按计划先平 {pct_lbl}% 收下 +{locked_r_exact:.2f}R，余仓保护损抬到 {fmt_px(cur_stop, digits)}。哪怕后面回撤打保本，这笔也早已稳赚。",
+                    ]),
+                }
+                continue
+
+            # 4. Safe With-Trend Pyramid Add-on (ONLY when base tranche already has profit cushion — NEVER average down!)
+            if (
+                allow_addon and is_swing and not added_on and not scaled_out
+                and entry_idx + 3 <= j <= entry_idx + 16 and j < last_bar_limit - 1
+                and peak_r_seen >= 0.52 and cur_r_base >= 0.28
+                and c[j] < target_px - 0.35 * risk
+            ):
+                rj = max(1e-9, h[j] - l[j])
+                bpj = (c[j] - o[j]) / rj
+                cpj = (c[j] - l[j]) / rj
+                prior_peak = max(h[entry_idx:j])
+                pb_low = min(l[j], l[j - 1])
+                dipped = pb_low <= prior_peak - 0.35 * a
+                if c[j] > o[j] and bpj >= 0.32 and cpj >= 0.58 and c[j] > e20[j] and pb_low >= e20[j] - 0.45 * a and dipped:
+                    uni_stop = round(max(cur_stop, pb_low - 0.16 * a), digits)
+                    add_px = round(c[j], digits)
+                    worst_combined_r = (1.0 * (uni_stop - entry_px) + 0.5 * (uni_stop - add_px)) / risk
+                    if uni_stop < add_px - 0.30 * a and uni_stop >= entry_px - 0.08 * risk and worst_combined_r >= -0.18:
+                        tranches.append({"size": 0.5, "entry": add_px})
+                        cur_stop = uni_stop
+                        be_moved = True
+                        added_on = True
+                        add_on_event = {
+                            "idx": j,
+                            "price": add_px,
+                            "addSize": 0.5,
+                            "newStopPx": cur_stop,
+                            "basis": "顺势滚仓 · 已有安全垫，回调重启加 0.5 仓",
+                            "note": pick_variant(f"ao_{entry_idx}_{j}", [
+                                f"底仓已经走出利润垫，刚才这次浅回踩没有伤到多头结构，又收出干脆的顺势阳线。我用浮盈做掩护，在 {fmt_px(add_px, digits)} 顺势滚加 0.5 仓，两笔止损统一抬到回踩低点外 {fmt_px(cur_stop, digits)}，总本金风险锁死。",
+                                f"绝不在浮亏时摊平，只在市场证明我看对了之后滚仓。底仓利润已在手，借这根回踩企稳收盘 {fmt_px(add_px, digits)} 加 0.5 仓，统一保护损推到 {fmt_px(cur_stop, digits)}，放大这波顺势收益。",
+                            ]),
+                        }
+                        continue
+
+            # 5. Mid-hold patience note
+            if mid_hold_event is None and not scaled_out and not added_on and entry_idx + 2 <= j <= entry_idx + 6 and -0.65 <= cur_r_base <= -0.18:
                 mid_hold_event = {
                     "idx": j,
                     "note": pick_variant(f"mh_{entry_idx}_{j}", [
@@ -336,7 +488,8 @@ def simulate_master_trade(
                         "稍微有点拉扯，这是盘面最常见的考验。结构底线还没被碰，不凭一时情绪乱动计划。",
                     ]),
                 }
-            if is_swing and not be_moved and peak_r >= 0.78 and c[j] > entry_px + 0.42 * risk:
+            # 6. Regular Breakeven Trail (when no scale-out/add-on already moved stop)
+            if is_swing and not be_moved and not scaled_out and not added_on and peak_r_bar >= 0.78 and cur_r_base > 0.42:
                 new_stop = round(max(cur_stop, min(l[j] - 0.1 * a, entry_px + 0.08 * risk)), digits)
                 if new_stop > cur_stop + 0.15 * risk:
                     cur_stop = new_stop
@@ -349,35 +502,110 @@ def simulate_master_trade(
                             f"价格顺利脱离成本区，顺手把止损抬到 {fmt_px(cur_stop, digits)} 护住底线。心里踏实下来，后面波段才拿得住。",
                         ]),
                     }
-            if j >= entry_idx + 2:
+            # 7. Discretionary early premise exit
+            if j >= entry_idx + 2 and not scaled_out:
                 r0, r1 = max(1e-9, h[j] - l[j]), max(1e-9, h[j - 1] - l[j - 1])
                 if (
                     c[j] < o[j] and c[j - 1] < o[j - 1]
                     and (o[j] - c[j]) / r0 >= 0.54 and (o[j - 1] - c[j - 1]) / r1 >= 0.48
-                    and c[j] < e20[j] - 0.28 * a and c[j] < entry_px
+                    and c[j] < e20[j] - 0.28 * a and total_r_at(c[j]) < 0
                 ):
-                    r = (c[j] - entry_px) / risk
+                    r = total_r_at(c[j])
                     return {
                         "exitIdx": j, "exitPx": round(c[j], digits), "r": round(r, 2),
                         "outcome": "PREMISE_EXIT", "trailEvent": trail_event, "midHoldEvent": mid_hold_event,
+                        "scaleOutEvent": scale_out_event, "addOnEvent": add_on_event,
                     }
         else:
+            # 1. Stop check
             if h[j] >= cur_stop:
-                r = (entry_px - cur_stop) / risk
+                r = total_r_at(cur_stop)
                 out = "TRAIL_WIN" if r > 0.10 else ("BE" if r >= -0.08 else "STOP_LOSS")
                 return {
                     "exitIdx": j, "exitPx": round(cur_stop, digits), "r": round(r, 2),
                     "outcome": out, "trailEvent": trail_event, "midHoldEvent": mid_hold_event,
+                    "scaleOutEvent": scale_out_event, "addOnEvent": add_on_event,
                 }
+            # 2. Final target check
             if l[j] <= target_px:
-                r = (entry_px - target_px) / risk
+                r = total_r_at(target_px)
                 return {
                     "exitIdx": j, "exitPx": round(target_px, digits), "r": round(r, 2),
                     "outcome": "TARGET_HIT", "trailEvent": trail_event, "midHoldEvent": mid_hold_event,
+                    "scaleOutEvent": scale_out_event, "addOnEvent": add_on_event,
                 }
-            cur_r = (entry_px - c[j]) / risk
-            peak_r = (entry_px - l[j]) / risk
-            if mid_hold_event is None and entry_idx + 2 <= j <= entry_idx + 6 and -0.65 <= cur_r <= -0.18:
+
+            cur_r_base = (entry_px - c[j]) / risk
+            peak_r_bar = (entry_px - l[j]) / risk
+            if peak_r_bar > peak_r_seen:
+                peak_r_seen = peak_r_bar
+
+            # 3. Planned Partial Scale Out (TP1)
+            if is_swing and tp1_px is not None and not scaled_out and j < last_bar_limit and l[j] <= tp1_px:
+                close_sz = 0.5
+                locked_r_exact = close_sz * ((entry_px - tp1_px) / risk)
+                realized_r += locked_r_exact
+                tranches[0]["size"] -= close_sz
+                be_cand = entry_px - 0.06 * risk
+                if be_cand < c[j] + 0.10 * a:
+                    be_cand = entry_px
+                cur_stop = round(min(cur_stop, be_cand), digits)
+                be_moved = True
+                scaled_out = True
+                pct_lbl = 50 if not added_on else 33
+                tb = tp1_basis or "第一结构目标"
+                scale_out_event = {
+                    "idx": j,
+                    "price": round(tp1_px, digits),
+                    "pct": pct_lbl,
+                    "closeSize": close_sz,
+                    "lockedR": round(locked_r_exact, 2),
+                    "newStopPx": cur_stop,
+                    "basis": f"计划分批 · 先平 {pct_lbl}% 锁利（{tb}）",
+                    "note": pick_variant(f"so_{entry_idx}_{j}", [
+                        f"价格摸到第一目标 {fmt_px(tp1_px, digits)}（{tb}），我先平掉 {pct_lbl}% 仓位锁定 +{locked_r_exact:.2f}R，同时把余仓止损压到保本位 {fmt_px(cur_stop, digits)}。接下来进退无忧，看空头能不能推到远端波段目标。",
+                        f"抵达第一获利位 {fmt_px(tp1_px, digits)}，按计划先平 {pct_lbl}% 收下 +{locked_r_exact:.2f}R，保护损下移到 {fmt_px(cur_stop, digits)} 锁住成本。先落袋一部分，后面的大波段才拿得住。",
+                    ]),
+                }
+                continue
+
+            # 4. Safe With-Trend Pyramid Add-on (Short mirror)
+            if (
+                allow_addon and is_swing and not added_on and not scaled_out
+                and entry_idx + 3 <= j <= entry_idx + 16 and j < last_bar_limit - 1
+                and peak_r_seen >= 0.52 and cur_r_base >= 0.28
+                and c[j] > target_px + 0.35 * risk
+            ):
+                rj = max(1e-9, h[j] - l[j])
+                bpj = (o[j] - c[j]) / rj
+                cpj = (c[j] - l[j]) / rj
+                prior_trough = min(l[entry_idx:j])
+                pb_high = max(h[j], h[j - 1])
+                bounced = pb_high >= prior_trough + 0.35 * a
+                if c[j] < o[j] and bpj >= 0.32 and cpj <= 0.42 and c[j] < e20[j] and pb_high <= e20[j] + 0.45 * a and bounced:
+                    uni_stop = round(min(cur_stop, pb_high + 0.16 * a), digits)
+                    add_px = round(c[j], digits)
+                    worst_combined_r = (1.0 * (entry_px - uni_stop) + 0.5 * (add_px - uni_stop)) / risk
+                    if uni_stop > add_px + 0.30 * a and uni_stop <= entry_px + 0.08 * risk and worst_combined_r >= -0.18:
+                        tranches.append({"size": 0.5, "entry": add_px})
+                        cur_stop = uni_stop
+                        be_moved = True
+                        added_on = True
+                        add_on_event = {
+                            "idx": j,
+                            "price": add_px,
+                            "addSize": 0.5,
+                            "newStopPx": cur_stop,
+                            "basis": "顺势滚仓 · 已有安全垫，反抽遇阻加 0.5 仓",
+                            "note": pick_variant(f"ao_{entry_idx}_{j}", [
+                                f"底仓空单已有清晰利润垫，刚才这次弱反抽没破空头结构，紧接着收出扎实阴线。我用浮盈做掩护，在 {fmt_px(add_px, digits)} 顺势滚加 0.5 仓，两笔总止损统一压到反抽高点外 {fmt_px(cur_stop, digits)}，风险锁死。",
+                                f"从不在浮亏时死扛加仓，只在走势证明空头控盘时滚仓。借这根反抽遇阻收盘 {fmt_px(add_px, digits)} 顺势加 0.5 仓，合并保护损移到 {fmt_px(cur_stop, digits)}，把顺势波段吃透。",
+                            ]),
+                        }
+                        continue
+
+            # 5. Mid-hold patience note
+            if mid_hold_event is None and not scaled_out and not added_on and entry_idx + 2 <= j <= entry_idx + 6 and -0.65 <= cur_r_base <= -0.18:
                 mid_hold_event = {
                     "idx": j,
                     "note": pick_variant(f"mh_{entry_idx}_{j}", [
@@ -386,7 +614,8 @@ def simulate_master_trade(
                         "短线有点逆向拉扯，最忌讳浮亏一点就凭感觉乱跑。逻辑还在，止损在守着，交给市场自己表态。",
                     ]),
                 }
-            if is_swing and not be_moved and peak_r >= 0.78 and c[j] < entry_px - 0.42 * risk:
+            # 6. Regular Breakeven Trail
+            if is_swing and not be_moved and not scaled_out and not added_on and peak_r_bar >= 0.78 and cur_r_base > 0.42:
                 new_stop = round(min(cur_stop, max(h[j] + 0.1 * a, entry_px - 0.08 * risk)), digits)
                 if new_stop < cur_stop - 0.15 * risk:
                     cur_stop = new_stop
@@ -399,24 +628,26 @@ def simulate_master_trade(
                             f"顺势推进走出空间了，先把止损压到 {fmt_px(cur_stop, digits)} 护住成本。做波段就是先把风险关进笼子。",
                         ]),
                     }
-            if j >= entry_idx + 2:
+            # 7. Discretionary early premise exit
+            if j >= entry_idx + 2 and not scaled_out:
                 r0, r1 = max(1e-9, h[j] - l[j]), max(1e-9, h[j - 1] - l[j - 1])
                 if (
                     c[j] > o[j] and c[j - 1] > o[j - 1]
                     and (c[j] - o[j]) / r0 >= 0.54 and (c[j - 1] - o[j - 1]) / r1 >= 0.48
-                    and c[j] > e20[j] + 0.28 * a and c[j] > entry_px
+                    and c[j] > e20[j] + 0.28 * a and total_r_at(c[j]) < 0
                 ):
-                    r = (entry_px - c[j]) / risk
+                    r = total_r_at(c[j])
                     return {
                         "exitIdx": j, "exitPx": round(c[j], digits), "r": round(r, 2),
                         "outcome": "PREMISE_EXIT", "trailEvent": trail_event, "midHoldEvent": mid_hold_event,
+                        "scaleOutEvent": scale_out_event, "addOnEvent": add_on_event,
                     }
 
-    end_j = min(n - 1, entry_idx + max_hold)
-    r = ((c[end_j] - entry_px) if side > 0 else (entry_px - c[end_j])) / risk
+    r = total_r_at(c[last_bar_limit])
     return {
-        "exitIdx": end_j, "exitPx": round(c[end_j], digits), "r": round(r, 2),
+        "exitIdx": last_bar_limit, "exitPx": round(c[last_bar_limit], digits), "r": round(r, 2),
         "outcome": "TIME_EXIT", "trailEvent": trail_event, "midHoldEvent": mid_hold_event,
+        "scaleOutEvent": scale_out_event, "addOnEvent": add_on_event,
     }
 
 
@@ -522,7 +753,36 @@ def compose_trade_journal(cand: dict[str, Any], digits: int) -> tuple[str, str, 
     out = cand["outcome"]
     r_val = cand["r"]
     r_str = f"{r_val:+.2f}R"
-    if out == "TARGET_HIT":
+    has_so = bool(cand.get("scaleOutEvent"))
+    has_ao = bool(cand.get("addOnEvent"))
+    if has_so and has_ao:
+        review_note = (
+            f"底仓走出利润垫后顺势滚加 0.5 仓，随后在第一目标先分批落袋锁定成本，余仓于 {ex_px} 收尾，整笔合计 {r_str}。攻守兼备，全程把风险关在笼子里。"
+        )
+    elif has_so and out == "TARGET_HIT":
+        review_note = pick_variant(seed + "_rso", [
+            f"第一目标先落袋半仓把心态解放出来，余仓一路拿到远端波段目标 {ex_px}，两段合计稳收 {r_str}。短波的踏实与波段的赔率同时拿到手。",
+            f"先分批锁利、再让剩下半仓零压力跑向 {ex_px}，整笔合计 {r_str}。分批止盈不是妥协，而是让波段单真正拿得住的实用工法。",
+        ])
+    elif has_so and out in ("TRAIL_WIN", "BE"):
+        review_note = pick_variant(seed + "_rsot", [
+            f"前面先在第一目标兑现了一半仓位，剩下半仓回撤打到保本保护位 {ex_px}，整笔合计依然稳赚 {r_str}。没走到最远端也完全不遗憾。",
+            f"分批锁利的好处就在这里：后半段走势没继续爆发，余仓打保本 {ex_px} 离场，但前半仓利润早已落袋，总计 {r_str}，平静翻篇。",
+        ])
+    elif has_ao and out == "TARGET_HIT":
+        review_note = pick_variant(seed + "_rao", [
+            f"底仓走出安全垫后顺势滚加的半仓一起推到了目标位 {ex_px}，两笔合计收下 {r_str}。顺风时克制滚仓、逆风时绝不摊平，长期曲线就是这样拉开的。",
+            f"底仓与滚仓单协同抵达 {ex_px}（合计 {r_str}）。在大趋势里用已有利润垫去滚第二仓，风险没放大，盈利却实打实多出一截。",
+        ])
+    elif has_ao and out == "TRAIL_WIN":
+        review_note = pick_variant(seed + "_raot", [
+            f"顺势滚仓后行情节奏放缓，回踩触及抬高后的统一保护损 {ex_px}，两笔合计仍稳收 {r_str}。提前把合并止损收紧，利润守得很干净。",
+        ])
+    elif has_ao and out in ("STOP_LOSS", "BE"):
+        review_note = pick_variant(seed + "_raol", [
+            f"滚仓后走势没能继续加速，反手触发统一保护损 {ex_px}（两笔合计 {r_str}）。因为是拿底仓安全垫做掩护，试错成本压得很低，心态完全不受影响。",
+        ])
+    elif out == "TARGET_HIT":
         if not is_swing:
             review_note = pick_variant(seed + "_r", [
                 f"短波干脆摸到了预期的 {ex_px}（{r_str}），先落袋为安。日内很多高胜率利润就是这样一笔一笔把中轴和前极值稳稳收回来。",
@@ -967,12 +1227,57 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             entry_basis = "计划 · 强跟进收盘直进"
             entry_reason = f"突破 K 后紧跟饱满同向实体，为防踏空直接在 #{entry_idx} 收盘 {fmt_px(entry_px, digits)} 顺势跟进。"
 
+        # Compute planned first partial target (TP1) for Swings so Master takes 50% off & trails runner to BE!
+        tp1_px: float | None = None
+        tp1_basis: str | None = None
+        if is_swing_bool and abs(target_px - entry_px) >= 1.25 * risk:
+            if side > 0:
+                if entry_px + 0.72 * risk <= prior_hi <= entry_px + 1.08 * risk and prior_hi < target_px - 0.25 * risk:
+                    tp1_px = prior_hi
+                    tp1_basis = "前波段高点"
+                elif opp_gap is not None and entry_px + 0.70 * risk <= opp_gap <= entry_px + 1.08 * risk and opp_gap < target_px - 0.25 * risk:
+                    tp1_px = opp_gap
+                    tp1_basis = "前方缺口位"
+                else:
+                    tp1_px = entry_px + 0.88 * risk
+                    tp1_basis = "0.88R 第一锁利位"
+            else:
+                if entry_px - 1.08 * risk <= prior_lo <= entry_px - 0.72 * risk and prior_lo > target_px + 0.25 * risk:
+                    tp1_px = prior_lo
+                    tp1_basis = "前波段低点"
+                elif opp_gap is not None and entry_px - 1.08 * risk <= opp_gap <= entry_px - 0.70 * risk and opp_gap > target_px + 0.25 * risk:
+                    tp1_px = opp_gap
+                    tp1_basis = "前方缺口位"
+                else:
+                    tp1_px = entry_px - 0.88 * risk
+                    tp1_basis = "0.88R 第一锁利位"
+            target_reason = f"{target_reason[:-1]}；波段分两步执行：先在 {fmt_px(tp1_px, digits)}（{tp1_basis}）平半仓锁利并移保本损，余仓博取 {fmt_px(target_px, digits)}。"
+
+        allow_addon = is_swing_bool and setup in (
+            "M2B_PB", "M2S_PB", "GAP_HOLD", "BO_FOLLOW_THROUGH", "II_BREAKOUT", "MTR_REVERSAL", "TWO_BAR_REV"
+        )
         sim = simulate_master_trade(
             b, entry_idx, side, entry_px, stop_px, target_px,
-            is_swing=is_swing_bool, digits=digits, max_hold=26 if is_swing_bool else 18,
+            is_swing=is_swing_bool, digits=digits,
+            tp1_px=tp1_px, tp1_basis=tp1_basis, allow_addon=allow_addon,
+            max_hold=34 if is_swing_bool else 18,
         )
         out_code = sim["outcome"]
-        if out_code == "TARGET_HIT":
+        has_so = bool(sim.get("scaleOutEvent"))
+        has_ao = bool(sim.get("addOnEvent"))
+        if has_so and has_ao:
+            exit_basis = "顺势滚仓 + 分批止盈 · 先滚加半仓，一目标锁利后余仓收尾"
+        elif has_so and out_code == "TARGET_HIT":
+            exit_basis = "计划分批全胜 · 半仓一目标 + 半仓抵达远端目标"
+        elif has_so and out_code in ("TRAIL_WIN", "BE"):
+            exit_basis = "计划分批 + 余仓保本损 · 先锁半仓，余仓保本收尾"
+        elif has_ao and out_code == "TARGET_HIT":
+            exit_basis = "顺势滚仓达标 · 底仓与加仓协同抵达目标"
+        elif has_ao and out_code == "TRAIL_WIN":
+            exit_basis = "顺势滚仓护利 · 触发统一保护损落袋"
+        elif has_ao and out_code in ("STOP_LOSS", "BE"):
+            exit_basis = "顺势滚仓触发统一保护损 · 风险受控离场"
+        elif out_code == "TARGET_HIT":
             exit_basis = "计划平仓 · 抵达预设目标"
         elif out_code == "TRAIL_WIN":
             exit_basis = "动态护利 · 触发移动保本损"
@@ -995,6 +1300,9 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
                 "RANGE": "左侧震荡箱体",
                 "WEDGE": "左侧楔形/反转段",
             }[focus_kind],
+            "criteria": compute_focus_criteria(
+                b, f_start, i, focus_kind, side, gap_anchor["price"] if gap_anchor else None
+            ),
         }
 
         candidates.append({
@@ -1016,6 +1324,10 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             "outcome": sim["outcome"],
             "trailEvent": sim["trailEvent"],
             "midHoldEvent": sim["midHoldEvent"],
+            "tp1Px": round(tp1_px, digits) if tp1_px is not None else None,
+            "tp1Basis": tp1_basis,
+            "scaleOutEvent": sim["scaleOutEvent"],
+            "addOnEvent": sim["addOnEvent"],
             "focusRange": focus_range,
             "gapAnchor": gap_anchor,
             "entryBasis": entry_basis,
@@ -1113,6 +1425,14 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             tr_obj["trailEvent"] = cand["trailEvent"]
         if cand.get("midHoldEvent"):
             tr_obj["midHoldEvent"] = cand["midHoldEvent"]
+        if cand.get("tp1Px") is not None:
+            tr_obj["tp1Px"] = cand["tp1Px"]
+        if cand.get("tp1Basis"):
+            tr_obj["tp1Basis"] = cand["tp1Basis"]
+        if cand.get("scaleOutEvent"):
+            tr_obj["scaleOutEvent"] = cand["scaleOutEvent"]
+        if cand.get("addOnEvent"):
+            tr_obj["addOnEvent"] = cand["addOnEvent"]
         trades_out.append(tr_obj)
 
     # Evenly space ~45-70 crisp skipped-trap notes across the entire timeline
@@ -1149,6 +1469,8 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
     wait_cnt = sum(1 for t in trades_out if t["waitBars"] > 0)
     scalp_cnt = sum(1 for t in trades_out if t["tradeStyle"] == "SCALP")
     swing_cnt = len(trades_out) - scalp_cnt
+    scale_out_cnt = sum(1 for t in trades_out if t.get("scaleOutEvent"))
+    add_on_cnt = sum(1 for t in trades_out if t.get("addOnEvent"))
 
     ledger = {
         "version": 1,
@@ -1163,6 +1485,8 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             "waitConfirmCount": wait_cnt,
             "scalpCount": scalp_cnt,
             "swingCount": swing_cnt,
+            "scaleOutCount": scale_out_cnt,
+            "addOnCount": add_on_cnt,
         },
         "trades": trades_out,
         "skipped": skipped_out,
@@ -1187,6 +1511,8 @@ def main() -> None:
     tot_wait = 0
     tot_scalp = 0
     tot_swing = 0
+    tot_so = 0
+    tot_ao = 0
     setup_dist: Counter[str] = Counter()
 
     for mid in CLASSIC_10:
@@ -1198,6 +1524,8 @@ def main() -> None:
         tot_wait += st["waitConfirmCount"]
         tot_scalp += st["scalpCount"]
         tot_swing += st["swingCount"]
+        tot_so += st["scaleOutCount"]
+        tot_ao += st["addOnCount"]
         for t in ledger["trades"]:
             setup_dist[t["setup"]] += 1
         sz_kb = os.path.getsize(os.path.join(MARKETS_DIR, f"{mid}.json")) // 1024
@@ -1206,12 +1534,12 @@ def main() -> None:
         print(
             f"{mid:8s} {sz_kb:4d}KB | trades={st['totalTrades']:3d} ({cadence_str:7s} avg空窗={avg_wait:4.1f}K) "
             f"| W={st['wins']:3d} L={st['losses']:2d} WR={st['winRatePct']:5.1f}% AvgR={st['avgR']:+.2f}R "
-            f"| Scalp={st['scalpCount']:2d} Swing={st['swingCount']:2d} wait={st['waitConfirmCount']:2d} skip={st['skippedCount']:2d}"
+            f"| Scalp={st['scalpCount']:2d} Swing={st['swingCount']:2d} 分批={st['scaleOutCount']:2d} 滚仓={st['addOnCount']:2d}"
         )
 
     print(
         f"\nGRAND TOTAL: {tot_trades} master trades | WR={tot_wins/max(1,tot_trades)*100:.1f}% "
-        f"| Scalp={tot_scalp} Swing={tot_swing} | wait1-2={tot_wait} | skipped={tot_skipped}"
+        f"| Scalp={tot_scalp} Swing={tot_swing} | ScaleOut={tot_so} AddOn={tot_ao} | wait1-2={tot_wait} | skipped={tot_skipped}"
     )
     print("Balanced Al Brooks 13-Setup Repertoire:")
     for k, v in setup_dist.most_common():

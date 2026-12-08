@@ -1,5 +1,5 @@
 import type { PAMarketBundle, PARealm, ThemeId, TimeframeCode } from '../types/schema';
-import type { CausalPAFrameSnapshot } from '../engine/replayController';
+import { resolveCausalMasterStopAndR, type CausalPAFrameSnapshot } from '../engine/replayController';
 import { formatPrice } from '../engine/commentaryComposer';
 import { simulateLiveBarAtProgress, type LiveBarSnapshot } from './liveBarSim';
 import type { CrosshairState } from './touchController';
@@ -976,8 +976,11 @@ export function renderPACandlestickFrame(
         const isHi = opts.highlightedHotspotId === hsId;
         const entered = confirmedCutoffFore >= tr.entryIdx;
         const closed = confirmedCutoffFore >= tr.exitIdx;
-        const trailed = Boolean(tr.trailEvent && confirmedCutoffFore >= tr.trailEvent.idx);
-        const liveStop = trailed && tr.trailEvent ? tr.trailEvent.newStopPx : tr.stopPx;
+        const posNow = resolveCausalMasterStopAndR(tr, closed ? tr.exitIdx : confirmedCutoffFore, liveBar.c);
+        const trailed = posNow.trailed;
+        const scaledOut = posNow.scaledOut;
+        const addedOn = posNow.addedOn;
+        const liveStop = posNow.liveStopPx;
         const isLong = tr.side > 0;
         const tradeCol = isLong ? pal.bull : pal.bear;
         const isWin = tr.rMult > 0.12;
@@ -1130,6 +1133,22 @@ export function renderPACandlestickFrame(
           ctx.save();
           ctx.font = '600 10px Inter, "PingFang SC", sans-serif';
           ctx.textAlign = 'right';
+          // Live R floating pill FIRST (reserved in placer & bubbleObstacles so Stop label NEVER collides!)
+          const liveR = posNow.liveR;
+          const livePrefix = scaledOut
+            ? '余仓'
+            : addedOn
+            ? '滚仓'
+            : isLong
+            ? '持多'
+            : '持空';
+          const liveLbl = `${livePrefix} ${liveR >= 0 ? '+' : ''}${liveR.toFixed(2)}R`;
+          const lw = Math.ceil(ctx.measureText(liveLbl).width) + 12;
+          const lx = Math.min(plotLeft + plotWidth - lw - 4, Math.max(plotLeft + 4, Math.max(xStart + 2, xEnd - lw)));
+          const ly = Math.max(plotTop + 10, Math.min(plotTop + plotHeight - 30, yEn - 10));
+          placer.reserve(lx - 3, ly - 3, lw + 6, 25);
+          bubbleObstacles.push({ x: lx - 3, y: ly - 3, w: lw + 6, h: 25 });
+
           // Entry line
           if (yEn >= plotTop + 8 && yEn <= plotTop + plotHeight - 10) {
             ctx.strokeStyle = tradeCol;
@@ -1140,7 +1159,7 @@ export function renderPACandlestickFrame(
             ctx.lineTo(xEnd, yEn);
             ctx.stroke();
           }
-          // Stop line
+          // Stop line (placed via placer so BE stop never collides with Live R pill, and registered as bubble obstacle!)
           if (ySt >= plotTop + 14 && ySt <= plotTop + plotHeight - 18) {
             ctx.strokeStyle = trailed ? pal.accent : pal.bear;
             ctx.globalAlpha = 0.78;
@@ -1151,22 +1170,34 @@ export function renderPACandlestickFrame(
             ctx.lineTo(xEnd, ySt);
             ctx.stroke();
             ctx.setLineDash([]);
-            const stText = `${trailed ? '移损保护' : '结构止损'} ${formatPrice(liveStop, meta.digits)}`;
+            const stText = `${
+              addedOn ? '统一保护损' : scaledOut ? '保本保护损' : trailed ? '移损保护' : '结构止损'
+            } ${formatPrice(liveStop, meta.digits)}`;
             const stW = Math.ceil(ctx.measureText(stText).width) + 10;
-            const stX = Math.max(plotLeft + 4, Math.min(xEnd - stW, indexToX(snap.cursorIdx) - stW - 8));
-            const stY = Math.min(plotTop + plotHeight - 22, Math.max(plotTop + 8, isLong ? ySt + 3 : ySt - 17));
+            const rawStX = Math.min(plotLeft + plotWidth - stW - 4, Math.max(plotLeft + 4, xEnd - stW));
+            const rawStY = Math.min(plotTop + plotHeight - 22, Math.max(plotTop + 10, isLong ? ySt + 4 : ySt - 18));
+            const stPos = placer.place(rawStX, rawStY, stW, 16, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
             ctx.fillStyle = pal.bgCanvas;
-            ctx.globalAlpha = 0.92;
-            drawRoundedRect(ctx, stX, stY, stW, 15, 4);
+            ctx.globalAlpha = 0.94;
+            drawRoundedRect(ctx, stPos.x, stPos.y, stW, 16, 4);
             ctx.fill();
             ctx.globalAlpha = 0.96;
             ctx.fillStyle = trailed ? pal.accent : pal.bear;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(stText, stX + stW * 0.5, stY + 7.5);
-            placer.reserve(stX - 2, stY - 2, stW + 4, 19);
+            ctx.fillText(stText, stPos.x + stW * 0.5, stPos.y + 8);
+            bubbleObstacles.push({ x: stPos.x - 3, y: stPos.y - 3, w: stW + 6, h: 22 });
           }
-          // Target line (or subtle edge compass if slightly above/below current Y-zoom!)
+          // Target line (or subtle edge compass if slightly above/below current Y-zoom; includes TP1 if TP1 also off-screen!)
+          const yTp1Raw = tr.tp1Px !== undefined ? Math.floor(priceToY(tr.tp1Px)) + 0.5 : null;
+          const tp1InView =
+            yTp1Raw !== null &&
+            !scaledOut &&
+            yTp1Raw >= plotTop + 20 &&
+            yTp1Raw <= plotTop + plotHeight - 24 &&
+            Math.abs(yTp1Raw - yEn) >= 16 &&
+            Math.abs(yTp1Raw - yTg) >= 16;
+
           if (yTg >= plotTop + 26 && yTg <= plotTop + plotHeight - 26) {
             ctx.strokeStyle = pal.bull;
             ctx.globalAlpha = 0.78;
@@ -1179,15 +1210,16 @@ export function renderPACandlestickFrame(
             ctx.setLineDash([]);
             const tgText = `目标 ${formatPrice(tr.targetPx, meta.digits)}`;
             const tgW = Math.ceil(ctx.measureText(tgText).width) + 12;
-            const tgX = Math.max(plotLeft + 4, xEnd - tgW);
+            const tgX = Math.min(plotLeft + plotWidth - tgW - 4, Math.max(plotLeft + 4, xEnd - tgW));
             const placeBelow = isLong ? yTg < plotTop + 48 : true;
             const tgY = Math.min(
               plotTop + plotHeight - 24,
               Math.max(plotTop + 12, placeBelow ? yTg + 4 : yTg - 19),
             );
+            const tgPos = placer.place(tgX, tgY, tgW, 16, plotTop + 10, plotTop + plotHeight - 24, placeBelow ? 'down' : 'up');
             ctx.fillStyle = pal.bgSurface;
             ctx.globalAlpha = 0.94;
-            drawRoundedRect(ctx, tgX, tgY, tgW, 16, 5);
+            drawRoundedRect(ctx, tgPos.x, tgPos.y, tgW, 16, 5);
             ctx.fill();
             ctx.strokeStyle = pal.bull;
             ctx.globalAlpha = 0.55;
@@ -1197,15 +1229,17 @@ export function renderPACandlestickFrame(
             ctx.fillStyle = pal.bull;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(tgText, tgX + tgW * 0.5, tgY + 8);
-            placer.reserve(tgX - 2, tgY - 2, tgW + 4, 20);
-            bubbleObstacles.push({ x: tgX - 2, y: tgY - 2, w: tgW + 4, h: 20 });
+            ctx.fillText(tgText, tgPos.x + tgW * 0.5, tgPos.y + 8);
+            bubbleObstacles.push({ x: tgPos.x - 2, y: tgPos.y - 2, w: tgW + 4, h: 20 });
           } else {
             const isAbove = yTg < plotTop + 26;
-            const tgText = `目标 ${isAbove ? '↑' : '↓'} ${formatPrice(tr.targetPx, meta.digits)}`;
+            const tgText =
+              tr.tp1Px !== undefined && !scaledOut && !tp1InView
+                ? `一目标减半 ${formatPrice(tr.tp1Px, meta.digits)} · 终 ${formatPrice(tr.targetPx, meta.digits)} ${isAbove ? '↑' : '↓'}`
+                : `目标 ${isAbove ? '↑' : '↓'} ${formatPrice(tr.targetPx, meta.digits)}`;
             const tgW = Math.ceil(ctx.measureText(tgText).width) + 12;
-            const tgX = Math.max(plotLeft + 4, xEnd - tgW);
-            const tgY = isAbove ? plotTop + 12 : plotTop + plotHeight - 26;
+            const tgX = Math.max(plotLeft + 4, plotLeft + plotWidth - tgW - 6);
+            const tgY = isAbove ? plotTop + 12 : plotTop + plotHeight - (isCompact ? 26 : 82);
             ctx.fillStyle = pal.bgSurface;
             ctx.globalAlpha = 0.94;
             drawRoundedRect(ctx, tgX, tgY, tgW, 16, 5);
@@ -1222,6 +1256,35 @@ export function renderPACandlestickFrame(
             placer.reserve(tgX - 2, tgY - 2, tgW + 4, 20);
             bubbleObstacles.push({ x: tgX - 2, y: tgY - 2, w: tgW + 4, h: 20 });
           }
+          // Planned First Partial Target (TP1) dotted guide while open & in view
+          if (tp1InView && tr.tp1Px !== undefined && yTp1Raw !== null) {
+            ctx.strokeStyle = pal.accent;
+            ctx.globalAlpha = 0.58;
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.moveTo(xStart, yTp1Raw);
+            ctx.lineTo(xEnd, yTp1Raw);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            const tp1Lbl = `一目标减半 ${formatPrice(tr.tp1Px, meta.digits)}`;
+            const t1w = Math.ceil(ctx.measureText(tp1Lbl).width) + 10;
+            const t1x = Math.min(plotLeft + plotWidth - t1w - 4, Math.max(plotLeft + 4, xEnd - t1w));
+            const t1y = Math.min(plotTop + plotHeight - 22, Math.max(plotTop + 10, isLong ? yTp1Raw + 3 : yTp1Raw - 17));
+            const t1pos = placer.place(t1x, t1y, t1w, 15, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
+            if (t1pos.clean) {
+              ctx.fillStyle = pal.bgCanvas;
+              ctx.globalAlpha = 0.9;
+              drawRoundedRect(ctx, t1pos.x, t1pos.y, t1w, 15, 4);
+              ctx.fill();
+              ctx.globalAlpha = 0.94;
+              ctx.fillStyle = pal.accent;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(tp1Lbl, t1pos.x + t1w * 0.5, t1pos.y + 7.5);
+              bubbleObstacles.push({ x: t1pos.x - 2, y: t1pos.y - 2, w: t1w + 4, h: 19 });
+            }
+          }
           // Trail dot
           if (trailed && tr.trailEvent && tr.trailEvent.idx >= startIdx && tr.trailEvent.idx <= endIdx) {
             const trx = indexToX(tr.trailEvent.idx);
@@ -1231,13 +1294,7 @@ export function renderPACandlestickFrame(
             ctx.arc(trx, ySt, 3.4, 0, Math.PI * 2);
             ctx.fill();
           }
-          // Live R floating pill
-          const risk = Math.max(1e-9, Math.abs(tr.entryPx - tr.stopPx));
-          const liveR = ((liveBar.c - tr.entryPx) * tr.side) / risk;
-          const liveLbl = `${isLong ? '持多' : '持空'} ${liveR >= 0 ? '+' : ''}${liveR.toFixed(2)}R`;
-          const lw = Math.ceil(ctx.measureText(liveLbl).width) + 12;
-          const lx = Math.min(plotLeft + plotWidth - lw - 4, Math.max(xStart + 2, xEnd - lw));
-          const ly = Math.max(plotTop + 10, Math.min(plotTop + plotHeight - 30, yEn - 10));
+          // Draw Live R floating pill
           ctx.fillStyle = pal.bgSurface;
           ctx.globalAlpha = 0.96;
           drawRoundedRect(ctx, lx, ly, lw, 19, 6);
@@ -1309,6 +1366,139 @@ export function renderPACandlestickFrame(
               anchorY: exY,
               tone: isWin ? 'bull' : 'bear',
               shortTitle: `${tr.setupLabel} (${outLbl})`,
+              masterTrade: tr,
+            });
+          }
+          ctx.restore();
+        }
+
+        // Safe Pyramid Add-on Marker (strictly causal: visible once addOnEvent.idx <= confirmedCutoffFore)
+        if (addedOn && tr.addOnEvent && tr.addOnEvent.idx >= startIdx && tr.addOnEvent.idx <= endIdx) {
+          const ax = indexToX(tr.addOnEvent.idx);
+          const ay = isLong ? priceToY(bars.l[tr.addOnEvent.idx]) + 10 : priceToY(bars.h[tr.addOnEvent.idx]) - 10;
+          ctx.save();
+          ctx.fillStyle = pal.bgSurface;
+          ctx.strokeStyle = tradeCol;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          if (isLong) {
+            ctx.moveTo(ax, ay - 4.5);
+            ctx.lineTo(ax - 5.5, ay + 5);
+            ctx.lineTo(ax + 5.5, ay + 5);
+          } else {
+            ctx.moveTo(ax, ay + 4.5);
+            ctx.lineTo(ax - 5.5, ay - 5);
+            ctx.lineTo(ax + 5.5, ay - 5);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.font = '600 10px Inter, "PingFang SC", sans-serif';
+          const aoLbl = '滚仓 +0.5';
+          const aow = Math.ceil(ctx.measureText(aoLbl).width) + 10;
+          const aopos = placer.place(
+            Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - aow - 6, ax - aow * 0.5)),
+            isLong ? ay + 8 : ay - 24,
+            aow,
+            17,
+            plotTop + 10,
+            plotTop + plotHeight - 54,
+            isLong ? 'down' : 'up',
+          );
+          if (aopos.clean) {
+            bubbleObstacles.push({ x: aopos.x - 2, y: aopos.y - 2, w: aow + 4, h: 21 });
+            ctx.fillStyle = pal.bgSurface;
+            ctx.globalAlpha = 0.94;
+            drawRoundedRect(ctx, aopos.x, aopos.y, aow, 17, 5);
+            ctx.fill();
+            ctx.strokeStyle = tradeCol;
+            ctx.globalAlpha = 0.85;
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = tradeCol;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(aoLbl, aopos.x + aow * 0.5, aopos.y + 8.5);
+            hotspots.push({
+              id: `${hsId}_ao`,
+              kind: 'MASTER_TRADE',
+              priority: 11,
+              x: aopos.x,
+              y: aopos.y,
+              w: aow,
+              h: 17,
+              anchorX: ax,
+              anchorY: ay,
+              tone: isLong ? 'bull' : 'bear',
+              shortTitle: `顺势滚仓 (${formatPrice(tr.addOnEvent.price, meta.digits)})`,
+              masterTrade: tr,
+            });
+          }
+          ctx.restore();
+        }
+
+        // Planned Scale-Out Marker (strictly causal: visible once scaleOutEvent.idx <= confirmedCutoffFore)
+        if (scaledOut && tr.scaleOutEvent && tr.scaleOutEvent.idx >= startIdx && tr.scaleOutEvent.idx <= endIdx) {
+          const sox = indexToX(tr.scaleOutEvent.idx);
+          const soy = priceToY(tr.scaleOutEvent.price);
+          ctx.save();
+          ctx.fillStyle = pal.bgSurface;
+          ctx.strokeStyle = pal.bull;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(sox, soy - 4.8);
+          ctx.lineTo(sox + 4.8, soy);
+          ctx.lineTo(sox, soy + 4.8);
+          ctx.lineTo(sox - 4.8, soy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.font = '600 10px Inter, "PingFang SC", sans-serif';
+          const soLbl = `平${tr.scaleOutEvent.pct}% +${tr.scaleOutEvent.lockedR.toFixed(2)}R`;
+          const sow = Math.ceil(ctx.measureText(soLbl).width) + 10;
+          const prefUp = isLong;
+          const rawSoY = prefUp
+            ? Math.min(soy, priceToY(bars.h[tr.scaleOutEvent.idx])) - 22
+            : Math.max(soy, priceToY(bars.l[tr.scaleOutEvent.idx])) + 7;
+          const sopos = placer.place(
+            Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - sow - 6, sox - sow * 0.5)),
+            rawSoY,
+            sow,
+            17,
+            plotTop + 10,
+            plotTop + plotHeight - 54,
+            prefUp ? 'up' : 'down',
+          );
+          if (sopos.clean) {
+            bubbleObstacles.push({ x: sopos.x - 2, y: sopos.y - 2, w: sow + 4, h: 21 });
+            ctx.fillStyle = pal.bgSurface;
+            ctx.globalAlpha = 0.94;
+            drawRoundedRect(ctx, sopos.x, sopos.y, sow, 17, 5);
+            ctx.fill();
+            ctx.strokeStyle = pal.bull;
+            ctx.globalAlpha = 0.8;
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = pal.bull;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(soLbl, sopos.x + sow * 0.5, sopos.y + 8.5);
+            hotspots.push({
+              id: `${hsId}_so`,
+              kind: 'MASTER_TRADE',
+              priority: 11,
+              x: sopos.x,
+              y: sopos.y,
+              w: sow,
+              h: 17,
+              anchorX: sox,
+              anchorY: soy,
+              tone: 'bull',
+              shortTitle: `分批止盈 (${soLbl})`,
               masterTrade: tr,
             });
           }

@@ -587,12 +587,17 @@ export default function App() {
           ? tr.signalIdx
           : at.stage === 'JUST_CLOSED'
           ? tr.exitIdx
-          : at.trailed && tr.trailEvent
+          : at.scaledOut && tr.scaleOutEvent && snap.cursorIdx === tr.scaleOutEvent.idx
+          ? tr.scaleOutEvent.idx
+          : at.addedOn && tr.addOnEvent && snap.cursorIdx === tr.addOnEvent.idx
+          ? tr.addOnEvent.idx
+          : at.trailed && tr.trailEvent && snap.cursorIdx === tr.trailEvent.idx
           ? tr.trailEvent.idx
           : tr.midHoldEvent && snap.cursorIdx === tr.midHoldEvent.idx
           ? tr.midHoldEvent.idx
           : tr.entryIdx;
       const anchorPx = tr.side > 0 ? bundle.bars.l[anchorBar] : bundle.bars.h[anchorBar];
+      const dg = bundle.meta.digits;
       return {
         key: `mbub_${bundle.meta.id}_${tr.id}_${at.stage}_${anchorBar}`,
         bundleId: bundle.meta.id,
@@ -606,8 +611,16 @@ export default function App() {
             ? tr.orderStyle === 'WAIT_CONFIRM'
               ? `耐心多看 ${tr.waitBars} 根确认跟进，不急着抢第一下。`
               : `在信号 K 极值挂 Stop 单，让市场自己触发。`
+            : at.stage === 'OPEN' && at.scaledOut && tr.scaleOutEvent && snap.cursorIdx === tr.scaleOutEvent.idx
+            ? `已先平 ${tr.scaleOutEvent.pct}%（锁定 +${tr.scaleOutEvent.lockedR.toFixed(2)}R），余仓保本损移至 ${tr.scaleOutEvent.newStopPx.toFixed(dg)}，轻装看目标 ${tr.targetPx.toFixed(dg)}。`
+            : at.stage === 'OPEN' && at.addedOn && tr.addOnEvent && snap.cursorIdx === tr.addOnEvent.idx
+            ? `在 ${tr.addOnEvent.price.toFixed(dg)} 顺势滚加 0.5 仓，两笔统一保护损抬至 ${tr.addOnEvent.newStopPx.toFixed(dg)}，总风险锁死。`
             : at.stage === 'OPEN'
-            ? `止损 ${at.liveStopPx.toFixed(bundle.meta.digits)}（${(tr.stopBasis ?? '结构止损').replace(/^计划 · /, '')}） · 目标 ${tr.targetPx.toFixed(bundle.meta.digits)}（${(tr.targetBasis ?? '结构目标').replace(/^计划 · /, '')}）`
+            ? `止损 ${at.liveStopPx.toFixed(dg)}（${(tr.stopBasis ?? '结构止损').replace(/^计划 · /, '')}） · ${
+                tr.tp1Px !== undefined && !at.scaledOut
+                  ? `一目标减半 ${tr.tp1Px.toFixed(dg)} → 远端 ${tr.targetPx.toFixed(dg)}`
+                  : `目标 ${tr.targetPx.toFixed(dg)}（${(tr.targetBasis ?? '结构目标').replace(/^计划 · /, '')}）`
+              }`
             : tr.exitBasis
             ? `${tr.exitBasis}（${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R）`
             : `此笔收尾 ${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R · 翻篇回归空仓观察。`,

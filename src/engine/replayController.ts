@@ -20,10 +20,64 @@ export interface ActiveMasterTradeView {
   stage: 'STALKING' | 'OPEN' | 'JUST_CLOSED';
   liveStopPx: number;
   trailed: boolean;
+  scaledOut: boolean;
+  addedOn: boolean;
+  positionSize: number;
+  lockedR: number;
   liveR: number;
   liveThought: string;
   stageLabel: string;
   isNewBeat: boolean;
+}
+
+export function resolveCausalMasterStopAndR(
+  tr: MasterTrade,
+  cutoff: number,
+  refPx: number,
+): {
+  liveStopPx: number;
+  trailed: boolean;
+  scaledOut: boolean;
+  addedOn: boolean;
+  positionSize: number;
+  lockedR: number;
+  liveR: number;
+} {
+  const risk = Math.max(1e-9, Math.abs(tr.entryPx - tr.stopPx));
+  const scaledOut = Boolean(tr.scaleOutEvent && cutoff >= tr.scaleOutEvent.idx);
+  const addedOn = Boolean(tr.addOnEvent && cutoff >= tr.addOnEvent.idx);
+
+  let liveStopPx = tr.stopPx;
+  let latestStopIdx = -1;
+  if (tr.trailEvent && cutoff >= tr.trailEvent.idx && tr.trailEvent.idx >= latestStopIdx) {
+    liveStopPx = tr.trailEvent.newStopPx;
+    latestStopIdx = tr.trailEvent.idx;
+  }
+  if (tr.addOnEvent && cutoff >= tr.addOnEvent.idx && tr.addOnEvent.idx >= latestStopIdx) {
+    liveStopPx = tr.addOnEvent.newStopPx;
+    latestStopIdx = tr.addOnEvent.idx;
+  }
+  if (tr.scaleOutEvent && cutoff >= tr.scaleOutEvent.idx && tr.scaleOutEvent.idx >= latestStopIdx) {
+    liveStopPx = tr.scaleOutEvent.newStopPx;
+    latestStopIdx = tr.scaleOutEvent.idx;
+  }
+
+  const baseSize = scaledOut && tr.scaleOutEvent ? Math.max(0, 1.0 - tr.scaleOutEvent.closeSize) : 1.0;
+  const addSize = addedOn && tr.addOnEvent ? tr.addOnEvent.addSize : 0;
+  const lockedR = scaledOut && tr.scaleOutEvent ? tr.scaleOutEvent.lockedR : 0;
+  const openR =
+    baseSize * (((refPx - tr.entryPx) * tr.side) / risk) +
+    (addedOn && tr.addOnEvent ? addSize * (((refPx - tr.addOnEvent.price) * tr.side) / risk) : 0);
+
+  return {
+    liveStopPx,
+    trailed: latestStopIdx >= 0,
+    scaledOut,
+    addedOn,
+    positionSize: Number((baseSize + addSize).toFixed(2)),
+    lockedR,
+    liveR: Number((lockedR + openR).toFixed(2)),
+  };
 }
 
 export interface CausalMasterSnapshot {
@@ -232,48 +286,86 @@ export function getCausalFrameSnapshot(
       }
 
       if (confirmedCutoff >= tr.signalIdx && cursorIdx <= tr.exitIdx + 4) {
-        const risk = Math.max(1e-9, Math.abs(tr.entryPx - tr.stopPx));
         if (confirmedCutoff < tr.entryIdx) {
           activeTrade = {
             trade: tr,
             stage: 'STALKING',
             liveStopPx: tr.stopPx,
             trailed: false,
+            scaledOut: false,
+            addedOn: false,
+            positionSize: 0,
+            lockedR: 0,
             liveR: 0,
             liveThought: tr.stalkNote,
             stageLabel: tr.orderStyle === 'WAIT_CONFIRM' ? `观察信号 K · 多看 ${tr.waitBars} 根确认` : '信号 K 挂单等待触发',
             isNewBeat: barSettled && cursorIdx === tr.signalIdx,
           };
         } else if (confirmedCutoff < tr.exitIdx) {
-          const trailed = Boolean(tr.trailEvent && confirmedCutoff >= tr.trailEvent.idx);
-          const liveStopPx = trailed && tr.trailEvent ? tr.trailEvent.newStopPx : tr.stopPx;
-          const liveR = Number((((curClose - tr.entryPx) * tr.side) / risk).toFixed(2));
+          const pos = resolveCausalMasterStopAndR(tr, confirmedCutoff, curClose);
           let liveThought = tr.entryNote;
           let stageLabel = tr.side > 0 ? '实盘持多中' : '实盘持空中';
           let isNewBeat = barSettled && cursorIdx === tr.entryIdx;
-          if (trailed && tr.trailEvent) {
-            liveThought = tr.trailEvent.note;
-            stageLabel = '已移损护本 · 顺势持有';
-            isNewBeat = barSettled && cursorIdx === tr.trailEvent.idx;
-          } else if (tr.midHoldEvent && confirmedCutoff >= tr.midHoldEvent.idx) {
+          let latestBeatIdx = tr.entryIdx;
+
+          if (tr.midHoldEvent && confirmedCutoff >= tr.midHoldEvent.idx && tr.midHoldEvent.idx >= latestBeatIdx) {
             liveThought = tr.midHoldEvent.note;
             stageLabel = '正常回踩 · 稳住结构止损';
             isNewBeat = barSettled && cursorIdx === tr.midHoldEvent.idx;
+            latestBeatIdx = tr.midHoldEvent.idx;
           }
+          if (tr.trailEvent && confirmedCutoff >= tr.trailEvent.idx && tr.trailEvent.idx >= latestBeatIdx) {
+            liveThought = tr.trailEvent.note;
+            stageLabel = '已移损护本 · 顺势持有';
+            isNewBeat = barSettled && cursorIdx === tr.trailEvent.idx;
+            latestBeatIdx = tr.trailEvent.idx;
+          }
+          if (tr.addOnEvent && confirmedCutoff >= tr.addOnEvent.idx && tr.addOnEvent.idx >= latestBeatIdx) {
+            liveThought = tr.addOnEvent.note;
+            stageLabel =
+              barSettled && cursorIdx === tr.addOnEvent.idx
+                ? '顺势滚仓 · 安全垫加半仓'
+                : '滚仓持有 · 统一止损推进';
+            isNewBeat = barSettled && cursorIdx === tr.addOnEvent.idx;
+            latestBeatIdx = tr.addOnEvent.idx;
+          }
+          if (tr.scaleOutEvent && confirmedCutoff >= tr.scaleOutEvent.idx && tr.scaleOutEvent.idx >= latestBeatIdx) {
+            liveThought = tr.scaleOutEvent.note;
+            stageLabel =
+              barSettled && cursorIdx === tr.scaleOutEvent.idx
+                ? `分批止盈 · 先平 ${tr.scaleOutEvent.pct}%`
+                : '余仓博波段 · 保本护利中';
+            isNewBeat = barSettled && cursorIdx === tr.scaleOutEvent.idx;
+            latestBeatIdx = tr.scaleOutEvent.idx;
+          }
+
           activeTrade = {
             trade: tr,
             stage: 'OPEN',
-            liveStopPx,
-            trailed,
-            liveR,
+            liveStopPx: pos.liveStopPx,
+            trailed: pos.trailed,
+            scaledOut: pos.scaledOut,
+            addedOn: pos.addedOn,
+            positionSize: pos.positionSize,
+            lockedR: pos.lockedR,
+            liveR: pos.liveR,
             liveThought,
             stageLabel,
             isNewBeat,
           };
         } else {
+          const closedPos = resolveCausalMasterStopAndR(tr, tr.exitIdx, tr.exitPx);
           const isWin = tr.rMult > 0.12;
           const stageLabel =
-            tr.outcome === 'TARGET_HIT'
+            tr.scaleOutEvent && tr.addOnEvent
+              ? '滚仓并分批 · 全程收尾'
+              : tr.scaleOutEvent && tr.outcome === 'TARGET_HIT'
+              ? '分批全胜 · 抵达远端目标'
+              : tr.scaleOutEvent && (tr.outcome === 'TRAIL_WIN' || tr.outcome === 'BE')
+              ? '先锁半仓 · 余仓保本收尾'
+              : tr.addOnEvent && tr.outcome === 'TARGET_HIT'
+              ? '顺势滚仓 · 协同抵达目标'
+              : tr.outcome === 'TARGET_HIT'
               ? '抵达目标位 · 落袋收尾'
               : tr.outcome === 'TRAIL_WIN'
               ? '移动止损落袋'
@@ -287,8 +379,12 @@ export function getCausalFrameSnapshot(
           activeTrade = {
             trade: tr,
             stage: 'JUST_CLOSED',
-            liveStopPx: tr.trailEvent ? tr.trailEvent.newStopPx : tr.stopPx,
-            trailed: Boolean(tr.trailEvent),
+            liveStopPx: closedPos.liveStopPx,
+            trailed: closedPos.trailed,
+            scaledOut: closedPos.scaledOut,
+            addedOn: closedPos.addedOn,
+            positionSize: 0,
+            lockedR: closedPos.lockedR,
             liveR: tr.rMult,
             liveThought: tr.reviewNote,
             stageLabel,

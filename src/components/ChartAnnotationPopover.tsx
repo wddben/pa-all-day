@@ -72,9 +72,9 @@ export function ChartAnnotationPopover({
   onTargetCore,
 }: ChartAnnotationPopoverProps) {
   const isCompact = containerWidth < 520;
-  const popW = isCompact ? Math.min(350, containerWidth - 20) : 376;
-  const dockSafeBottom = isCompact ? 14 : 90;
-  const maxPopH = Math.max(260, Math.min(680, containerHeight - dockSafeBottom - 20));
+  const popW = isCompact ? Math.min(350, containerWidth - 20) : card.masterPlan ? Math.min(436, containerWidth - 28) : 376;
+  const dockSafeBottom = isCompact ? 14 : 84;
+  const maxPopH = Math.max(280, Math.min(704, containerHeight - dockSafeBottom - 16));
 
   let left = isCompact ? (containerWidth - popW) * 0.5 : card.anchorX + 24;
   if (!isCompact && left + popW > containerWidth - 14) {
@@ -275,12 +275,38 @@ export function ChartAnnotationPopover({
         )}
 
         {card.masterPlan ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', marginTop: '8px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', marginTop: '6px', paddingBottom: '2px' }}>
+            {/* Top-Anchored Focus Zone Causal Criteria Strip (always immediately visible above fold!) */}
+            {card.masterPlan.focusCriteria && card.masterPlan.focusCriteria.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', padding: '2px 0' }}>
+                <span className="type-meta" style={{ fontSize: '11px', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                  视线框判定：
+                </span>
+                {card.masterPlan.focusCriteria.map((c, idx) => (
+                  <span
+                    key={idx}
+                    className="type-meta num-tabular"
+                    style={{
+                      padding: '1px 7px',
+                      borderRadius: '6px',
+                      fontSize: '11px',
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-hairline)',
+                      color: 'var(--ink-secondary)',
+                      fontWeight: 550,
+                    }}
+                  >
+                    {c}
+                  </span>
+                ))}
+              </div>
+            )}
+
             {!card.masterPlan.isEntered ? (
               <>
                 <div
                   style={{
-                    padding: '7px 9px',
+                    padding: '6px 9px',
                     borderRadius: '8px',
                     backgroundColor: 'var(--bg-canvas)',
                     border: '1px solid var(--border-hairline)',
@@ -289,19 +315,19 @@ export function ChartAnnotationPopover({
                   <div className="type-meta" style={{ color: 'var(--accent)', fontWeight: 650, fontSize: '11.5px', marginBottom: '2px' }}>
                     信号观察
                   </div>
-                  <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.5 }}>
+                  <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '11.5px', lineHeight: 1.44 }}>
                     {card.masterPlan.stalkNote}
                   </div>
                 </div>
                 <div
                   style={{
-                    padding: '7px 9px',
+                    padding: '6px 9px',
                     borderRadius: '8px',
                     backgroundColor: 'var(--bg-surface)',
                     border: '1px dashed var(--border-strong)',
                     fontSize: '11.5px',
                     color: 'var(--ink-secondary)',
-                    lineHeight: 1.48,
+                    lineHeight: 1.44,
                   }}
                 >
                   {card.masterPlan.waitPlanText}
@@ -312,13 +338,13 @@ export function ChartAnnotationPopover({
                 {/* 1. Entry Basis & Reason */}
                 <div
                   style={{
-                    padding: '7px 9px',
+                    padding: '5.5px 8.5px',
                     borderRadius: '8px',
                     backgroundColor: 'var(--bg-canvas)',
                     border: '1px solid var(--border-hairline)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '3px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '2px', flexWrap: 'wrap' }}>
                     <span className="type-meta num-tabular" style={{ color: 'var(--ink-primary)', fontWeight: 680, fontSize: '11.5px' }}>
                       开单 · {card.masterPlan.entryPx}
                     </span>
@@ -337,7 +363,7 @@ export function ChartAnnotationPopover({
                       {card.masterPlan.entryBasis}
                     </span>
                   </div>
-                  <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', lineHeight: 1.5 }}>
+                  <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '11.5px', lineHeight: 1.42 }}>
                     {card.masterPlan.entryReason}
                   </div>
                 </div>
@@ -345,13 +371,13 @@ export function ChartAnnotationPopover({
                 {/* 2. Stop Loss Basis & Reason */}
                 <div
                   style={{
-                    padding: '7px 9px',
+                    padding: '5.5px 8.5px',
                     borderRadius: '8px',
                     backgroundColor: 'var(--bg-canvas)',
                     border: '1px solid var(--border-hairline)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '3px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '2px', flexWrap: 'wrap' }}>
                     <span className="type-meta num-tabular" style={{ color: 'var(--bear)', fontWeight: 680, fontSize: '11.5px' }}>
                       {card.masterPlan.stopLabel} · {card.masterPlan.stopPx}
                     </span>
@@ -369,19 +395,19 @@ export function ChartAnnotationPopover({
                       {card.masterPlan.stopBasis}
                     </span>
                   </div>
-                  <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', lineHeight: 1.5 }}>
+                  <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '11.5px', lineHeight: 1.42 }}>
                     {card.masterPlan.stopReason}
                   </div>
-                  {card.masterPlan.trailNote && (
+                  {card.masterPlan.trailNote && !card.masterPlan.scaleOut && !card.masterPlan.addOn && (
                     <div
                       className="type-meta"
                       style={{
-                        marginTop: '4px',
-                        paddingTop: '4px',
+                        marginTop: '3px',
+                        paddingTop: '3px',
                         borderTop: '1px dashed var(--border-hairline)',
                         color: 'var(--accent)',
-                        fontSize: '11.5px',
-                        lineHeight: 1.46,
+                        fontSize: '11px',
+                        lineHeight: 1.4,
                       }}
                     >
                       动态移损：{card.masterPlan.trailNote}
@@ -392,13 +418,13 @@ export function ChartAnnotationPopover({
                 {/* 3. Profit Target Basis & Reason */}
                 <div
                   style={{
-                    padding: '7px 9px',
+                    padding: '5.5px 8.5px',
                     borderRadius: '8px',
                     backgroundColor: 'var(--bg-canvas)',
                     border: '1px solid var(--border-hairline)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '3px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '2px', flexWrap: 'wrap' }}>
                     <span className="type-meta num-tabular" style={{ color: 'var(--bull)', fontWeight: 680, fontSize: '11.5px' }}>
                       盈利目标 · {card.masterPlan.targetPx}
                     </span>
@@ -416,16 +442,86 @@ export function ChartAnnotationPopover({
                       {card.masterPlan.targetBasis}
                     </span>
                   </div>
-                  <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', lineHeight: 1.5 }}>
+                  <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '11.5px', lineHeight: 1.42 }}>
                     {card.masterPlan.targetReason}
                   </div>
                 </div>
+
+                {/* 3b. Safe With-Trend Pyramid Add-on (only once triggered causally) */}
+                {card.masterPlan.addOn && (
+                  <div
+                    style={{
+                      padding: '5.5px 8.5px',
+                      borderRadius: '8px',
+                      backgroundColor: 'var(--bg-canvas)',
+                      border: '1px solid var(--border-hairline)',
+                      borderLeft: '3px solid var(--accent)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '2px', flexWrap: 'wrap' }}>
+                      <span className="type-meta num-tabular" style={{ color: 'var(--ink-primary)', fontWeight: 680, fontSize: '11.5px' }}>
+                        顺势滚仓 · {card.masterPlan.addOn.price} (+{card.masterPlan.addOn.addSize}×)
+                      </span>
+                      <span
+                        className="type-meta num-tabular"
+                        style={{
+                          padding: '1px 7px',
+                          borderRadius: '99px',
+                          fontSize: '10.5px',
+                          fontWeight: 650,
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        统一止损 {card.masterPlan.addOn.newStopPx}
+                      </span>
+                    </div>
+                    <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '11.5px', lineHeight: 1.42 }}>
+                      {card.masterPlan.addOn.note}
+                    </div>
+                  </div>
+                )}
+
+                {/* 3c. Planned Partial Scale-Out (only once triggered causally) */}
+                {card.masterPlan.scaleOut && (
+                  <div
+                    style={{
+                      padding: '5.5px 8.5px',
+                      borderRadius: '8px',
+                      backgroundColor: 'var(--bg-canvas)',
+                      border: '1px solid var(--border-hairline)',
+                      borderLeft: '3px solid var(--bull)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '2px', flexWrap: 'wrap' }}>
+                      <span className="type-meta num-tabular" style={{ color: 'var(--bull)', fontWeight: 680, fontSize: '11.5px' }}>
+                        分批止盈 · {card.masterPlan.scaleOut.price}（平 {card.masterPlan.scaleOut.pct}%）
+                      </span>
+                      <span
+                        className="type-meta num-tabular"
+                        style={{
+                          padding: '1px 7px',
+                          borderRadius: '99px',
+                          fontSize: '10.5px',
+                          fontWeight: 650,
+                          backgroundColor: 'var(--bull-soft)',
+                          color: 'var(--bull)',
+                        }}
+                      >
+                        锁 {card.masterPlan.scaleOut.lockedR} · 保本 {card.masterPlan.scaleOut.newStopPx}
+                      </span>
+                    </div>
+                    <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '11.5px', lineHeight: 1.42 }}>
+                      {card.masterPlan.scaleOut.note}
+                    </div>
+                  </div>
+                )}
 
                 {/* 4. Mid-Hold Note (while open) OR Exit Attribution & Calm Review (only once closed) */}
                 {card.masterPlan.isClosed && card.masterPlan.exitNote ? (
                   <div
                     style={{
-                      padding: '7px 9px',
+                      padding: '5.5px 8.5px',
                       borderRadius: '8px',
                       backgroundColor: card.masterPlan.exitIsDiscretionary
                         ? 'var(--accent-soft)'
@@ -441,7 +537,7 @@ export function ChartAnnotationPopover({
                       }`,
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '3px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '2px', flexWrap: 'wrap' }}>
                       <span
                         className="type-meta"
                         style={{
@@ -457,19 +553,19 @@ export function ChartAnnotationPopover({
                         {card.masterPlan.exitIsDiscretionary ? '临场盘感处置' : '按计划平仓'}
                       </span>
                       {card.masterPlan.exitBasis && (
-                        <span className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '11px', fontWeight: 600 }}>
+                        <span className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '10.5px', fontWeight: 600 }}>
                           {card.masterPlan.exitBasis}
                         </span>
                       )}
                     </div>
-                    <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.5 }}>
+                    <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '11.5px', lineHeight: 1.42 }}>
                       {card.masterPlan.exitNote}
                     </div>
                   </div>
                 ) : card.masterPlan.midHoldNote ? (
                   <div
                     style={{
-                      padding: '7px 9px',
+                      padding: '5.5px 8.5px',
                       borderRadius: '8px',
                       backgroundColor: 'var(--accent-soft)',
                       borderLeft: '3px solid var(--accent)',
@@ -478,7 +574,7 @@ export function ChartAnnotationPopover({
                     <div className="type-meta" style={{ color: 'var(--accent)', fontWeight: 650, fontSize: '11.5px', marginBottom: '2px' }}>
                       持仓临场心态
                     </div>
-                    <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.5 }}>
+                    <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '11.5px', lineHeight: 1.42 }}>
                       {card.masterPlan.midHoldNote}
                     </div>
                   </div>
