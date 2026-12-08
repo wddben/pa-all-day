@@ -517,13 +517,17 @@ export function getCausalFrameSnapshot(
               : tr.addOnEvent && tr.outcome === 'TARGET_HIT'
               ? '顺势滚仓 · 协同抵达目标'
               : tr.outcome === 'TARGET_HIT'
-              ? '抵达目标位 · 落袋收尾'
+              ? tr.exitIdx === tr.entryIdx
+                ? '进场当根达标 · 干脆落袋'
+                : '抵达目标位 · 落袋收尾'
               : tr.outcome === 'TRAIL_WIN'
               ? '移动止损落袋'
               : tr.outcome === 'PREMISE_EXIT'
               ? '前提破坏 · 主动认错离场'
               : tr.outcome === 'STOP_LOSS'
-              ? '触发结构止损 · 坦然翻篇'
+              ? tr.exitIdx === tr.entryIdx
+                ? '进场当根止损 · 坦然翻篇'
+                : '触发结构止损 · 坦然翻篇'
               : isWin
               ? '动能放缓 · 顺手收网'
               : '横盘磨蹭 · 主动平仓';

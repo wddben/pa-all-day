@@ -130,20 +130,30 @@ export function CinemaBubbleLayer({
       ? 'var(--ict-soft)'
       : 'var(--accent-soft)';
 
-  const candleHalfW = Math.max(4, viewport.candleWidth * 0.6) + 4;
+  const candleHalfW = Math.max(6, viewport.candleWidth * 0.72) + 8;
   const candleBoxes: { left: number; right: number; top: number; bottom: number; weight: number }[] = [];
   for (let i = viewport.startIdx; i <= viewport.endIdx; i++) {
     const cx = viewport.indexToX(i);
-    const yTop = viewport.priceToY(bars.h[i]) - 6;
-    const yBot = viewport.priceToY(bars.l[i]) + 6;
-    const isRecent = viewport.endIdx - i <= 10;
+    const yTop = viewport.priceToY(bars.h[i]) - 14;
+    const yBot = viewport.priceToY(bars.l[i]) + 14;
+    const isRecent = viewport.endIdx - i <= 24;
     candleBoxes.push({
       left: cx - candleHalfW,
       right: cx + candleHalfW,
       top: yTop,
       bottom: yBot,
-      weight: isRecent ? 3.5 : 0.85,
+      weight: isRecent ? 64 : 36,
     });
+    const ey = viewport.priceToY(bars.ema20[i]);
+    if (Number.isFinite(ey)) {
+      candleBoxes.push({
+        left: cx - candleHalfW * 0.7,
+        right: cx + candleHalfW * 0.7,
+        top: ey - 6,
+        bottom: ey + 6,
+        weight: 10,
+      });
+    }
   }
 
   const placed: {
@@ -156,12 +166,32 @@ export function CinemaBubbleLayer({
     ay: number;
   }[] = [];
 
-  const minX = viewport.plotLeft + 14;
-  const maxX = viewport.plotLeft + viewport.plotWidth - 14;
-  const minY = viewport.plotTop + 44;
-  const bottomReserved = viewport.width >= 768 ? 108 : 94;
-  const maxY = Math.max(minY + 120, viewport.plotTop + viewport.plotHeight - bottomReserved);
+  const minX = viewport.plotLeft + 10;
+  const maxX = viewport.plotLeft + viewport.plotWidth - 10;
+  const minY = viewport.plotTop + 28;
+  const maxY = Math.max(minY + 120, viewport.plotTop + viewport.plotHeight - 16);
   const maxAvailH = Math.max(120, maxY - minY - 6);
+
+  // Model the floating playback dock as a real centered obstacle (not a full-width dead zone!)
+  // so bottom-left & bottom-right open sky stay usable on compact iPad charts.
+  const plotMidX = viewport.plotLeft + viewport.plotWidth * 0.5;
+  const dockHalfW = Math.min(205, viewport.plotWidth * 0.34);
+  const dockBox =
+    viewport.width >= 768
+      ? {
+          left: plotMidX - dockHalfW,
+          right: plotMidX + dockHalfW,
+          top: viewport.plotTop + viewport.plotHeight - 98,
+          bottom: viewport.plotTop + viewport.plotHeight + 4,
+        }
+      : null;
+  // Also protect the quiet top-left market title (`标普 500 · 5m`)
+  const titleBox = {
+    left: viewport.plotLeft,
+    right: viewport.plotLeft + 136,
+    top: viewport.plotTop,
+    bottom: viewport.plotTop + 34,
+  };
 
   for (const item of bubbles) {
     if (item.barIdx < viewport.startIdx || item.barIdx > viewport.endIdx) continue;
@@ -169,32 +199,39 @@ export function CinemaBubbleLayer({
     const ay = viewport.priceToY(item.price);
     const bw =
       viewport.width >= 768
-        ? Math.min(344, Math.max(278, viewport.plotWidth * 0.39))
-        : Math.min(292, Math.max(236, viewport.plotWidth - 28));
-    const charsPerLine = Math.max(15, Math.floor((bw - 28) / 12.1));
-    const watchCharsPerLine = Math.max(14, Math.floor((bw - 46) / 11.7));
+        ? viewport.plotWidth < 680
+          ? Math.min(242, Math.max(216, viewport.plotWidth * 0.38))
+          : viewport.plotWidth < 800
+          ? Math.min(264, Math.max(232, viewport.plotWidth * 0.35))
+          : Math.min(292, Math.max(252, viewport.plotWidth * 0.33))
+        : Math.min(280, Math.max(228, viewport.plotWidth - 28));
+    // Generous height modeling (+18px safety cushion) so actual rendered bottom NEVER exceeds collision box!
+    const charsPerLine = Math.max(11, Math.floor((bw - 26) / 12.6));
+    const watchCharsPerLine = Math.max(10, Math.floor((bw - 44) / 12.2));
     const textLines = Math.max(1, Math.ceil(item.text.length / charsPerLine));
     const watchLines = item.watchNext ? Math.max(1, Math.ceil(item.watchNext.length / watchCharsPerLine)) : 0;
-    const bh = Math.min(maxAvailH, 52 + textLines * 19.5 + (item.watchNext ? 26 + watchLines * 18.5 : 0));
+    const bh = Math.min(maxAvailH, 66 + textLines * 20.5 + (item.watchNext ? 30 + watchLines * 19.5 : 0));
 
+    // Fine 9x8 open-sky candidate sweep + anchor neighborhood so bubbles ALWAYS find zero-overlap pockets!
+    const spanX = Math.max(1, maxX - bw - minX);
+    const spanY = Math.max(1, maxY - bh - minY);
     const candidates: [number, number][] = [
-      [ax - bw - 28, ay - bh - 18],
-      [ax - bw - 28, ay + 20],
-      [ax - bw - 32, ay - bh * 0.5],
-      [ax - bw * 0.68, ay - bh - 34],
-      [ax - bw * 0.68, ay + 34],
-      [ax - bw - 64, ay - bh - 48],
-      [ax - bw - 64, ay + 48],
-      [ax + 24, ay - bh - 18],
-      [ax + 24, ay + 20],
-      [ax - bw * 0.95, minY + 4],
-      [minX + 6, minY + 4],
-      [ax - bw * 0.95, maxY - bh - 6],
+      [ax - bw - 34, ay - bh - 26],
+      [ax - bw - 34, ay + 28],
+      [ax - bw * 0.5, ay - bh - 44],
+      [ax - bw * 0.5, ay + 44],
+      [ax + 26, ay - bh - 26],
+      [ax + 26, ay + 28],
     ];
+    for (let gx = 0; gx <= 8; gx++) {
+      for (let gy = 0; gy <= 7; gy++) {
+        candidates.push([minX + (spanX * gx) / 8, minY + (spanY * gy) / 7]);
+      }
+    }
 
     let bestPos: [number, number] = [
-      Math.max(minX, Math.min(maxX - bw, ax - bw - 28)),
-      Math.max(minY, Math.min(maxY - bh, ay - bh * 0.5)),
+      Math.max(minX, Math.min(maxX - bw, minX + 4)),
+      Math.max(minY, Math.min(maxY - bh, minY + 4)),
     ];
     let bestCost = Infinity;
 
@@ -206,10 +243,15 @@ export function CinemaBubbleLayer({
       const nearestX = Math.max(left, Math.min(left + bw, ax));
       const nearestY = Math.max(top, Math.min(top + bh, ay));
       const edgeDist = Math.hypot(nearestX - ax, nearestY - ay);
-      let cost = edgeDist * 6.5 + (edgeDist > 210 ? (edgeDist - 210) * 18 : 0);
+      // Tiny proximity tie-breaker ONLY — avoiding candles, labels & dock is 100x higher priority!
+      let cost = edgeDist * 0.35;
 
-      const targetBox = { left: ax - 14, right: ax + 14, top: ay - 26, bottom: ay + 26 };
-      cost += overlapArea(box, targetBox) * 35;
+      const targetBox = { left: ax - 24, right: ax + 24, top: ay - 38, bottom: ay + 38 };
+      cost += overlapArea(box, targetBox) * 120;
+      cost += overlapArea(box, titleBox) * 140;
+      if (dockBox) {
+        cost += overlapArea(box, dockBox) * 160;
+      }
 
       for (const cb of candleBoxes) {
         cost += overlapArea(box, cb) * cb.weight;
@@ -217,11 +259,11 @@ export function CinemaBubbleLayer({
       for (const ob of obstacles) {
         cost +=
           overlapArea(box, {
-            left: ob.x - 6,
-            top: ob.y - 6,
-            right: ob.x + ob.w + 6,
-            bottom: ob.y + ob.h + 6,
-          }) * 28;
+            left: ob.x - 10,
+            top: ob.y - 10,
+            right: ob.x + ob.w + 10,
+            bottom: ob.y + ob.h + 10,
+          }) * 95;
       }
       if (cost < bestCost) {
         bestCost = cost;

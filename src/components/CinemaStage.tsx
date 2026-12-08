@@ -665,7 +665,7 @@ export function CinemaStage({
               #{hoveredBar.barIdx}
             </span>
             <span className="type-meta num-tabular" style={{ color: 'var(--ink-secondary)' }}>
-              实体 {hoveredBar.bodyPct}% · 收盘 {hoveredBar.closePosPct}% · {hoveredBar.rangeAtr}×ATR · {hoveredBar.emaRel}
+              实体 {hoveredBar.bodyPct}% · 收盘 {hoveredBar.closePosPct}% · 均幅 {hoveredBar.rangeAtr}× · {hoveredBar.emaRel}
             </span>
             <span style={{ color: 'var(--border-strong)' }}>|</span>
             <span className="type-meta" style={{ color: 'var(--ink-primary)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>

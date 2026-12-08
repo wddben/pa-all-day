@@ -208,7 +208,7 @@ function buildAlwaysInPrompt(
   const reg = snap.regime;
   const tel = inspectBarTelemetry(bundle, cursorIdx);
   const expectedId = reg === 0 || reg === 9 ? 'RANGE' : ai > 0 ? 'AIL' : ai < 0 ? 'AIS' : 'RANGE';
-  const emaRel = tel.distEmaAtr >= 0 ? `上方 ${tel.emaAbsAtr}×ATR` : `下方 ${tel.emaAbsAtr}×ATR`;
+  const emaRel = tel.distEmaAtr >= 0 ? `上方约 ${tel.emaAbsAtr} 根 K 线` : `下方约 ${tel.emaAbsAtr} 根 K 线`;
 
   const explain =
     expectedId === 'AIL'
@@ -226,7 +226,7 @@ function buildAlwaysInPrompt(
 
   const counterCase =
     expectedId === 'AIL'
-      ? '若走老远离 20 EMA 超过 2×ATR，多头获利了结随时会引发十根两段回踩（TBTL）。'
+      ? '若趋势已步入中后段且远离 20 EMA 超过 2 根 K 线，多头获利了结随时会引发十根两段回踩（TBTL）。'
       : expectedId === 'AIS'
       ? '急跌远离均线后空头回补往往猛烈，顺空同样不宜在极端低位盲追。'
       : '区间总有约 20% 概率迎来真突破——盯紧是否出现连续两根大实体彻底离开箱体。';
@@ -452,7 +452,7 @@ function buildTrendBarBrooksPrompt(
   const isBull = ev.side > 0 || (ev.side === 0 && tel.isBull);
   const barWord = isBull ? '强多头阳线' : '强空头阴线';
   const climaxWord = isBull ? '买入高潮（Buy Climax）' : '卖出高潮（Sell Climax）';
-  const emaPosText = tel.distEmaAtr >= 0 ? `20 EMA 上方 ${tel.emaAbsAtr}×ATR` : `20 EMA 下方 ${tel.emaAbsAtr}×ATR`;
+  const emaPosText = tel.distEmaAtr >= 0 ? `20 EMA 上方约 ${tel.emaAbsAtr} 根 K 线` : `20 EMA 下方约 ${tel.emaAbsAtr} 根 K 线`;
 
   const isTradingRange = reg === 0 || reg === 9;
   const isCounterTrend =
@@ -479,8 +479,8 @@ function buildTrendBarBrooksPrompt(
       : '震荡总有约 20% 会启动真突破：一旦下一根继续收出饱满同向实体，立刻修正为顺势看。';
   } else if (isClimaxExtended) {
     expectedId = 'CLIMAX_EXTENDED';
-    explanation = `这根${barWord}实体 ${tel.bodyPct}% 很醒目，但此时已冲至 ${emaPosText} 的延伸区。走势走老远离均线后的大实体多属「${climaxWord}」，约 75% 概率转入横盘或两段回踩（TBTL），直接追单的止损空间与盈亏比都偏劣。`;
-    probLean = `远离 20 EMA ${tel.emaAbsAtr}×ATR，约 65%–75% 概率进入横盘消化或两段回踩`;
+    explanation = `这根${barWord}实体 ${tel.bodyPct}% 很醒目，但此时已冲至 ${emaPosText} 的延伸区。趋势步入中后段且远离均线后的大实体多属「${climaxWord}」，约 75% 概率转入横盘或两段回踩（TBTL），直接追单的止损空间与盈亏比都偏劣。`;
+    probLean = `远离 20 EMA 约 ${tel.emaAbsAtr} 根 K 线，约 65%–75% 概率进入横盘消化或两段回踩`;
     counterCase = '强趋势偶尔会连冲 1–2 根高潮——识别高潮是为了克制追单、保护利润，而非立刻裸猜顶底。';
   } else {
     expectedId = 'HEALTHY_BO';
@@ -510,7 +510,7 @@ function buildTrendBarBrooksPrompt(
     probLean,
     counterCase,
     watchNextHint: '继续播 2–3 根，看次根是顺向续推，还是立刻滞涨拉回。',
-    keyTakeaway: '看大实体先问位置：是均线附近启动、箱体边缘撞墙，还是走老后的末端高潮？',
+    keyTakeaway: '看大实体先问位置：是均线附近启动、箱体边缘撞墙，还是趋势末端的衰竭高潮？',
     event: ev,
   };
 }
@@ -563,7 +563,7 @@ function buildOutsideOrBreakoutModePrompt(
 
   if (ev.side === 0) {
     expectedId = 'TWO_SIDED_TR';
-    explanation = `这根外包 K 线虽创出新高又破新低（振幅 ${tel.rangeAtr}×ATR），但收盘回到中段（收盘位 ${tel.closePosPct}% · 实体 ${tel.bodyPct}%），多空未分胜负。宜把它看作双边洗盘，静候下一根明确表态。`;
+    explanation = `这根外包 K 线虽创出新高又破新低（振幅约 ${tel.rangeAtr} 倍均幅），但收盘回到中段（收盘位 ${tel.closePosPct}% · 实体 ${tel.bodyPct}%），多空未分胜负。宜把它看作双边洗盘，静候下一根明确表态。`;
     probLean = '中部收盘的双边外包偏向 50 / 50 拉锯，常紧接内包转为 ioi';
   } else if (isRangeMid) {
     expectedId = 'TR_WHIPSAW';
@@ -696,7 +696,7 @@ function buildPatternCountPrompt(
     CLIMAX_EXHAUSTION: {
       label: '高潮衰竭大 K（Climax · 防两段回踩）',
       explain:
-        '趋势远离 20 EMA 走老后突然爆出异常巨幅实体，多属最后一批急躁资金冲入。之后常见约十根、两段式的横盘或回踩整理（TBTL）。',
+        '趋势远离 20 EMA 步入中后段后突然爆出异常巨幅实体，多属最后一批急躁资金冲入。之后常见约十根、两段式的横盘或回踩整理（TBTL）。',
       counter: '高潮不等于立刻 V 型暴转，有时还会惯性冲 1–2 根——重点是克制追单冲动。',
       takeaway: '末端最诱人的巨型趋势 K，往往风报比最差：先冷静，防进入横盘整理。',
     },

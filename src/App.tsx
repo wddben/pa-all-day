@@ -470,18 +470,18 @@ export default function App() {
     if (intuitionPin.vote === 'LONG') {
       aligned = deltaAtr >= 0.35 || (deltaAtr > 0 && tRegime >= 2);
       summary = aligned
-        ? `随后 5 根净推进 +${deltaAtr.toFixed(2)}×ATR，多头订单流与你的直觉高度同频；请记住刚才那组实体与收盘位置的视觉质感。`
-        : `随后 5 根变动 ${deltaAtr >= 0 ? '+' : ''}${deltaAtr.toFixed(2)}×ATR，未能走出有效多头延续——回看锚点处是否存在重叠过多、靠近阻力或缺乏跟进。`;
+        ? `随后 5 根净推进约 +${deltaAtr.toFixed(1)} 根 K 线，多头订单流与你的直觉高度同频；请记住刚才那组实体与收盘位置的视觉质感。`
+        : `随后 5 根变动约 ${deltaAtr >= 0 ? '+' : ''}${deltaAtr.toFixed(1)} 根 K 线，未能走出有效多头延续——回看锚点处是否存在重叠过多、靠近阻力或缺乏跟进。`;
     } else if (intuitionPin.vote === 'SHORT') {
       aligned = deltaAtr <= -0.35 || (deltaAtr < 0 && tRegime <= -2);
       summary = aligned
-        ? `随后 5 根净下探 ${deltaAtr.toFixed(2)}×ATR，空头压制与你的直觉一致；记住此刻贴近低端收盘的紧迫感。`
-        : `随后 5 根变动 ${deltaAtr >= 0 ? '+' : ''}${deltaAtr.toFixed(2)}×ATR，空头缺乏延续或遭遇买盘反拉——检查左侧是否仍处多头主导或区间下沿。`;
+        ? `随后 5 根净下探约 ${deltaAtr.toFixed(1)} 根 K 线，空头压制与你的直觉一致；记住此刻贴近低端收盘的紧迫感。`
+        : `随后 5 根变动约 ${deltaAtr >= 0 ? '+' : ''}${deltaAtr.toFixed(1)} 根 K 线，空头缺乏延续或遭遇买盘反拉——检查左侧是否仍处多头主导或区间下沿。`;
     } else {
       aligned = Math.abs(deltaAtr) <= 0.85 || tRegime === 0 || tRegime === 9;
       summary = aligned
-        ? `随后 5 根波幅收敛在 ${Math.abs(deltaAtr).toFixed(2)}×ATR 内（拉锯震荡），你的“管住手观望”直觉避开了一轮无优势磨损！`
-        : `随后 5 根爆发了 ${Math.abs(deltaAtr).toFixed(2)}×ATR 的单边位移——复盘那根真正打破平衡的强趋势突破 K 线长什么样。`;
+        ? `随后 5 根波幅收敛在约 ${Math.abs(deltaAtr).toFixed(1)} 根 K 线内（拉锯震荡），你的“管住手观望”直觉避开了一轮无优势磨损！`
+        : `随后 5 根爆发了约 ${Math.abs(deltaAtr).toFixed(1)} 根 K 线的单边位移——复盘那根真正打破平衡的强趋势突破 K 线长什么样。`;
     }
 
     if (aligned) soundEngine.playCorrect();

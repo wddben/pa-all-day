@@ -105,6 +105,7 @@ export interface PATeachingCard {
   checks?: LiveDiagnosticCheck[];
   contextVerdict?: { tone: 'good' | 'caution' | 'danger'; text: string };
   masterPlan?: MasterTradePlanCard;
+  sectionLabels?: [string, string, string];
   whyHere: string;
   howToUse: string;
   pitfall: string;
@@ -247,10 +248,10 @@ function buildLiveAnatomyAndChecks(
         label: '③ 相对振幅',
         detail:
           anatomy.atrRatio > 2.35
-            ? `振幅达 ${anatomy.atrRatio.toFixed(2)}×ATR，体量异常偏大需防高潮回抽`
+            ? `振幅约 ${anatomy.atrRatio.toFixed(1)} 倍平均 K 线，体量异常偏大需防高潮回抽`
             : healthySize
-            ? `振幅 ${anatomy.atrRatio.toFixed(2)}×ATR，力度饱满且止损可控`
-            : `振幅仅 ${anatomy.atrRatio.toFixed(2)}×ATR，动能相对温和`,
+            ? `振幅约 ${anatomy.atrRatio.toFixed(1)} 倍平均 K 线，力度饱满且止损可控`
+            : `振幅仅 ${anatomy.atrRatio.toFixed(1)} 倍平均 K 线，动能相对温和`,
         status: healthySize ? 'pass' : 'warn',
       },
       {
@@ -276,16 +277,16 @@ function buildLiveAnatomyAndChecks(
       {
         label: '① 振幅与压缩',
         detail: tightRisk
-          ? `当前振幅 ${anatomy.atrRatio.toFixed(2)}×ATR，属于窄幅蓄势（止损距离小）`
-          : `当前振幅 ${anatomy.atrRatio.toFixed(2)}×ATR，宽幅拉锯止损偏宽`,
+          ? `当前振幅约 ${anatomy.atrRatio.toFixed(1)} 倍均幅，属于窄幅蓄势（止损距离小）`
+          : `当前振幅约 ${anatomy.atrRatio.toFixed(1)} 倍均幅，宽幅拉锯止损偏宽`,
         status: tightRisk ? 'pass' : 'warn',
       },
       {
         label: '② 均线粘合度',
         detail:
           emaDist <= 0.65
-            ? `紧贴 20 EMA（偏离 ${emaDist.toFixed(1)}×ATR），多空均衡`
-            : `远离 20 EMA（偏离 ${emaDist.toFixed(1)}×ATR），谨防演变为最后旗形`,
+            ? `紧贴 20 EMA（偏离约 ${emaDist.toFixed(1)} 根 K 线），多空均衡`
+            : `远离 20 EMA（偏离约 ${emaDist.toFixed(1)} 根 K 线），谨防演变为最后旗形`,
         status: emaDist <= 0.65 ? 'pass' : 'warn',
       },
       {
@@ -316,8 +317,8 @@ function buildLiveAnatomyAndChecks(
         label: '① 左侧摆动',
         detail:
           priorSwingAtr >= 1.8
-            ? `左侧已走出 ${priorSwingAtr.toFixed(1)}×ATR 推进，具备真实可博弈空间`
-            : `左侧振幅仅 ${priorSwingAtr.toFixed(1)}×ATR，空间有限需防区间拉锯`,
+            ? `左侧已走出约 ${priorSwingAtr.toFixed(1)} 根 K 线空间，具备真实可博弈幅度`
+            : `左侧波幅仅约 ${priorSwingAtr.toFixed(1)} 根 K 线，空间有限需防区间拉锯`,
         status: priorSwingAtr >= 1.8 ? 'pass' : 'warn',
       },
       {
@@ -371,7 +372,7 @@ function buildLiveAnatomyAndChecks(
   } else if (kind === 'CLIMAX_EXHAUSTION') {
     contextVerdict = {
       tone: 'caution',
-      text: '趋势走老后的巨幅高潮警告：不代表立刻 V 型反转，但严禁情绪化追单，防范进入两段式修正或震荡区间。',
+      text: '趋势行至中后段的巨幅高潮警告：不代表立刻 V 型反转，但严禁情绪化追单，防范进入两段式修正或震荡区间。',
     };
   } else if (reg === 9) {
     contextVerdict = {
@@ -556,6 +557,7 @@ export function buildPATeachingCard(
         { label: '观察位', value: formatPrice(sk.price, digits) },
         { label: '最终动作', value: resolved ? '按住手 · 空仓跳过' : '先多看 1–2 根' },
       ],
+      sectionLabels: ['为何先按住手', '后续盘面印证', '空仓心法'],
       whyHere: sk.hesitateNote,
       howToUse: resolved ? sk.passNote : '大师正在观察接下来一两根是否给出真正扎实的跟进，没有就不伸手。',
       pitfall: '高胜率并不是每根 K 线都猜对，而是在模棱两可的位置舍得空仓，只把子弹留给干净的共振结构。',
@@ -575,7 +577,7 @@ export function buildPATeachingCard(
     const metrics: { label: string; value: string }[] = [
       { label: '锚定价', value: formatPrice(ev.price, digits) },
       { label: '方向', value: dir },
-      { label: '振幅', value: `${live.anatomy.atrRatio.toFixed(2)}×ATR` },
+      { label: '相对均幅', value: `${live.anatomy.atrRatio.toFixed(1)}×` },
       { label: '实体占比', value: `${live.anatomy.bodyPct}%` },
     ];
     if (ev.count !== undefined) metrics.push({ label: '计数', value: `#${ev.count}` });

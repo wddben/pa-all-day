@@ -29,7 +29,7 @@ export const PA_EVENT_DEEP_ANATOMY: Record<PAEventKind, PAEventDeepAnatomy> = {
       '孤立单根强趋势 K 线的胜率仅略高于 50%；但若位于突破起点或顺势回调结束处，配合下一根同向跟进，顺势概率可跃升至 60%–70%。切记：末端高潮的大 K 线看似最强，实则风险/回报最差。',
     nextBarWatch:
       '紧盯下一根 K 线的收盘：① 同向实体继续推进 → 坐实有效突破；② 收出十字星或反向吞没 → 立刻降级为单 K 陷阱，防回落至本 K 中点甚至起点。',
-    muscleCue: '先扫收盘端（上/下 1/4），再扫左侧位置：启动处是引擎，走老后是高潮。',
+    muscleCue: '先扫收盘端（上/下 1/4），再扫左侧位置：启动处是引擎，趋势末端是高潮。',
   },
   REVERSAL_BAR: {
     whoIsTrapped:

@@ -45,7 +45,7 @@ CORE_META: dict[str, tuple[str, str, int]] = {
     "climax": ("v4-06", "买卖高潮与衰竭", 4),
     "lines": ("v4-07", "趋势线与通道线", 4),
     "reversals": ("v4-08", "主要趋势反转 (MTR)", 4),
-    "measured-moves": ("v4-10", "等距运动 AB=CD", 4),
+    "measured-moves": ("v4-10", "等距运动 (MM)", 4),
     "magnets": ("v4-09", "磁力位与真空测试", 4),
     "ict-liquidity": ("v5-02", "ICT 流动性扫荡对照", 5),
     "ict-fvg": ("v5-04", "ICT FVG 与测量缺口", 5),
@@ -311,7 +311,7 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "subtitle": "标普 500 真实 5 分钟盘面 · 从大实体紧迫感到跟进验证",
         "tags": ["一境·识K", "强趋势K", "紧迫感", "实体收盘"],
         "intro": "新手常把任何一根颜色鲜艳的 K 线都当成趋势启动，结果反复被套在半山腰。这场真实标普 5 分钟战例带你逐帧看懂：真正由机构扫单驱动的强趋势 K 线，收盘站位、影线比例和次根跟进究竟长什么样。",
-        "cpPrompt": "此刻一根大于均值 ATR 的强趋势 K 线刚刚收盘在极值端，你会怎么判断接下来的节奏？",
+        "cpPrompt": "此刻一根明显大于近十根平均振幅的强趋势 K 线刚刚收盘在极值端，你会怎么判断接下来的节奏？",
         "cpOpts": [
             "机构已显露明确紧迫感，优先顺这根实体方向观察跟进与浅回调",
             "涨/跌太快一定是情绪高潮，立刻在收盘反向摸顶或抄底",
@@ -763,30 +763,30 @@ def build_theaters(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]]:
         worst_1b = aft["worstBar"] - start + 1
         end_close = ohlc[-1][3]
         if aft["succeeded"]:
-            act3_title = f"跟进兑现：顺势动量迅速脱离成本区（最大推进 {aft['favAtr']:.1f}×ATR）"
+            act3_title = f"跟进兑现：顺势动量迅速脱离成本区（最大推进约 {aft['favAtr']:.1f} 根 K 线）"
             act3_narr = (
                 f"第 {focus_1b} 根关键 K 线定型后，市场没有拖泥带水。接下来的数根 K 线顺着{side_zh}方向接力推进，"
                 f"对手盘的止损单与观望资金的顺势追单合流，价格平稳脱离 20 EMA 与信号位。"
             )
-            act4_title = f"实盘验证收官：净幅 {aft['netAtr']:+.1f}×ATR，结构与纪律同频"
+            act4_title = f"实盘验证收官：净推进约 {aft['netAtr']:+.1f} 根 K 线，结构与纪律同频"
             act4_narr = (
-                f"走完后续 {post_n} 根真实 K 线，本波最大顺势延展达到 {aft['favAtr']:.1f}×ATR（高潮极值出现在第 {best_1b} 根附近）。"
+                f"走完后续 {post_n} 根真实 K 线，本波最大顺势延展达到约 {aft['favAtr']:.1f} 根平均 K 线（极值出现在第 {best_1b} 根附近）。"
                 f"回头看第 {focus_1b} 根信号本身并不神秘——真正发挥作用的是“背景 + 位置 + 清晰收盘”的共振。"
             )
             act4_marks = [
                 {"t": "tag", "i": focus_1b, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
                 {"t": "hline", "p": round(ev_hi if side > 0 else ev_lo, dp), "from": focus_1b, "to": total_n, "label": "关键信号触发位", "tone": "accent", "dash": True},
-                {"t": "tag", "i": max(focus_1b + 2, min(total_n, best_1b)), "text": f"顺势推进 +{aft['favAtr']:.1f}ATR", "pos": "above" if side > 0 else "below", "tone": "bull" if side > 0 else "bear"},
+                {"t": "tag", "i": max(focus_1b + 2, min(total_n, best_1b)), "text": f"顺势推进 +{aft['favAtr']:.1f}K", "pos": "above" if side > 0 else "below", "tone": "bull" if side > 0 else "bear"},
             ]
         elif aft["failedReverse"]:
-            act3_title = f"盘面反转教学：缺乏跟进引发反向清洗（逆向 {aft['advAtr']:.1f}×ATR）"
+            act3_title = f"盘面反转教学：缺乏跟进引发反向清洗（逆向约 {aft['advAtr']:.1f} 根 K 线）"
             act3_narr = (
                 f"注意看第 {focus_1b} 根之后的真实反应！市场并未按单边剧本走远，反而在数根之内掉头突破信号另一端。"
                 f"这恰恰是 PA 最宝贵的实盘真相：任何形态都不是 100% 确定成立，跟进无力时立刻承认前提失效，才是正期望的基石。"
             )
             act4_title = f"真实市场无滤镜：用小代价避开情绪扛单"
             act4_narr = (
-                f"后续行情反向移动了 {aft['advAtr']:.1f}×ATR（极值见第 {worst_1b} 根）。如果你在第 {focus_1b} 根学会盯住跟进质量与结构失效位，"
+                f"后续行情反向移动了约 {aft['advAtr']:.1f} 根平均 K 线（极值见第 {worst_1b} 根）。如果你在第 {focus_1b} 根学会盯住跟进质量与结构失效位，"
                 f"不仅能及时抽身，甚至还能看懂反向套牢盘推动的新波段。"
             )
             act4_marks = [
@@ -797,7 +797,7 @@ def build_theaters(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]]:
         else:
             act3_title = f"真实拉锯推演：双边换手与区间呼吸"
             act3_narr = (
-                f"第 {focus_1b} 根信号出现后，市场先走出一段试探（顺向极值 {aft['favAtr']:.1f}×ATR），随后进入双边换手消化。"
+                f"第 {focus_1b} 根信号出现后，市场先走出一段试探（顺向极值约 {aft['favAtr']:.1f} 根 K 线），随后进入双边换手消化。"
                 f"实盘中大约一半的机会并非直线暴走，而是在小幅推进后转入震荡重估——识别这种节奏能让你把波段预期及时切换为谨慎管理。"
             )
             act4_title = f"客观复盘收官：收盘 {round(end_close, dp)}，看懂盘面的耐心博弈"
@@ -853,7 +853,7 @@ def build_theaters(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]]:
                 "stageTag": "第三幕 · 定格抉择",
                 "title": f"关键转折出现：{ev['shortLabel']}（第 {focus_1b} 根）",
                 "narration": (
-                    f"第 {focus_1b} 根真实 K 线收定：实体约 {ev.get('bodyAtr', 0.6):.2f}×ATR，收盘落于全幅 "
+                    f"第 {focus_1b} 根真实 K 线收定：实体约 {ev.get('bodyAtr', 0.6):.1f} 倍均幅，收盘落于全幅 "
                     f"{round(ev.get('closePos', 0.5) * 100)}% 处。结合左侧背景与均线位置，作出此刻的盘面判断。"
                 ),
                 "keyInsight": "在右侧尚未发生的盲区落子判断，才能把理论沉淀为直觉。",
@@ -1371,13 +1371,13 @@ def build_blind_drills(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]
             worst_1b = max(cut_1b + 1, min(len(ohlc), aft["worstBar"] - start + 1))
 
             if aft["succeeded"]:
-                outcome_note = f"实盘揭晓：后续 {post_n} 根顺势最大推进 +{aft['favAtr']:.1f}×ATR（净变 {aft['netAtr']:+.1f}×ATR），结构与背景形成清晰共振。"
-                after_tag = {"t": "tag", "i": best_1b, "text": f"顺势 +{aft['favAtr']:.1f}ATR", "pos": "above" if side > 0 else "below", "tone": "bull" if side > 0 else "bear"}
+                outcome_note = f"实盘揭晓：后续 {post_n} 根顺势最大推进约 +{aft['favAtr']:.1f} 根 K 线（净变 {aft['netAtr']:+.1f} 根 K 线），结构与背景形成清晰共振。"
+                after_tag = {"t": "tag", "i": best_1b, "text": f"顺势 +{aft['favAtr']:.1f}K", "pos": "above" if side > 0 else "below", "tone": "bull" if side > 0 else "bear"}
             elif aft["failedReverse"]:
-                outcome_note = f"实盘揭晓：后续 {post_n} 根并未如愿延续，反而反向走出 {aft['advAtr']:.1f}×ATR——这正好验证 PA 铁律：没有任何信号 100% 必成，盯紧跟进并在失效位果断认错才是正期望核心。"
+                outcome_note = f"实盘揭晓：后续 {post_n} 根并未如愿延续，反而反向走出约 {aft['advAtr']:.1f} 根 K 线——这正好验证 PA 铁律：没有任何信号 100% 必成，盯紧跟进并在失效位果断认错才是正期望核心。"
                 after_tag = {"t": "tag", "i": worst_1b, "text": "未获跟进·反向运行", "pos": "below" if side > 0 else "above", "tone": "bear" if side > 0 else "bull"}
             else:
-                outcome_note = f"实盘揭晓：后续 {post_n} 根先小幅试探（+{aft['favAtr']:.1f}×ATR）后转入双边换手整理。真实盘面常在推进与震荡间切换，顺应结构而非强求单边。"
+                outcome_note = f"实盘揭晓：后续 {post_n} 根先小幅试探（约 +{aft['favAtr']:.1f} 根 K 线）后转入双边换手整理。真实盘面常在推进与震荡间切换，顺应结构而非强求单边。"
                 after_tag = {"t": "tag", "i": len(ohlc), "text": "双边换手整理", "pos": "above" if side > 0 else "below", "tone": "accent"}
 
             reveal_marks: list[dict[str, Any]] = [
@@ -1720,21 +1720,21 @@ def upgrade_curriculum_and_build_cards(used_ranges: set[tuple[str, int]]) -> lis
                 after_tone = "bull" if price_dir_net >= 0 else "bear"
                 dir_zh = "多头" if side > 0 else "空头"
                 if aft["succeeded"]:
-                    after_lbl = f"顺势延续 +{aft['favAtr']:.1f}ATR"
+                    after_lbl = f"顺势延续 +{aft['favAtr']:.1f}K"
                     after_desc = (
-                        f"随后 {post_n} 根真实行情顺着{dir_zh}方向干脆推进（最大延展 {aft['favAtr']:.1f}×ATR，净变 {aft['netAtr']:+.1f}×ATR），"
+                        f"随后 {post_n} 根真实行情顺着{dir_zh}方向干脆推进（最大延展约 {aft['favAtr']:.1f} 根 K 线，净变 {aft['netAtr']:+.1f} 根 K 线），"
                         f"清晰印证了「{ch_title}」在真实盘面里的结构威力。"
                     )
                 elif aft["failedReverse"]:
-                    after_lbl = f"未获跟进·反向 {aft['advAtr']:.1f}ATR"
+                    after_lbl = f"未获跟进·反向 {aft['advAtr']:.1f}K"
                     after_desc = (
-                        f"随后 {post_n} 根真实行情并未顺着单边走远，反而反向推进了 {aft['advAtr']:.1f}×ATR——"
+                        f"随后 {post_n} 根真实行情并未顺着单边走远，反而反向推进了约 {aft['advAtr']:.1f} 根 K 线——"
                         f"恰恰提醒我们：任何单一信号都须紧盯次根跟进质量，一旦前提失效须果断修正预期。"
                     )
                 else:
                     after_lbl = f"双边换手整理"
                     after_desc = (
-                        f"随后 {post_n} 根先试探推进（顺向极值 {aft['favAtr']:.1f}×ATR），随后转入双边换手呼吸。"
+                        f"随后 {post_n} 根先试探推进（顺向极值约 {aft['favAtr']:.1f} 根 K 线），随后转入双边换手呼吸。"
                         f"实盘中并非每次结构都走出直线单边，学会读懂节奏转换正是成熟盘感的一环。"
                     )
 
@@ -1765,7 +1765,7 @@ def upgrade_curriculum_and_build_cards(used_ranges: set[tuple[str, int]]) -> lis
                 fig["walkthrough"] = (
                     f"本图截取自真实 {meta['displayName']} 盘面（{fmt_date_range(bundle['bars']['t'], start, end, meta['tfMinutes'])}），"
                     f"先在盲图定格态观察第 1–{focus_1b} 根的前期背景与 20 EMA 位置：第 {focus_1b} 根收出「{ev['shortLabel']}」"
-                    f"（实体约 {ev.get('bodyAtr', 0.7):.2f}×ATR，收盘位于全幅 {round(ev.get('closePos', 0.5) * 100)}%）。"
+                    f"（实体约 {ev.get('bodyAtr', 0.7):.1f} 倍均幅，收盘位于全幅 {round(ev.get('closePos', 0.5) * 100)}%）。"
                     f"点击右上角「动态播放后续实盘」核验演变：{after_desc}"
                 )
                 fig["liveChart"] = {

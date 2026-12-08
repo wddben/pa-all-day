@@ -586,7 +586,7 @@ export function ChartAnnotationPopover({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
             <div>
               <div className="type-meta" style={{ color: 'var(--ink-muted)', fontWeight: 600, fontSize: '11.5px' }}>
-                盘面拆解
+                {card.sectionLabels?.[0] ?? '盘面拆解'}
               </div>
               <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.48 }}>
                 {card.whyHere}
@@ -594,15 +594,22 @@ export function ChartAnnotationPopover({
             </div>
             <div>
               <div className="type-meta" style={{ color: accent, fontWeight: 600, fontSize: '11.5px' }}>
-                实战原则
+                {card.sectionLabels?.[1] ?? '实战原则'}
               </div>
               <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.48 }}>
                 {card.howToUse}
               </div>
             </div>
             <div>
-              <div className="type-meta" style={{ color: 'var(--bear)', fontWeight: 600, fontSize: '11.5px' }}>
-                常见误区
+              <div
+                className="type-meta"
+                style={{
+                  color: card.sectionLabels ? 'var(--ink-muted)' : 'var(--bear)',
+                  fontWeight: 600,
+                  fontSize: '11.5px',
+                }}
+              >
+                {card.sectionLabels?.[2] ?? '常见误区'}
               </div>
               <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', lineHeight: 1.46 }}>
                 {card.pitfall}

@@ -137,7 +137,7 @@ export function CandleAnatomySandbox() {
         ? '连续卖出高潮预警：空头极强但已大幅远离均线，谨防空头回补反抽'
         : '顺空头主势加速延续，多头毫无还手之力';
       verdictStory = isClimaxSize
-        ? '在连续五根阴线后再爆出超 1.8×ATR 巨阴，虽仍属 Always In 空，但风险分母极宽，不宜情绪化追空，反而要警惕随时出现两段式空头回补修正。'
+        ? '在连续五根阴线后再爆出超 1.8 倍均幅的巨阴，虽仍属 Always In 空，但风险分母极宽，不宜情绪化追空，反而要警惕随时出现两段式空头回补修正。'
         : '顺着强空头通道继续收低，证明卖方主导权稳固，任何逆势抄底者都被牢牢套在亏损中。';
     } else {
       verdictTone = 'caution';
@@ -212,10 +212,10 @@ export function CandleAnatomySandbox() {
       label: '④ 相对体量',
       detail:
         sizeAtr >= 1.85
-          ? `${sizeAtr.toFixed(2)}×ATR（异常巨棒，警惕高潮或意外翻转）`
+          ? `约 ${sizeAtr.toFixed(1)} 倍均幅（异常巨棒，警惕高潮或意外翻转）`
           : sizeAtr < 0.65
-          ? `${sizeAtr.toFixed(2)}×ATR（缩幅小K，力量偏轻）`
-          : `${sizeAtr.toFixed(2)}×ATR（健康饱满体量）`,
+          ? `约 ${sizeAtr.toFixed(1)} 倍均幅（缩幅小 K，力量偏轻）`
+          : `约 ${sizeAtr.toFixed(1)} 倍均幅（健康饱满体量）`,
       status: sizeAtr >= 0.7 && sizeAtr < 1.8 ? 'pass' : 'warn',
     },
     {
@@ -452,7 +452,7 @@ export function CandleAnatomySandbox() {
             <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }} className="type-meta num-tabular">
                 <span style={{ color: 'var(--ink-secondary)' }}>相对振幅（体量倍数）</span>
-                <strong style={{ color: 'var(--ink-primary)' }}>{sizeAtr.toFixed(2)}×ATR</strong>
+                <strong style={{ color: 'var(--ink-primary)' }}>{sizeAtr.toFixed(1)} 倍均幅</strong>
               </div>
               <input
                 type="range"

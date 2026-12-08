@@ -112,7 +112,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
     commonPitfall: '脱离位置看单根大 K 线：区间顶部的大阳线往往是陷阱，强趋势中段的大阳线才是推进器。',
     variants: [
       {
-        headline: (ev, dir) => `强${dir}趋势 K 线定型（实体 ${ev.bodyAtr ?? 1.2}×ATR）`,
+        headline: (ev, dir) => `强${dir}趋势 K 线定型（实体约 ${ev.bodyAtr ?? 1.2} 倍均幅）`,
         lead: (ev, dir) =>
           `本根收出饱满${dir}实体，收盘紧贴全幅 ${Math.round((ev.closePos ?? 0.85) * 100)}% 极值端，影线极短，证明${dir}方几乎全程压制对手盘。`,
         deep: (_ev, dir) => [
@@ -123,7 +123,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
       {
         headline: (_ev, dir) => `${dir}方压倒性单 K 控盘`,
         lead: (ev, dir) =>
-          `实体放大至 ${ev.bodyAtr ?? 1.2}×ATR 且几乎无回吐，这是市场用真金白银投出的一张强力${dir}方选票。`,
+          `实体放大至约 ${ev.bodyAtr ?? 1.2} 倍平均 K 线且几乎无回吐，这是市场用真金白银投出的一张强力${dir}方选票。`,
         deep: () => [
           '单根强趋势 K 线说明此刻订单簿明显失衡，但专业交易者绝不会因为一根 K 线就情绪上头：下一根的「跟进 K 线」是否顺势收出，将直接把真突破与单 K 陷阱区分开。',
         ],
@@ -193,7 +193,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
           '连续内包 K 线把波动压缩到极窄区间，市场正在多空分界线上屏住呼吸，随时向某一侧释放能量。',
         deep: () => [
           'ii（连续两根内包）与 ioi（内-外-内）之所以受 Brooks 推崇，是因为它的信号 K 振幅很小、前提止损极紧。',
-          '但止损紧的代价是假突破多：在强趋势中段，顺势突破 ii 往往开启下一段；在趋势走老、远离均线的末端，ii 常常成为最后旗形（Final Flag），突破后反而把追单者套在极值。',
+          '但止损紧的代价是假突破多：在强趋势中段，顺势突破 ii 往往开启下一段；在趋势运行至中后段、远离均线的末端，ii 常常成为最后旗形（Final Flag），突破后反而把追单者套在极值。',
         ],
       },
     ],
@@ -313,7 +313,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
     coreId: 'bar-count',
     bookRef: '卷三·数浪 第 22 篇 · K 线计数语言 H1/H2 与 L1/L2',
     keyRule: 'H1 / L1 只在强脉冲与紧密通道中值得直接顺势接力；走势成熟或进入宽通道后，优先等两段（H2/L2）。',
-    commonPitfall: '在已经走老的宽通道或震荡区间里逢 H1/L1 就买/卖，吃进一连串第一段回调假信号。',
+    commonPitfall: '在趋势已运行很久的宽通道或震荡区间里逢 H1/L1 就买/卖，吃进一连串第一段回调假信号。',
     variants: [
       {
         headline: (ev) => `${ev.side > 0 ? 'H1' : 'L1'} 顺势首次回调触发`,
@@ -489,7 +489,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
         lead: (_ev, dir) =>
           `价格再次回到前一个重要波段极值附近却无力延续，形成清晰双顶/双底结构，${dir}方力量正在蓄积反击。`,
         deep: () => [
-          '不要孤立背形态名：先看左侧是大趋势还是区间。如果是上升趋势里的高位回调走出双底，那是极佳的「双底多头旗形」；如果是多头走老、破过趋势线后的双顶，就是标准反转信号。',
+          '不要孤立背形态名：先看左侧是大趋势还是区间。如果是上升趋势里的高位回调走出双底，那是极佳的「双底多头旗形」；如果是多头已步入末端、破过趋势线后的双顶，就是标准反转信号。',
         ],
       },
     ],

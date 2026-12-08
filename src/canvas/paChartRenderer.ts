@@ -455,9 +455,10 @@ export function renderPACandlestickFrame(
     ctx.globalAlpha = 1;
   }
 
-  // 3. Horizontal price grid + right axis ticks
+  // 3. Horizontal price grid + right axis ticks (hide any tick text within 15px of live price pill!)
   const step = computeNicePriceStep(priceSpan, isCompact ? 5 : 7);
   const firstTick = Math.ceil(targetMin / step) * step;
+  const liveAxisY = priceToY(liveBar.c);
   ctx.font = '500 11.5px Inter, -apple-system, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
@@ -472,8 +473,10 @@ export function renderPACandlestickFrame(
     ctx.lineTo(plotLeft + plotWidth, y);
     ctx.stroke();
 
-    ctx.fillStyle = pal.inkMuted;
-    ctx.fillText(formatPrice(p, meta.digits), plotLeft + plotWidth + 8, y);
+    if (Math.abs(y - liveAxisY) >= 15) {
+      ctx.fillStyle = pal.inkMuted;
+      ctx.fillText(formatPrice(p, meta.digits), plotLeft + plotWidth + 8, y);
+    }
   }
 
   // Vertical hairline separating price axis
@@ -1489,6 +1492,7 @@ export function renderPACandlestickFrame(
               prefAbove ? 'up' : 'down',
             );
             if (!pos.clean) placer.reserve(pos.x, pos.y, tw, 19);
+            bubbleObstacles.push({ x: pos.x - 4, y: pos.y - 4, w: tw + 8, h: 27 });
             ctx.fillStyle = pal.bgSurface;
             ctx.globalAlpha = 0.95;
             drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
@@ -1655,14 +1659,28 @@ export function renderPACandlestickFrame(
         }
       }
 
-      // 7.0b Master Skipped Traps ("按住手跳过")
+      // 7.0b Master Skipped Traps ("按住手跳过") — routed via placer so it NEVER clips Focus Zone title or pills!
       for (const sk of msFore.visibleSkipped) {
         if (sk.signalIdx < startIdx || sk.signalIdx > endIdx) continue;
-        const sx = indexToX(sk.signalIdx);
+        const sxRaw = indexToX(sk.signalIdx);
         const isLong = sk.side > 0;
-        const sy = isLong ? priceToY(bars.l[sk.signalIdx]) + 11 : priceToY(bars.h[sk.signalIdx]) - 11;
+        const syRaw = isLong ? priceToY(bars.l[sk.signalIdx]) + 11 : priceToY(bars.h[sk.signalIdx]) - 11;
         const hsId = `mskip_${sk.id}`;
         const isHi = opts.highlightedHotspotId === hsId || msFore.activeSkipped?.note.id === sk.id;
+        const r = isHi ? 7 : 5.5;
+        const skPos = placer.place(
+          Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - 20, sxRaw - 8)),
+          syRaw - 8,
+          16,
+          16,
+          plotTop + 10,
+          plotTop + plotHeight - (isCompact ? 20 : 64),
+          isLong ? 'down' : 'up',
+        );
+        const sx = skPos.x + 8;
+        const sy = skPos.y + 8;
+        if (!skPos.clean) placer.reserve(skPos.x, skPos.y, 16, 16);
+        bubbleObstacles.push({ x: sx - 12, y: sy - 12, w: 24, h: 24 });
 
         ctx.save();
         ctx.fillStyle = pal.bgSurface;
@@ -1670,7 +1688,7 @@ export function renderPACandlestickFrame(
         ctx.globalAlpha = isHi ? 0.96 : 0.68;
         ctx.lineWidth = isHi ? 1.5 : 1.1;
         ctx.beginPath();
-        ctx.arc(sx, sy, isHi ? 7 : 5.5, 0, Math.PI * 2);
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = pal.accent;
@@ -1819,6 +1837,8 @@ export function renderPACandlestickFrame(
       ctx.fillStyle = isHi ? pal.inkPrimary : col;
       ctx.fillText(labelText, pos.x + tw * 0.5, pos.y + th * 0.5 + 0.5);
       ctx.restore();
+
+      bubbleObstacles.push({ x: pos.x - 4, y: pos.y - 4, w: tw + 8, h: th + 8 });
 
       hotspots.push({
         id: hsId,
@@ -2085,10 +2105,10 @@ export function renderPACandlestickFrame(
         if (bk === 4) verdict = '连续内包 (ii) · 突破蓄势模式';
         else if (bk === 5) verdict = '内-外-内 (ioi) · 压缩突破口';
         else if (bk === 6 && isBull && bodyPct >= 55 && closePosPct >= 75)
-          verdict = `外包强阳趋势 K · 单根洗盘后多方控盘 (${rangeAtr}×ATR)`;
+          verdict = `外包强阳趋势 K · 单根洗盘后多方控盘（约 ${rangeAtr} 倍均幅）`;
         else if (bk === 6 && !isBull && bodyPct >= 55 && closePosPct <= 25)
-          verdict = `外包强阴趋势 K · 单根洗盘后空方主导 (${rangeAtr}×ATR)`;
-        else if (bk === 6) verdict = `双边外包 K 线 · 单根双边洗盘 (${rangeAtr}×ATR)`;
+          verdict = `外包强阴趋势 K · 单根洗盘后空方主导（约 ${rangeAtr} 倍均幅）`;
+        else if (bk === 6) verdict = `双边外包 K 线 · 单根双边洗盘（约 ${rangeAtr} 倍均幅）`;
         else if (bodyPct <= 25 || bk === 2) verdict = '十字星 · 单根微型震荡平衡';
         else if (isBull && closePosPct >= 75 && bodyPct >= 55)
           verdict = bk === 3 ? '内包强阳 K · 买盘蓄力推高' : '强多头趋势 K · 买方急迫控盘';

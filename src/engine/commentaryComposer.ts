@@ -179,7 +179,7 @@ export function composeBubbleInsight(ev: PAEvent): BubbleInsightPair {
     case 'CLIMAX_EXHAUSTION':
       return {
         title: `${ev.shortLabel} · 远离均线异常巨棒`,
-        lookAt: `趋势走老后突然爆出超常大实体，常是最后一批急躁资金情绪化冲入。`,
+        lookAt: `趋势运行至中后段突然爆出超常大实体，常是最后一批急躁资金情绪化冲入。`,
         watchNext: `不代表立刻 V 型反转，但严禁追单——大概率转入 10 根左右整理或回调。`,
       };
     case 'TRENDLINE_BREAK':

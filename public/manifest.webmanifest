@@ -1,21 +1,39 @@
 {
-  "name": "PA All Day · 价格行为肌肉记忆影院",
-  "short_name": "PA影院",
-  "description": "价格行为实盘沉浸学习站 · 36 套真实行情回放 + 24 场流式实盘剧场 + 盲图推演与点图猎手 + 原创六卷体系",
+  "name": "PA All Day · 纯裸K价格行为大师伴游",
+  "short_name": "PA All Day",
+  "description": "纯裸 K 价格行为实盘伴游学习站 · 10 大经典日内与 20 年日线战场 + 24 场流式实盘剧场 + 实战道场 + 原创独立六卷",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0B0F17",
-  "theme_color": "#0B0F17",
+  "background_color": "#0F131B",
+  "theme_color": "#0F131B",
   "lang": "zh-CN",
   "categories": ["education", "finance"],
   "icons": [
     {
+      "src": "./icons/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "./icons/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
