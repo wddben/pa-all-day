@@ -68,7 +68,7 @@ export function MentorPanel({
     ? at.stage === 'STALKING'
       ? 'var(--accent)'
       : at.stage === 'JUST_CLOSED'
-      ? at.trade.rMult > 0.12
+      ? at.trade.rMult > 0.10
         ? 'var(--bull)'
         : 'var(--bear)'
       : at.trade.side > 0
@@ -250,7 +250,11 @@ export function MentorPanel({
                         color: 'var(--ink-secondary)',
                       }}
                     >
-                      {at.trade.tradeStyle === 'SCALP' ? '短波 Scalp' : '波段 Swing'}
+                      {at.trade.tradeStyle === 'SCALP'
+                        ? '短波 Scalp'
+                        : at.trade.tp1Px !== undefined
+                        ? '分批波段'
+                        : '波段 Swing'}
                     </span>
                   )}
                   {at && at.stage === 'OPEN' && (at.scaledOut || at.addedOn) && (
@@ -307,7 +311,7 @@ export function MentorPanel({
                     ? fz.kind === 'BARBWIRE'
                       ? '铁丝网重叠 · 手放键盘外'
                       : fz.kind === 'RANGE'
-                      ? '宽幅箱体 · 只盯上下边缘'
+                      ? '宽幅箱体 · 耐心空仓待破'
                       : fz.kind === 'TREND_UP' || fz.kind === 'CHANNEL_UP'
                       ? '多头主导 · 耐心等顺势回调'
                       : '空头主导 · 耐心等反弹遇阻'
@@ -375,13 +379,15 @@ export function MentorPanel({
                       </div>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                        {/* Price Strip: Entry / Stop / Target (+ Exit when closed) */}
+                        {/* Price Strip: Entry / Stop / TP1 (when open) or Target (+ Exit when closed) */}
                         <div
                           className="num-tabular"
                           style={{
                             display: 'grid',
                             gridTemplateColumns:
-                              at.stage === 'JUST_CLOSED' ? 'repeat(4, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
+                              at.stage === 'JUST_CLOSED' || at.trade.tp1Px !== undefined
+                                ? 'repeat(4, minmax(0, 1fr))'
+                                : 'repeat(3, minmax(0, 1fr))',
                             gap: '5px',
                             padding: '7px 9px',
                             borderRadius: '10px',
@@ -393,7 +399,7 @@ export function MentorPanel({
                             <div className="type-meta" style={{ fontSize: '10px', color: 'var(--ink-muted)' }}>
                               开单价
                             </div>
-                            <div style={{ fontSize: '12px', fontWeight: 680, color: 'var(--ink-primary)' }}>
+                            <div style={{ fontSize: '11.5px', fontWeight: 680, color: 'var(--ink-primary)', whiteSpace: 'nowrap' }}>
                               {formatPrice(at.trade.entryPx, digits)}
                             </div>
                           </div>
@@ -403,19 +409,37 @@ export function MentorPanel({
                             </div>
                             <div
                               style={{
-                                fontSize: '12px',
+                                fontSize: '11.5px',
                                 fontWeight: 680,
                                 color: at.trailed ? 'var(--accent)' : 'var(--bear)',
+                                whiteSpace: 'nowrap',
                               }}
                             >
                               {formatPrice(at.liveStopPx, digits)}
                             </div>
                           </div>
+                          {at.stage !== 'JUST_CLOSED' && at.trade.tp1Px !== undefined && (
+                            <div>
+                              <div className="type-meta" style={{ fontSize: '10px', color: 'var(--ink-muted)' }}>
+                                {at.scaledOut ? '已平半' : '一目标半'}
+                              </div>
+                              <div
+                                style={{
+                                  fontSize: '11.5px',
+                                  fontWeight: 680,
+                                  color: at.scaledOut ? 'var(--bull)' : 'var(--accent)',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {formatPrice(at.trade.tp1Px, digits)}
+                              </div>
+                            </div>
+                          )}
                           <div>
                             <div className="type-meta" style={{ fontSize: '10px', color: 'var(--ink-muted)' }}>
-                              目标位
+                              {at.stage !== 'JUST_CLOSED' && at.trade.tp1Px !== undefined ? '远目标' : '目标位'}
                             </div>
-                            <div style={{ fontSize: '12px', fontWeight: 680, color: 'var(--bull)' }}>
+                            <div style={{ fontSize: '11.5px', fontWeight: 680, color: 'var(--bull)', whiteSpace: 'nowrap' }}>
                               {formatPrice(at.trade.targetPx, digits)}
                             </div>
                           </div>
@@ -426,9 +450,10 @@ export function MentorPanel({
                               </div>
                               <div
                                 style={{
-                                  fontSize: '12px',
+                                  fontSize: '11.5px',
                                   fontWeight: 680,
-                                  color: at.trade.rMult > 0.12 ? 'var(--bull)' : 'var(--bear)',
+                                  color: at.trade.rMult > 0.10 ? 'var(--bull)' : 'var(--bear)',
+                                  whiteSpace: 'nowrap',
                                 }}
                               >
                                 {formatPrice(at.trade.exitPx, digits)}
@@ -594,7 +619,7 @@ export function MentorPanel({
                                     color:
                                       at.trade.outcome === 'PREMISE_EXIT' || at.trade.outcome === 'TIME_EXIT'
                                         ? 'var(--accent)'
-                                        : at.trade.rMult > 0.12
+                                        : at.trade.rMult > 0.10
                                         ? 'var(--bull)'
                                         : 'var(--bear)',
                                   }}

@@ -780,7 +780,10 @@ export function CinemaStage({
           bars={bundle.bars}
           latestBubble={latestBubble}
           viewport={viewport}
-          obstacles={[...hotspotsRef.current, ...bubbleObstaclesRef.current]}
+          obstacles={[
+            ...hotspotsRef.current.filter((h) => h.kind !== 'FVG' && h.kind !== 'TRENDLINE'),
+            ...bubbleObstaclesRef.current,
+          ]}
           onSelectBubble={() => {
             const activeTrade = snap.masterState.activeTrade;
             if (activeTrade) {

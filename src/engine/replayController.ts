@@ -258,7 +258,7 @@ function buildLiveDynamicFocusZone(
     note = pick([
       `退后半步看左边这段：价格沿着 20 EMA 稳步抬高高低点（${loStr}–${hiStr}）。通道里追高容易挨回踩，等靠拢均线或前低再看。`,
       '典型的进二退一上涨通道。空头偶尔拉出一两根阴线，但很快又被买盘兜回来。我把视线放在均线附近，等一个干净的 H1 或 H2 回调。',
-      '左侧多头通道有节奏地往上爬。做这种盘面不用急，回调到位时顺势接一段短波或波段，容错率最高。',
+      '左侧多头通道有节奏地往上爬。做这种盘面不用急，回调到位时先锁第一目标、再留半仓走波段，容错率最高。',
     ]);
     criteria = [`左侧 ${winBars}K`, `${above}/${winBars} 站 20EMA 上`, `穿线 ${crosses} 次${openSameGap ? ' · 缺口未补' : ''}`];
   } else if (kind === 'CHANNEL_DOWN') {
@@ -272,9 +272,9 @@ function buildLiveDynamicFocusZone(
   } else {
     label = '左侧震荡箱体';
     note = pick([
-      `把左侧这二十根框起来看：${loStr} 到 ${hiStr} 之间反复穿均线，缺口也留不住。箱体中间三分之一一律不动，只盯上下边缘的反应。`,
-      '这里明显走成了双向震荡：涨上去有人卖，跌下来有人接。在这种背景里，追突破八成吃回拉的亏，不如等价格摸到箱体边界再做高抛低吸。',
-      '影线来回交错，市场暂时没有单边共识。箱体中段安安静静空仓，只有贴近上下沿且出现清晰拒斥时，我才会出手。',
+      `把左侧这二十根框起来看：${loStr} 到 ${hiStr} 之间反复穿均线，缺口也留不住。箱体里最容易左右挨耳光，先安心空仓，等实体有效突破并回踩确认再动手。`,
+      '这里明显走成了双向震荡：涨上去有人卖，跌下来有人接。多数小亏都来自箱体里的手痒——此刻安静等待单边突破，或者等外沿走出大结构反转（楔形/MTR）再考虑。',
+      '影线来回交错，市场暂时没有单边共识。与其在区间里来回磨损，不如把手放回键盘外，把耐心留给下一段干净的顺势波段。',
     ]);
     criteria = [`左侧 ${winBars}K`, `反复穿 20EMA ${crosses} 次`, `箱高约 ${spanBars.toFixed(1)} 根 K 线`];
   }
@@ -428,7 +428,7 @@ export function getCausalFrameSnapshot(
       if (tr.exitIdx <= confirmedCutoff) {
         realizedClosed++;
         realizedNetR += tr.rMult;
-        if (tr.rMult > 0.12) realizedWins++;
+        if (tr.rMult > 0.10) realizedWins++;
         else realizedLosses++;
       }
 
@@ -438,6 +438,10 @@ export function getCausalFrameSnapshot(
 
       if (confirmedCutoff >= tr.signalIdx && cursorIdx <= tr.exitIdx + 4) {
         if (confirmedCutoff < tr.entryIdx) {
+          // Do not overwrite an exact exit-bar JUST_CLOSED celebration/review card with a next-bar STALKING signal
+          if (activeTrade?.stage === 'JUST_CLOSED' && activeTrade.trade.exitIdx === confirmedCutoff) {
+            continue;
+          }
           activeTrade = {
             trade: tr,
             stage: 'STALKING',
@@ -506,7 +510,7 @@ export function getCausalFrameSnapshot(
           };
         } else {
           const closedPos = resolveCausalMasterStopAndR(tr, tr.exitIdx, tr.exitPx);
-          const isWin = tr.rMult > 0.12;
+          const isWin = tr.rMult > 0.10;
           const stageLabel =
             tr.scaleOutEvent && tr.addOnEvent
               ? '滚仓并分批 · 全程收尾'

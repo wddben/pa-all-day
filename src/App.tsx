@@ -576,7 +576,7 @@ export default function App() {
         at.stage === 'STALKING'
           ? 'accent'
           : at.stage === 'JUST_CLOSED'
-          ? tr.rMult > 0.12
+          ? tr.rMult > 0.10
             ? 'bull'
             : 'bear'
           : tr.side > 0
@@ -612,7 +612,7 @@ export default function App() {
               ? `耐心多看 ${tr.waitBars} 根确认跟进，不急着抢第一下。`
               : `在信号 K 极值挂 Stop 单，让市场自己触发。`
             : at.stage === 'OPEN' && at.scaledOut && tr.scaleOutEvent && snap.cursorIdx === tr.scaleOutEvent.idx
-            ? `已先平 ${tr.scaleOutEvent.pct}%（锁定 +${tr.scaleOutEvent.lockedR.toFixed(2)}R），余仓保本损移至 ${tr.scaleOutEvent.newStopPx.toFixed(dg)}，轻装看目标 ${tr.targetPx.toFixed(dg)}。`
+            ? `已平 ${tr.scaleOutEvent.pct}% 锁 +${tr.scaleOutEvent.lockedR.toFixed(2)}R · 保本损 ${tr.scaleOutEvent.newStopPx.toFixed(dg)} → 目标 ${tr.targetPx.toFixed(dg)}`
             : at.stage === 'OPEN' && at.addedOn && tr.addOnEvent && snap.cursorIdx === tr.addOnEvent.idx
             ? `在 ${tr.addOnEvent.price.toFixed(dg)} 顺势滚加 0.5 仓，两笔统一保护损抬至 ${tr.addOnEvent.newStopPx.toFixed(dg)}，总风险锁死。`
             : at.stage === 'OPEN'

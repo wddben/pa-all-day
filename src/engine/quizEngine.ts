@@ -1,10 +1,11 @@
-import type {
-  ActiveReflexPrompt,
-  PAEvent,
-  PAMarketBundle,
-  PARealm,
-  ReflexOption,
-  ReflexQuizKind,
+import {
+  mapMasterSetupToCoreId,
+  type ActiveReflexPrompt,
+  type PAEvent,
+  type PAMarketBundle,
+  type PARealm,
+  type ReflexOption,
+  type ReflexQuizKind,
 } from '../types/schema';
 import type { CausalPAFrameSnapshot } from './replayController';
 
@@ -904,7 +905,7 @@ export function evaluateMasterApprenticePause(
       key: `msync_tr_${bundle.meta.id}_${tr.id}`,
       kind: 'ALWAYS_IN',
       kindLabel: '师徒同频 · 大师正在权衡',
-      coreId: tr.setup === 'MTR_REVERSAL' ? 'reversals' : tr.setup === 'TR_EDGE_BLSHS' ? 'ranges' : 'bar-counting',
+      coreId: mapMasterSetupToCoreId(tr.setup),
       realm: 1,
       barIdx: cursorIdx,
       promptText: '走到这根 K 线了——结合左侧画出的参考区间与 20 EMA，如果此刻由你掌舵，你的第一直觉更倾向？',

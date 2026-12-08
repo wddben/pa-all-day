@@ -142,7 +142,7 @@ export function CinemaBubbleLayer({
       right: cx + candleHalfW,
       top: yTop,
       bottom: yBot,
-      weight: isRecent ? 64 : 36,
+      weight: isRecent ? 420 : 320,
     });
     const ey = viewport.priceToY(bars.ema20[i]);
     if (Number.isFinite(ey)) {
@@ -164,24 +164,25 @@ export function CinemaBubbleLayer({
     h: number;
     ax: number;
     ay: number;
+    compactStrip?: boolean;
   }[] = [];
 
-  const minX = viewport.plotLeft + 10;
-  const maxX = viewport.plotLeft + viewport.plotWidth - 10;
-  const minY = viewport.plotTop + 28;
-  const maxY = Math.max(minY + 120, viewport.plotTop + viewport.plotHeight - 16);
+  const minX = viewport.plotLeft + 8;
+  const maxX = viewport.plotLeft + viewport.plotWidth - 6;
+  const minY = viewport.plotTop + 10;
+  const maxY = Math.max(minY + 120, viewport.plotTop + viewport.plotHeight - 12);
   const maxAvailH = Math.max(120, maxY - minY - 6);
 
   // Model the floating playback dock as a real centered obstacle (not a full-width dead zone!)
   // so bottom-left & bottom-right open sky stay usable on compact iPad charts.
   const plotMidX = viewport.plotLeft + viewport.plotWidth * 0.5;
-  const dockHalfW = Math.min(205, viewport.plotWidth * 0.34);
+  const dockHalfW = Math.min(172, viewport.plotWidth * 0.28);
   const dockBox =
     viewport.width >= 768
       ? {
           left: plotMidX - dockHalfW,
           right: plotMidX + dockHalfW,
-          top: viewport.plotTop + viewport.plotHeight - 98,
+          top: viewport.plotTop + viewport.plotHeight - 94,
           bottom: viewport.plotTop + viewport.plotHeight + 4,
         }
       : null;
@@ -193,85 +194,172 @@ export function CinemaBubbleLayer({
     bottom: viewport.plotTop + 34,
   };
 
+  const compactBubbleText = (raw: string, maxChars = 54): string => {
+    const clean = raw.trim();
+    if (clean.length <= maxChars) return clean;
+    const firstEnd = clean.search(/[。！？]/);
+    if (firstEnd >= 16 && firstEnd + 1 <= maxChars + 8) {
+      return clean.slice(0, firstEnd + 1);
+    }
+    return `${clean.slice(0, maxChars - 1)}…`;
+  };
+
   for (const item of bubbles) {
     if (item.barIdx < viewport.startIdx || item.barIdx > viewport.endIdx) continue;
+    const displayText = compactBubbleText(item.text, 52);
+    const displayWatch = item.watchNext ? compactBubbleText(item.watchNext, 44) : undefined;
     const ax = viewport.indexToX(item.barIdx);
     const ay = viewport.priceToY(item.price);
-    const bw =
+    const baseBw =
       viewport.width >= 768
         ? viewport.plotWidth < 680
-          ? Math.min(242, Math.max(216, viewport.plotWidth * 0.38))
+          ? Math.min(234, Math.max(206, viewport.plotWidth * 0.35))
           : viewport.plotWidth < 800
-          ? Math.min(264, Math.max(232, viewport.plotWidth * 0.35))
-          : Math.min(292, Math.max(252, viewport.plotWidth * 0.33))
-        : Math.min(280, Math.max(228, viewport.plotWidth - 28));
-    // Generous height modeling (+18px safety cushion) so actual rendered bottom NEVER exceeds collision box!
-    const charsPerLine = Math.max(11, Math.floor((bw - 26) / 12.6));
-    const watchCharsPerLine = Math.max(10, Math.floor((bw - 44) / 12.2));
-    const textLines = Math.max(1, Math.ceil(item.text.length / charsPerLine));
-    const watchLines = item.watchNext ? Math.max(1, Math.ceil(item.watchNext.length / watchCharsPerLine)) : 0;
-    const bh = Math.min(maxAvailH, 66 + textLines * 20.5 + (item.watchNext ? 30 + watchLines * 19.5 : 0));
-
-    // Fine 9x8 open-sky candidate sweep + anchor neighborhood so bubbles ALWAYS find zero-overlap pockets!
-    const spanX = Math.max(1, maxX - bw - minX);
-    const spanY = Math.max(1, maxY - bh - minY);
-    const candidates: [number, number][] = [
-      [ax - bw - 34, ay - bh - 26],
-      [ax - bw - 34, ay + 28],
-      [ax - bw * 0.5, ay - bh - 44],
-      [ax - bw * 0.5, ay + 44],
-      [ax + 26, ay - bh - 26],
-      [ax + 26, ay + 28],
-    ];
-    for (let gx = 0; gx <= 8; gx++) {
-      for (let gy = 0; gy <= 7; gy++) {
-        candidates.push([minX + (spanX * gx) / 8, minY + (spanY * gy) / 7]);
-      }
-    }
+          ? Math.min(244, Math.max(212, viewport.plotWidth * 0.33))
+          : Math.min(272, Math.max(236, viewport.plotWidth * 0.31))
+        : Math.min(264, Math.max(216, viewport.plotWidth - 28));
+    // Try standard width + sleek pocket widths (206px, 190px) so open-sky corners ALWAYS fit with ZERO candle/pill overlap!
+    const widthChoices = viewport.width >= 768 && baseBw > 214 ? [baseBw, 206, 190] : [baseBw];
 
     let bestPos: [number, number] = [
-      Math.max(minX, Math.min(maxX - bw, minX + 4)),
-      Math.max(minY, Math.min(maxY - bh, minY + 4)),
+      Math.max(minX, Math.min(maxX - baseBw, minX + 4)),
+      Math.max(minY, Math.min(maxY - 110, minY + 4)),
     ];
+    let bestBw = baseBw;
+    let bestBh = 110;
     let bestCost = Infinity;
+    let bestHardOverlap = Infinity;
 
-    for (const [rx, ry] of candidates) {
-      const left = Math.max(minX, Math.min(maxX - bw, rx));
-      const top = Math.max(minY, Math.min(maxY - bh, ry));
+    const evalRect = (left: number, top: number, bw: number, bh: number, widthPenalty: number) => {
       const box = { left, top, right: left + bw, bottom: top + bh };
-
       const nearestX = Math.max(left, Math.min(left + bw, ax));
       const nearestY = Math.max(top, Math.min(top + bh, ay));
       const edgeDist = Math.hypot(nearestX - ax, nearestY - ay);
-      // Tiny proximity tie-breaker ONLY — avoiding candles, labels & dock is 100x higher priority!
-      let cost = edgeDist * 0.35;
+      let cost = edgeDist * 0.35 + widthPenalty;
+      let hardOverlap = 0;
 
       const targetBox = { left: ax - 24, right: ax + 24, top: ay - 38, bottom: ay + 38 };
-      cost += overlapArea(box, targetBox) * 120;
-      cost += overlapArea(box, titleBox) * 140;
+      const tOv = overlapArea(box, targetBox);
+      cost += tOv * 180;
+      hardOverlap += tOv;
+      const ttlOv = overlapArea(box, titleBox);
+      cost += ttlOv * 200;
+      hardOverlap += ttlOv;
       if (dockBox) {
-        cost += overlapArea(box, dockBox) * 160;
+        const dOv = overlapArea(box, dockBox);
+        cost += dOv * 240;
+        hardOverlap += dOv;
       }
-
       for (const cb of candleBoxes) {
-        cost += overlapArea(box, cb) * cb.weight;
+        const ov = overlapArea(box, cb);
+        cost += ov * cb.weight;
+        if (cb.weight >= 100) hardOverlap += ov;
       }
       for (const ob of obstacles) {
-        cost +=
-          overlapArea(box, {
-            left: ob.x - 10,
-            top: ob.y - 10,
-            right: ob.x + ob.w + 10,
-            bottom: ob.y + ob.h + 10,
-          }) * 95;
+        const ov = overlapArea(box, {
+          left: ob.x - 6,
+          top: ob.y - 6,
+          right: ob.x + ob.w + 6,
+          bottom: ob.y + ob.h + 6,
+        });
+        cost += ov * 240;
+        hardOverlap += ov;
       }
-      if (cost < bestCost) {
-        bestCost = cost;
-        bestPos = [left, top];
+      return { cost, hardOverlap };
+    };
+
+    for (const bw of widthChoices) {
+      const charsPerLine = Math.max(9, Math.floor((bw - 24) / 12.4));
+      const watchCharsPerLine = Math.max(9, Math.floor((bw - 42) / 12.0));
+      const textLines = Math.max(1, Math.ceil(displayText.length / charsPerLine));
+      const watchLines = displayWatch ? Math.max(1, Math.ceil(displayWatch.length / watchCharsPerLine)) : 0;
+      const bh = Math.min(maxAvailH, 64 + textLines * 20.5 + (displayWatch ? 28 + watchLines * 19.5 : 0));
+
+      const spanX = Math.max(1, maxX - bw - minX);
+      const spanY = Math.max(1, maxY - bh - minY);
+      const candidates: [number, number][] = [
+        [maxX - bw, minY],
+        [minX, maxY - bh],
+        [minX, minY + 36],
+        [ax - bw - 34, ay - bh - 26],
+        [ax - bw - 34, ay + 28],
+        [ax + 26, ay - bh - 26],
+        [ax + 26, ay + 28],
+      ];
+      for (let gx = 0; gx <= 12; gx++) {
+        for (let gy = 0; gy <= 10; gy++) {
+          candidates.push([minX + (spanX * gx) / 12, minY + (spanY * gy) / 10]);
+        }
+      }
+
+      const wPen = bw < baseBw ? (bw <= 192 ? 220 : 120) : 0;
+      for (const [rx, ry] of candidates) {
+        const left = Math.max(minX, Math.min(maxX - bw, rx));
+        const top = Math.max(minY, Math.min(maxY - bh, ry));
+        const { cost, hardOverlap } = evalRect(left, top, bw, bh, wPen);
+        if (cost < bestCost) {
+          bestCost = cost;
+          bestHardOverlap = hardOverlap;
+          bestPos = [left, top];
+          bestBw = bw;
+          bestBh = bh;
+        }
       }
     }
 
-    placed.push({ item, left: bestPos[0], top: bestPos[1], w: bw, h: bh, ax, ay });
+    // Zero-Occlusion Guarantee: if even the narrowest full bubble would overlap candles or trade pills,
+    // gracefully condense into a sleek 48px whisper banner (full monologue is already visible in MentorPanel!)
+    let compactStrip = false;
+    if (bestHardOverlap > 60) {
+      const stripW = Math.min(300, Math.max(200, viewport.plotWidth * 0.4));
+      const stripH = 52;
+      const spanX = Math.max(1, maxX - stripW - minX);
+      const spanY = Math.max(1, maxY - stripH - minY);
+      let sBestCost = Infinity;
+      let sBestHard = Infinity;
+      let sBestPos: [number, number] = [maxX - stripW, minY];
+      const stripCands: [number, number][] = [
+        [maxX - stripW, minY],
+        [minX + 142, minY],
+        [minX, maxY - stripH],
+        [maxX - stripW, maxY - stripH],
+      ];
+      for (let gx = 0; gx <= 12; gx++) {
+        for (let gy = 0; gy <= 10; gy++) {
+          stripCands.push([minX + (spanX * gx) / 12, minY + (spanY * gy) / 10]);
+        }
+      }
+      for (const [rx, ry] of stripCands) {
+        const left = Math.max(minX, Math.min(maxX - stripW, rx));
+        const top = Math.max(minY, Math.min(maxY - stripH, ry));
+        const { cost, hardOverlap } = evalRect(left, top, stripW, stripH, 0);
+        if (cost < sBestCost) {
+          sBestCost = cost;
+          sBestHard = hardOverlap;
+          sBestPos = [left, top];
+        }
+      }
+      if (sBestHard <= 40) {
+        compactStrip = true;
+        bestPos = sBestPos;
+        bestBw = stripW;
+        bestBh = stripH;
+      } else {
+        // Ultra-dense frame where even a 52px banner would touch candles: quietly defer to right MentorPanel!
+        continue;
+      }
+    }
+
+    placed.push({
+      item: { ...item, text: displayText, watchNext: displayWatch },
+      left: bestPos[0],
+      top: bestPos[1],
+      w: bestBw,
+      h: bestBh,
+      ax,
+      ay,
+      compactStrip,
+    });
   }
 
   if (placed.length === 0) return null;
@@ -305,7 +393,7 @@ export function CinemaBubbleLayer({
         })}
       </svg>
 
-      {placed.map(({ item, left, top, w }) => {
+      {placed.map(({ item, left, top, w, compactStrip }) => {
         const col = toneColor(item.tone);
         const soft = toneSoft(item.tone);
         const fade = item.elapsedMs > item.ttlMs - 900 ? Math.max(0.15, (item.ttlMs - item.elapsedMs) / 900) : 1;
@@ -330,12 +418,12 @@ export function CinemaBubbleLayer({
               backdropFilter: 'blur(22px) saturate(1.15)',
               WebkitBackdropFilter: 'blur(22px) saturate(1.15)',
               border: '1px solid var(--border-hairline)',
-              borderRadius: '13px',
-              padding: '10px 12px',
+              borderRadius: compactStrip ? '11px' : '13px',
+              padding: compactStrip ? '7px 10px' : '10px 12px',
               boxShadow: 'var(--shadow-card)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '6px',
+              gap: compactStrip ? '3px' : '6px',
             }}
           >
             {item.badge && (
@@ -352,7 +440,7 @@ export function CinemaBubbleLayer({
                   style={{
                     color: 'var(--ink-primary)',
                     fontWeight: 680,
-                    fontSize: '12px',
+                    fontSize: compactStrip ? '11.5px' : '12px',
                     lineHeight: 1.3,
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -374,43 +462,61 @@ export function CinemaBubbleLayer({
                 <ChevronRight size={13} style={{ color: 'var(--ink-muted)', opacity: 0.7, flexShrink: 0 }} />
               </div>
             )}
-            <div
-              className="type-meta"
-              style={{
-                color: 'var(--ink-secondary)',
-                lineHeight: 1.54,
-                fontSize: '12px',
-                whiteSpace: 'normal',
-                wordBreak: 'break-word',
-              }}
-            >
-              {item.text}
-            </div>
-            {item.watchNext && (
+            {compactStrip ? (
               <div
                 className="type-meta"
                 style={{
-                  color: 'var(--ink-primary)',
-                  lineHeight: 1.48,
+                  color: 'var(--ink-secondary)',
+                  lineHeight: 1.38,
                   fontSize: '11.5px',
-                  padding: '6px 8px',
-                  borderRadius: '8px',
-                  backgroundColor: 'var(--bg-surface)',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '5px',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
                 }}
               >
-                <span style={{ color: col, fontWeight: 700, flexShrink: 0 }}>→</span>
-                <span
+                {item.watchNext ?? item.text}
+              </div>
+            ) : (
+              <>
+                <div
+                  className="type-meta"
                   style={{
+                    color: 'var(--ink-secondary)',
+                    lineHeight: 1.54,
+                    fontSize: '12px',
                     whiteSpace: 'normal',
                     wordBreak: 'break-word',
                   }}
                 >
-                  {item.watchNext}
-                </span>
-              </div>
+                  {item.text}
+                </div>
+                {item.watchNext && (
+                  <div
+                    className="type-meta"
+                    style={{
+                      color: 'var(--ink-primary)',
+                      lineHeight: 1.48,
+                      fontSize: '11.5px',
+                      padding: '6px 8px',
+                      borderRadius: '8px',
+                      backgroundColor: 'var(--bg-surface)',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '5px',
+                    }}
+                  >
+                    <span style={{ color: col, fontWeight: 700, flexShrink: 0 }}>→</span>
+                    <span
+                      style={{
+                        whiteSpace: 'normal',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {item.watchNext}
+                    </span>
+                  </div>
+                )}
+              </>
             )}
           </button>
         );

@@ -1,12 +1,13 @@
-import type {
-  MasterSkippedNote,
-  MasterTrade,
-  PAEvent,
-  PAFvgZone,
-  PAMarketBundle,
-  PAMeasuredMove,
-  PASwingEvent,
-  PATrendline,
+import {
+  mapMasterSetupToCoreId,
+  type MasterSkippedNote,
+  type MasterTrade,
+  type PAEvent,
+  type PAFvgZone,
+  type PAMarketBundle,
+  type PAMeasuredMove,
+  type PASwingEvent,
+  type PATrendline,
 } from '../types/schema';
 import { PA_EVENT_SCRIPTS } from '../content/paNarratives';
 import { formatPrice } from '../engine/commentaryComposer';
@@ -417,7 +418,7 @@ export function buildPATeachingCard(
     const scaledOut = pos.scaledOut;
     const addedOn = pos.addedOn;
     const liveStop = pos.liveStopPx;
-    const isWin = tr.rMult > 0.12;
+    const isWin = tr.rMult > 0.10;
     const orderText =
       tr.orderStyle === 'WAIT_CONFIRM'
         ? `多看 ${tr.waitBars} 根确认后入场`
@@ -425,7 +426,8 @@ export function buildPATeachingCard(
         ? '强跟进直接顺势切入'
         : '信号 K 极值 Stop 单触发';
 
-    const styleLabel = tr.tradeStyle === 'SCALP' ? '短波 Scalp' : '波段 Swing';
+    const styleLabel =
+      tr.tradeStyle === 'SCALP' ? '短波 Scalp' : tr.tp1Px !== undefined ? '分批波段' : '波段 Swing';
     const stopLabel = addedOn ? '统一保护损' : scaledOut ? '保本保护损' : trailed ? '移损保护' : '结构止损';
 
     const metrics: { label: string; value: string }[] = entered
@@ -539,7 +541,7 @@ export function buildPATeachingCard(
       howToUse: entered ? tr.entryNote : tr.stalkNote,
       pitfall: closed ? tr.reviewNote : '交易推进中，紧盯结构前提与价格真实反应。',
       bookRef: `大师关注区：${tr.focusRange.label}（#${tr.focusRange.startIdx}–#${tr.focusRange.endIdx}）`,
-      coreId: tr.setup === 'MTR_REVERSAL' ? 'reversals' : tr.setup === 'TR_EDGE_BLSHS' ? 'ranges' : tr.setup === 'GAP_HOLD' ? 'gaps' : 'bar-counting',
+      coreId: mapMasterSetupToCoreId(tr.setup),
       anchorX: hs.anchorX,
       anchorY: hs.anchorY,
     };

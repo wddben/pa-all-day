@@ -1,4 +1,4 @@
-import type { PAMarketBundle, PARealm, ThemeId, TimeframeCode } from '../types/schema';
+import type { PAMarketBundle, PAMeasuredMove, PARealm, ThemeId, TimeframeCode } from '../types/schema';
 import { resolveCausalMasterStopAndR, type CausalPAFrameSnapshot } from '../engine/replayController';
 import { formatPrice } from '../engine/commentaryComposer';
 import { simulateLiveBarAtProgress, type LiveBarSnapshot } from './liveBarSim';
@@ -425,6 +425,13 @@ export function renderPACandlestickFrame(
   const hotspots: PAChartHotspot[] = [];
   const bubbleObstacles: { x: number; y: number; w: number; h: number }[] = [];
   const placer = new LabelPlacer();
+  if (!isCompact) {
+    const dockMidX = plotLeft + plotWidth * 0.5;
+    const dockHalfW = Math.min(212, plotWidth * 0.36);
+    placer.reserve(dockMidX - dockHalfW, plotTop + plotHeight - 96, dockHalfW * 2, 100);
+  }
+  const deferredMagnetLabels: { y: number; lbl: string; col: string; x?: number }[] = [];
+  const deferredMmLabels: { x2: number; yT: number; col: string; text: string; mm: PAMeasuredMove; hsId: string }[] = [];
 
   ctx.save();
   ctx.scale(dpr, dpr);
@@ -643,23 +650,13 @@ export function renderPACandlestickFrame(
           ctx.lineTo(x2, y);
           ctx.stroke();
           if (x2 - x1 > 52) {
-            ctx.setLineDash([]);
             const gw = 44;
             const gx =
               x2 + gw + 10 <= plotLeft + plotWidth
                 ? x2 + 6
                 : Math.min(plotLeft + plotWidth - gw - 4, Math.max(plotLeft + 4, x1 + 4));
             const gy = g.side > 0 ? y + 2 : y - 15;
-            ctx.fillStyle = pal.bgCanvas;
-            ctx.globalAlpha = 0.85;
-            drawRoundedRect(ctx, gx, gy, gw, 13, 3);
-            ctx.fill();
-            ctx.globalAlpha = 0.78;
-            ctx.fillStyle = col;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('突破缺口', gx + gw * 0.5, gy + 6.5);
-            placer.reserve(gx - 2, gy - 2, gw + 4, 17);
+            deferredMagnetLabels.push({ y: gy + 15, lbl: '突破缺口', col, x: gx });
           }
         }
         ctx.restore();
@@ -740,7 +737,10 @@ export function renderPACandlestickFrame(
         ctx.font = '600 10px Inter, sans-serif';
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
-        ctx.fillText(z.isMeasuringGap ? '缺口/FVG' : isMitigated ? 'FVG(已回补)' : 'FVG', x2 - 4, yMid);
+        const fvgLbl = z.isMeasuringGap ? '缺口/FVG' : isMitigated ? 'FVG(已回补)' : 'FVG';
+        const fvgW = Math.ceil(ctx.measureText(fvgLbl).width) + 6;
+        ctx.fillText(fvgLbl, x2 - 4, yMid);
+        placer.reserve(x2 - fvgW - 2, yMid - 8, fvgW + 4, 16);
       }
       ctx.restore();
 
@@ -760,7 +760,7 @@ export function renderPACandlestickFrame(
       });
     }
 
-    // 4b. Day Magnets (PDH / PDL / Day Open) — Realm >= 4
+    // 4b. Day Magnets (PDH / PDL / Day Open) — Realm >= 4 (labels deferred AFTER candlesticks!)
     if (snap.todayMagnet && effectiveRealm >= 4) {
       const isLight = theme === 'gallery' || theme === 'paper';
       const openCol = isLight ? '#8C5A08' : pal.accent;
@@ -770,7 +770,6 @@ export function renderPACandlestickFrame(
         [snap.todayMagnet.dayOpen, '今开', openCol],
       ];
       ctx.save();
-      ctx.font = '600 11px Inter, sans-serif';
       for (const [px, lbl, col] of mLines) {
         const y = priceToY(px);
         if (y < plotTop + 18 || y > plotTop + plotHeight - 14) continue;
@@ -782,11 +781,7 @@ export function renderPACandlestickFrame(
         ctx.moveTo(plotLeft, Math.floor(y) + 0.5);
         ctx.lineTo(plotLeft + plotWidth, Math.floor(y) + 0.5);
         ctx.stroke();
-
-        ctx.globalAlpha = isLight ? 0.92 : 0.78;
-        ctx.fillStyle = col;
-        ctx.textAlign = 'left';
-        ctx.fillText(lbl, plotLeft + 6, y - 8);
+        deferredMagnetLabels.push({ y, lbl, col });
       }
       ctx.restore();
     }
@@ -834,8 +829,14 @@ export function renderPACandlestickFrame(
       });
     }
 
-    // 4d. Measured Move Projections — Realm >= 4
+    // 4d. Measured Move Projections — Realm >= 4 (dashed line in background; label pill deferred AFTER candlesticks!)
+    const activeTradeHasOwnMm = Boolean(
+      snap.masterState.activeTrade &&
+        snap.masterState.activeTrade.stage !== 'STALKING' &&
+        snap.masterState.activeTrade.trade.mmGuide,
+    );
     for (const mm of snap.activeMeasuredMoves) {
+      if (activeTradeHasOwnMm) continue;
       const yT = priceToY(mm.targetPx);
       if (yT < plotTop + 26 || yT > plotTop + plotHeight - 24) continue;
       const x1 = Math.max(plotLeft, indexToX(mm.cIdx));
@@ -846,38 +847,22 @@ export function renderPACandlestickFrame(
 
       ctx.save();
       ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.62;
+      ctx.globalAlpha = 0.58;
       ctx.lineWidth = 1.2;
       ctx.setLineDash([2, 4]);
       ctx.beginPath();
       ctx.moveTo(x1, Math.floor(yT) + 0.5);
       ctx.lineTo(x2, Math.floor(yT) + 0.5);
       ctx.stroke();
-
-      ctx.font = '600 11px Inter, sans-serif';
-      ctx.fillStyle = col;
-      ctx.globalAlpha = 0.9;
-      ctx.textAlign = 'right';
-      const mmText = `MM ${mm.side > 0 ? '↑' : '↓'} ${formatPrice(mm.targetPx, meta.digits)}`;
-      const mmW = Math.ceil(ctx.measureText(mmText).width) + 8;
-      ctx.fillText(mmText, x2, yT - 8);
       ctx.restore();
 
-      placer.reserve(x2 - mmW, yT - 17, mmW + 2, 18);
-
-      hotspots.push({
-        id: hsId,
-        kind: 'MM',
-        priority: 4,
-        x: x2 - mmW,
-        y: yT - 17,
-        w: mmW,
-        h: 20,
-        anchorX: x2 - 40,
-        anchorY: yT,
-        tone: mm.side > 0 ? 'bull' : 'bear',
-        shortTitle: '等距运动目标 MM',
+      deferredMmLabels.push({
+        x2,
+        yT,
+        col,
+        text: `MM ${mm.side > 0 ? '↑' : '↓'} ${formatPrice(mm.targetPx, meta.digits)}`,
         mm,
+        hsId,
       });
     }
   }
@@ -912,12 +897,20 @@ export function renderPACandlestickFrame(
       ctx.stroke();
       if (endLabel && lastY >= plotTop + 12 && lastY <= plotTop + plotHeight - 12) {
         ctx.font = '600 10px Inter, -apple-system, sans-serif';
-        ctx.fillStyle = color;
-        ctx.globalAlpha = Math.min(1, alpha + 0.08);
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        const lx = Math.min(plotLeft + plotWidth - 28, lastX + Math.max(10, candleWidth * 0.95));
-        ctx.fillText(endLabel, lx, lastY);
+        const ew = Math.ceil(ctx.measureText(endLabel).width) + 6;
+        const lx = Math.min(plotLeft + plotWidth - ew - 2, lastX + Math.max(10, candleWidth * 0.95));
+        const ePos = placer.place(lx, lastY - 7, ew, 14, plotTop + 8, plotTop + plotHeight - 16, 'up');
+        if (ePos.clean) {
+          ctx.fillStyle = pal.bgCanvas;
+          ctx.globalAlpha = 0.86;
+          drawRoundedRect(ctx, ePos.x, ePos.y, ew, 14, 3);
+          ctx.fill();
+          ctx.fillStyle = color;
+          ctx.globalAlpha = Math.min(1, alpha + 0.08);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(endLabel, ePos.x + ew * 0.5, ePos.y + 7);
+        }
       } else if (endLabel === '200' && Number.isFinite(arr[endIdx]) && arr[endIdx] > 0) {
         // When 200 EMA is toggled ON but outside current Y-zoom, show a subtle edge compass indicator
         const isAbove = arr[endIdx] > targetMax;
@@ -1003,7 +996,7 @@ export function renderPACandlestickFrame(
         const liveStop = posNow.liveStopPx;
         const isLong = tr.side > 0;
         const tradeCol = isLong ? pal.bull : pal.bear;
-        const isWin = tr.rMult > 0.12;
+        const isWin = tr.rMult > 0.10;
         const resCol = isWin ? pal.bull : pal.bear;
 
         // Wait 1-2 bars signal observation anchor & gentle arc to entry bar
@@ -1038,7 +1031,15 @@ export function renderPACandlestickFrame(
             const lbl = `大师观察 · 等确认`;
             ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
             const tw = Math.ceil(ctx.measureText(lbl).width) + 12;
-            const pos = placer.place(sx - tw * 0.5, isLong ? sy + 8 : sy - 26, tw, 19, plotTop + 10, plotTop + plotHeight - 54, isLong ? 'down' : 'up');
+            const pos = placer.place(
+              Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, sx - tw * 0.5)),
+              isLong ? sy + 8 : sy - 26,
+              tw,
+              19,
+              plotTop + 10,
+              plotTop + plotHeight - 54,
+              isLong ? 'down' : 'up',
+            );
             ctx.fillStyle = pal.bgSurface;
             ctx.globalAlpha = 0.94;
             drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
@@ -1074,7 +1075,15 @@ export function renderPACandlestickFrame(
           ctx.save();
           ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
           const tw = Math.ceil(ctx.measureText(lbl).width) + 12;
-          const pos = placer.place(sx - tw * 0.5, isLong ? sy + 4 : sy - 22, tw, 19, plotTop + 10, plotTop + plotHeight - 54, isLong ? 'down' : 'up');
+          const pos = placer.place(
+            Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, sx - tw * 0.5)),
+            isLong ? sy + 4 : sy - 22,
+            tw,
+            19,
+            plotTop + 10,
+            plotTop + plotHeight - 54,
+            isLong ? 'down' : 'up',
+          );
           ctx.fillStyle = pal.bgSurface;
           ctx.globalAlpha = 0.94;
           drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
@@ -1258,7 +1267,7 @@ export function renderPACandlestickFrame(
           ctx.save();
           ctx.font = '600 10px Inter, "PingFang SC", sans-serif';
           ctx.textAlign = 'right';
-          // Live R floating pill FIRST (reserved in placer & bubbleObstacles so Stop label NEVER collides!)
+          // Live R floating pill FIRST — placed clear to the right of the live candle & reserved in placer!
           const liveR = posNow.liveR;
           const livePrefix = scaledOut
             ? '余仓'
@@ -1269,8 +1278,12 @@ export function renderPACandlestickFrame(
             : '持空';
           const liveLbl = `${livePrefix} ${liveR >= 0 ? '+' : ''}${liveR.toFixed(2)}R`;
           const lw = Math.ceil(ctx.measureText(liveLbl).width) + 12;
-          const lx = Math.min(plotLeft + plotWidth - lw - 4, Math.max(plotLeft + 4, Math.max(xStart + 2, xEnd - lw)));
-          const ly = Math.max(plotTop + 10, Math.min(plotTop + plotHeight - 30, yEn - 10));
+          const liveCandleClearX = indexToX(snap.cursorIdx) + Math.max(candleWidth * 0.65 + 7, 13);
+          const rawLx = Math.min(plotLeft + plotWidth - lw - 4, Math.max(plotLeft + 4, Math.max(liveCandleClearX, xEnd - lw)));
+          const rawLy = Math.max(plotTop + 10, Math.min(plotTop + plotHeight - 30, yEn - 10));
+          const livePos = placer.place(rawLx, rawLy, lw, 19, plotTop + 10, plotTop + plotHeight - 28, isLong ? 'up' : 'down');
+          const lx = livePos.x;
+          const ly = livePos.y;
           placer.reserve(lx - 3, ly - 3, lw + 6, 25);
           bubbleObstacles.push({ x: lx - 3, y: ly - 3, w: lw + 6, h: 25 });
 
@@ -1284,7 +1297,7 @@ export function renderPACandlestickFrame(
             ctx.lineTo(xEnd, yEn);
             ctx.stroke();
           }
-          // Stop line (placed via placer so BE stop never collides with Live R pill, and registered as bubble obstacle!)
+          // Stop line (stays anchored to ySt! Shifts horizontally left of Live R when BE stop ≈ entryPx!)
           if (ySt >= plotTop + 14 && ySt <= plotTop + plotHeight - 18) {
             ctx.strokeStyle = trailed ? pal.accent : pal.bear;
             ctx.globalAlpha = 0.78;
@@ -1299,19 +1312,35 @@ export function renderPACandlestickFrame(
               addedOn ? '统一保护损' : scaledOut ? '保本保护损' : trailed ? '移损保护' : '结构止损'
             } ${formatPrice(liveStop, meta.digits)}`;
             const stW = Math.ceil(ctx.measureText(stText).width) + 10;
-            const rawStX = Math.min(plotLeft + plotWidth - stW - 4, Math.max(plotLeft + 4, xEnd - stW));
-            const rawStY = Math.min(plotTop + plotHeight - 22, Math.max(plotTop + 10, isLong ? ySt + 4 : ySt - 18));
-            const stPos = placer.place(rawStX, rawStY, stW, 16, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
-            ctx.fillStyle = pal.bgCanvas;
-            ctx.globalAlpha = 0.94;
-            drawRoundedRect(ctx, stPos.x, stPos.y, stW, 16, 4);
-            ctx.fill();
-            ctx.globalAlpha = 0.96;
-            ctx.fillStyle = trailed ? pal.accent : pal.bear;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(stText, stPos.x + stW * 0.5, stPos.y + 8);
-            bubbleObstacles.push({ x: stPos.x - 3, y: stPos.y - 3, w: stW + 6, h: 22 });
+            const nearEntry = Math.abs(ySt - yEn) < 22;
+            const rawStX = nearEntry
+              ? Math.max(plotLeft + 4, lx - stW - 8)
+              : Math.min(plotLeft + plotWidth - stW - 4, Math.max(plotLeft + 4, xEnd - stW));
+            const rawStY = Math.min(plotTop + plotHeight - 22, Math.max(plotTop + 10, isLong ? ySt + 5 : ySt - 20));
+            let stPos = placer.place(rawStX, rawStY, stW, 16, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
+            if (!stPos.clean || Math.abs(stPos.y - rawStY) > 14) {
+              const leftStX = Math.max(plotLeft + 4, lx - stW - 8);
+              const altSt = placer.place(leftStX, rawStY, stW, 16, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
+              if (altSt.clean && Math.abs(altSt.y - rawStY) <= 14) {
+                stPos = altSt;
+              } else {
+                const farLeftX = Math.max(plotLeft + 4, xStart + 4);
+                const altSt2 = placer.place(farLeftX, rawStY, stW, 16, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
+                if (altSt2.clean && Math.abs(altSt2.y - rawStY) <= 16) stPos = altSt2;
+              }
+            }
+            if (Math.abs(stPos.y - rawStY) <= 20) {
+              ctx.fillStyle = pal.bgCanvas;
+              ctx.globalAlpha = 0.94;
+              drawRoundedRect(ctx, stPos.x, stPos.y, stW, 16, 4);
+              ctx.fill();
+              ctx.globalAlpha = 0.96;
+              ctx.fillStyle = trailed ? pal.accent : pal.bear;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(stText, stPos.x + stW * 0.5, stPos.y + 8);
+              bubbleObstacles.push({ x: stPos.x - 3, y: stPos.y - 3, w: stW + 6, h: 22 });
+            }
           }
           // Target line (or subtle edge compass if slightly above/below current Y-zoom; includes TP1 if TP1 also off-screen!)
           const yTp1Raw = tr.tp1Px !== undefined ? Math.floor(priceToY(tr.tp1Px)) + 0.5 : null;
@@ -1359,12 +1388,12 @@ export function renderPACandlestickFrame(
           } else {
             const isAbove = yTg < plotTop + 26;
             const tgText =
-              tr.tp1Px !== undefined && !scaledOut && !tp1InView
+              !isCompact && tr.tp1Px !== undefined && !scaledOut && !tp1InView
                 ? `一目标减半 ${formatPrice(tr.tp1Px, meta.digits)} · 终 ${formatPrice(tr.targetPx, meta.digits)} ${isAbove ? '↑' : '↓'}`
                 : `目标 ${isAbove ? '↑' : '↓'} ${formatPrice(tr.targetPx, meta.digits)}`;
             const tgW = Math.ceil(ctx.measureText(tgText).width) + 12;
             const tgX = Math.max(plotLeft + 4, plotLeft + plotWidth - tgW - 6);
-            const tgY = isAbove ? plotTop + 12 : plotTop + plotHeight - (isCompact ? 26 : 82);
+            const tgY = isAbove ? (isCompact ? plotTop + 24 : plotTop + 12) : plotTop + plotHeight - (isCompact ? 26 : 82);
             const tgBoundBot = plotTop + plotHeight - (isCompact ? 26 : 82);
             let tgPos = placer.place(tgX, tgY, tgW, 16, plotTop + 10, tgBoundBot, isAbove ? 'down' : 'up');
             if (!tgPos.clean || (isAbove && tgPos.y > plotTop + 56)) {
@@ -1384,20 +1413,22 @@ export function renderPACandlestickFrame(
                 }
               }
             }
-            ctx.fillStyle = pal.bgSurface;
-            ctx.globalAlpha = 0.94;
-            drawRoundedRect(ctx, tgPos.x, tgPos.y, tgW, 16, 5);
-            ctx.fill();
-            ctx.strokeStyle = pal.bull;
-            ctx.globalAlpha = 0.65;
-            ctx.lineWidth = 1;
-            ctx.stroke();
-            ctx.globalAlpha = 0.96;
-            ctx.fillStyle = pal.bull;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(tgText, tgPos.x + tgW * 0.5, tgPos.y + 8);
-            bubbleObstacles.push({ x: tgPos.x - 2, y: tgPos.y - 2, w: tgW + 4, h: 20 });
+            if (tgPos.clean || !isCompact) {
+              ctx.fillStyle = pal.bgSurface;
+              ctx.globalAlpha = 0.94;
+              drawRoundedRect(ctx, tgPos.x, tgPos.y, tgW, 16, 5);
+              ctx.fill();
+              ctx.strokeStyle = pal.bull;
+              ctx.globalAlpha = 0.65;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              ctx.globalAlpha = 0.96;
+              ctx.fillStyle = pal.bull;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(tgText, tgPos.x + tgW * 0.5, tgPos.y + 8);
+              bubbleObstacles.push({ x: tgPos.x - 2, y: tgPos.y - 2, w: tgW + 4, h: 20 });
+            }
           }
           // Planned First Partial Target (TP1) dotted guide while open & in view
           if (tp1InView && tr.tp1Px !== undefined && yTp1Raw !== null) {
@@ -1413,9 +1444,18 @@ export function renderPACandlestickFrame(
             const tp1Lbl = `一目标减半 ${formatPrice(tr.tp1Px, meta.digits)}`;
             const t1w = Math.ceil(ctx.measureText(tp1Lbl).width) + 10;
             const t1x = Math.min(plotLeft + plotWidth - t1w - 4, Math.max(plotLeft + 4, xEnd - t1w));
-            const t1y = Math.min(plotTop + plotHeight - 22, Math.max(plotTop + 10, isLong ? yTp1Raw + 3 : yTp1Raw - 17));
-            const t1pos = placer.place(t1x, t1y, t1w, 15, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
-            if (t1pos.clean) {
+            const t1y = Math.min(plotTop + plotHeight - 22, Math.max(plotTop + 10, isLong ? yTp1Raw + 5 : yTp1Raw - 20));
+            let t1pos = placer.place(t1x, t1y, t1w, 15, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
+            if (!t1pos.clean || Math.abs(t1pos.y - t1y) > 12) {
+              for (const candX of [Math.max(plotLeft + 6, t1x - lw - 10), Math.max(plotLeft + 6, xStart + 4)]) {
+                const altPos = placer.place(candX, t1y, t1w, 15, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
+                if (altPos.clean && Math.abs(altPos.y - t1y) <= 12) {
+                  t1pos = altPos;
+                  break;
+                }
+              }
+            }
+            if (t1pos.clean && Math.abs(t1pos.y - t1y) <= 16) {
               ctx.fillStyle = pal.bgCanvas;
               ctx.globalAlpha = 0.9;
               drawRoundedRect(ctx, t1pos.x, t1pos.y, t1w, 15, 4);
@@ -1715,6 +1755,63 @@ export function renderPACandlestickFrame(
       }
     }
 
+    // 7a0. Foreground Day Magnet & Measured Move Pills (after candlesticks + Master overlays so zero collisions!)
+    if (deferredMagnetLabels.length > 0) {
+      ctx.save();
+      ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
+      for (const ml of deferredMagnetLabels) {
+        const lw = Math.ceil(ctx.measureText(ml.lbl).width) + 10;
+        const pos = placer.place(ml.x ?? plotLeft + 6, ml.y - 16, lw, 15, plotTop + 12, plotTop + plotHeight - 24, 'up');
+        if (!pos.clean) continue;
+        ctx.fillStyle = pal.bgCanvas;
+        ctx.globalAlpha = 0.88;
+        drawRoundedRect(ctx, pos.x, pos.y, lw, 15, 4);
+        ctx.fill();
+        ctx.globalAlpha = 0.92;
+        ctx.fillStyle = ml.col;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ml.lbl, pos.x + lw * 0.5, pos.y + 7.5);
+        bubbleObstacles.push({ x: pos.x - 2, y: pos.y - 2, w: lw + 4, h: 19 });
+      }
+      ctx.restore();
+    }
+    if (deferredMmLabels.length > 0) {
+      ctx.save();
+      ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
+      for (const mml of deferredMmLabels) {
+        const mmW = Math.ceil(ctx.measureText(mml.text).width) + 10;
+        const rawX = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - mmW - 4, mml.x2 - mmW));
+        const pos = placer.place(rawX, mml.yT - 17, mmW, 15, plotTop + 12, plotTop + plotHeight - 24, 'up');
+        if (!pos.clean) continue;
+        ctx.fillStyle = pal.bgCanvas;
+        ctx.globalAlpha = 0.9;
+        drawRoundedRect(ctx, pos.x, pos.y, mmW, 15, 4);
+        ctx.fill();
+        ctx.globalAlpha = 0.92;
+        ctx.fillStyle = mml.col;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(mml.text, pos.x + mmW * 0.5, pos.y + 7.5);
+        bubbleObstacles.push({ x: pos.x - 2, y: pos.y - 2, w: mmW + 4, h: 19 });
+        hotspots.push({
+          id: mml.hsId,
+          kind: 'MM',
+          priority: 4,
+          x: pos.x,
+          y: pos.y,
+          w: mmW,
+          h: 16,
+          anchorX: pos.x + mmW * 0.5,
+          anchorY: mml.yT,
+          tone: mml.mm.side > 0 ? 'bull' : 'bear',
+          shortTitle: '等距运动目标 MM',
+          mm: mml.mm,
+        });
+      }
+      ctx.restore();
+    }
+
     // 7a. Causal Swing Tags (HH/HL/LH/LL/DT/DB)
     if (effectiveRealm >= 4) {
       ctx.font = '600 10.5px Inter, sans-serif';
@@ -1725,7 +1822,8 @@ export function renderPACandlestickFrame(
         const x = indexToX(sw.barIdx);
         const rawY = sw.isHigh ? priceToY(sw.price) - 18 : priceToY(sw.price) + 18;
         const tw = ctx.measureText(sw.tag).width + 8;
-        const pos = placer.place(x - tw * 0.5, rawY - 8, tw, 16, plotTop + 8, plotTop + plotHeight - 54, sw.isHigh ? 'up' : 'down');
+        const clampedX = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, x - tw * 0.5));
+        const pos = placer.place(clampedX, rawY - 8, tw, 16, plotTop + 8, plotTop + plotHeight - 54, sw.isHigh ? 'up' : 'down');
         if (!pos.clean) continue;
         const col = sw.tag === 'DT' || sw.tag === 'DB' ? pal.accent : sw.isHigh ? pal.bear : pal.bull;
 
@@ -1776,6 +1874,7 @@ export function renderPACandlestickFrame(
     for (const ev of candidates) {
       if (drawnPills >= maxPills) break;
       const x = indexToX(ev.barIdx);
+      if (x < plotLeft + 10 || x > plotLeft + plotWidth - 8) continue;
       const isAbove = ev.anchor === 'above';
       const anchorY = priceToY(isAbove ? bars.h[ev.barIdx] : bars.l[ev.barIdx]);
       const isCurrent = ev.confirmIdx === snap.cursorIdx;

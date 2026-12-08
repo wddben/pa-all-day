@@ -876,7 +876,7 @@ export function DojoHubView({
 
                 <button
                   type="button"
-                  onClick={() => onTargetCoreInCinema(topWeakCore?.id ?? 'bar-counting')}
+                  onClick={() => onTargetCoreInCinema(topWeakCore?.id ?? 'bar-count')}
                   className="ui-interactive"
                   style={{
                     textAlign: 'left',
