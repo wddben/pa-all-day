@@ -782,6 +782,22 @@ export function CinemaStage({
           viewport={viewport}
           obstacles={[...hotspotsRef.current, ...bubbleObstaclesRef.current]}
           onSelectBubble={() => {
+            const activeTrade = snap.masterState.activeTrade;
+            if (activeTrade) {
+              const mhs = hotspotsRef.current.find((h) => h.masterTrade?.id === activeTrade.trade.id);
+              if (mhs) {
+                setSelectedCard(buildPATeachingCard(mhs, bundle, snap.cursorIdx));
+                return;
+              }
+            }
+            const activeSkip = snap.masterState.activeSkipped;
+            if (activeSkip) {
+              const skhs = hotspotsRef.current.find((h) => h.masterSkip?.id === activeSkip.note.id);
+              if (skhs) {
+                setSelectedCard(buildPATeachingCard(skhs, bundle, snap.cursorIdx));
+                return;
+              }
+            }
             if (snap.latestEvent) {
               const hs = hotspotsRef.current.find((h) => h.event?.id === snap.latestEvent?.id);
               if (hs) setSelectedCard(buildPATeachingCard(hs, bundle, snap.cursorIdx));

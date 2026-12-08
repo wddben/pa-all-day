@@ -161,16 +161,21 @@ export function CinemaBubbleLayer({
   const minY = viewport.plotTop + 44;
   const bottomReserved = viewport.width >= 768 ? 108 : 94;
   const maxY = Math.max(minY + 120, viewport.plotTop + viewport.plotHeight - bottomReserved);
+  const maxAvailH = Math.max(120, maxY - minY - 6);
 
   for (const item of bubbles) {
     if (item.barIdx < viewport.startIdx || item.barIdx > viewport.endIdx) continue;
     const ax = viewport.indexToX(item.barIdx);
     const ay = viewport.priceToY(item.price);
-    const bw = Math.min(280, Math.max(236, viewport.plotWidth * 0.30));
-    const charsPerLine = Math.max(14, Math.floor((bw - 24) / 12.2));
-    const textLines = Math.min(3, Math.max(1, Math.ceil(item.text.length / charsPerLine)));
-    const watchLines = item.watchNext ? Math.min(2, Math.max(1, Math.ceil(item.watchNext.length / charsPerLine))) : 0;
-    const bh = 46 + textLines * 19 + (item.watchNext ? 26 + watchLines * 18 : 0);
+    const bw =
+      viewport.width >= 768
+        ? Math.min(344, Math.max(278, viewport.plotWidth * 0.39))
+        : Math.min(292, Math.max(236, viewport.plotWidth - 28));
+    const charsPerLine = Math.max(15, Math.floor((bw - 28) / 12.1));
+    const watchCharsPerLine = Math.max(14, Math.floor((bw - 46) / 11.7));
+    const textLines = Math.max(1, Math.ceil(item.text.length / charsPerLine));
+    const watchLines = item.watchNext ? Math.max(1, Math.ceil(item.watchNext.length / watchCharsPerLine)) : 0;
+    const bh = Math.min(maxAvailH, 52 + textLines * 19.5 + (item.watchNext ? 26 + watchLines * 18.5 : 0));
 
     const candidates: [number, number][] = [
       [ax - bw - 28, ay - bh - 18],
@@ -273,6 +278,8 @@ export function CinemaBubbleLayer({
               left: `${left}px`,
               top: `${top}px`,
               width: `${w}px`,
+              maxHeight: `${maxAvailH}px`,
+              overflowY: 'auto',
               opacity: fade,
               pointerEvents: 'auto',
               textAlign: 'left',
@@ -329,12 +336,10 @@ export function CinemaBubbleLayer({
               className="type-meta"
               style={{
                 color: 'var(--ink-secondary)',
-                lineHeight: 1.5,
+                lineHeight: 1.54,
                 fontSize: '12px',
-                display: '-webkit-box',
-                WebkitLineClamp: 3,
-                WebkitBoxOrient: 'vertical',
-                overflow: 'hidden',
+                whiteSpace: 'normal',
+                wordBreak: 'break-word',
               }}
             >
               {item.text}
@@ -344,7 +349,7 @@ export function CinemaBubbleLayer({
                 className="type-meta"
                 style={{
                   color: 'var(--ink-primary)',
-                  lineHeight: 1.45,
+                  lineHeight: 1.48,
                   fontSize: '11.5px',
                   padding: '6px 8px',
                   borderRadius: '8px',
@@ -357,10 +362,8 @@ export function CinemaBubbleLayer({
                 <span style={{ color: col, fontWeight: 700, flexShrink: 0 }}>→</span>
                 <span
                   style={{
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
+                    whiteSpace: 'normal',
+                    wordBreak: 'break-word',
                   }}
                 >
                   {item.watchNext}

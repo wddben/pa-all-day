@@ -274,49 +274,263 @@ export function ChartAnnotationPopover({
           </div>
         )}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
-          <div>
-            <div className="type-meta" style={{ color: 'var(--ink-muted)', fontWeight: 600, fontSize: '11.5px' }}>
-              盘面拆解
-            </div>
-            <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.48 }}>
-              {card.whyHere}
-            </div>
+        {card.masterPlan ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', marginTop: '8px' }}>
+            {!card.masterPlan.isEntered ? (
+              <>
+                <div
+                  style={{
+                    padding: '7px 9px',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--bg-canvas)',
+                    border: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  <div className="type-meta" style={{ color: 'var(--accent)', fontWeight: 650, fontSize: '11.5px', marginBottom: '2px' }}>
+                    信号观察
+                  </div>
+                  <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.5 }}>
+                    {card.masterPlan.stalkNote}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    padding: '7px 9px',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px dashed var(--border-strong)',
+                    fontSize: '11.5px',
+                    color: 'var(--ink-secondary)',
+                    lineHeight: 1.48,
+                  }}
+                >
+                  {card.masterPlan.waitPlanText}
+                </div>
+              </>
+            ) : (
+              <>
+                {/* 1. Entry Basis & Reason */}
+                <div
+                  style={{
+                    padding: '7px 9px',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--bg-canvas)',
+                    border: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '3px', flexWrap: 'wrap' }}>
+                    <span className="type-meta num-tabular" style={{ color: 'var(--ink-primary)', fontWeight: 680, fontSize: '11.5px' }}>
+                      开单 · {card.masterPlan.entryPx}
+                    </span>
+                    <span
+                      className="type-meta"
+                      style={{
+                        padding: '1px 7px',
+                        borderRadius: '99px',
+                        fontSize: '10.5px',
+                        fontWeight: 650,
+                        backgroundColor: 'var(--bg-surface)',
+                        border: '1px solid var(--border-hairline)',
+                        color: 'var(--ink-secondary)',
+                      }}
+                    >
+                      {card.masterPlan.entryBasis}
+                    </span>
+                  </div>
+                  <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', lineHeight: 1.5 }}>
+                    {card.masterPlan.entryReason}
+                  </div>
+                </div>
+
+                {/* 2. Stop Loss Basis & Reason */}
+                <div
+                  style={{
+                    padding: '7px 9px',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--bg-canvas)',
+                    border: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '3px', flexWrap: 'wrap' }}>
+                    <span className="type-meta num-tabular" style={{ color: 'var(--bear)', fontWeight: 680, fontSize: '11.5px' }}>
+                      {card.masterPlan.stopLabel} · {card.masterPlan.stopPx}
+                    </span>
+                    <span
+                      className="type-meta"
+                      style={{
+                        padding: '1px 7px',
+                        borderRadius: '99px',
+                        fontSize: '10.5px',
+                        fontWeight: 650,
+                        backgroundColor: 'var(--bear-soft)',
+                        color: 'var(--bear)',
+                      }}
+                    >
+                      {card.masterPlan.stopBasis}
+                    </span>
+                  </div>
+                  <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', lineHeight: 1.5 }}>
+                    {card.masterPlan.stopReason}
+                  </div>
+                  {card.masterPlan.trailNote && (
+                    <div
+                      className="type-meta"
+                      style={{
+                        marginTop: '4px',
+                        paddingTop: '4px',
+                        borderTop: '1px dashed var(--border-hairline)',
+                        color: 'var(--accent)',
+                        fontSize: '11.5px',
+                        lineHeight: 1.46,
+                      }}
+                    >
+                      动态移损：{card.masterPlan.trailNote}
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Profit Target Basis & Reason */}
+                <div
+                  style={{
+                    padding: '7px 9px',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--bg-canvas)',
+                    border: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '3px', flexWrap: 'wrap' }}>
+                    <span className="type-meta num-tabular" style={{ color: 'var(--bull)', fontWeight: 680, fontSize: '11.5px' }}>
+                      盈利目标 · {card.masterPlan.targetPx}
+                    </span>
+                    <span
+                      className="type-meta"
+                      style={{
+                        padding: '1px 7px',
+                        borderRadius: '99px',
+                        fontSize: '10.5px',
+                        fontWeight: 650,
+                        backgroundColor: 'var(--bull-soft)',
+                        color: 'var(--bull)',
+                      }}
+                    >
+                      {card.masterPlan.targetBasis}
+                    </span>
+                  </div>
+                  <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', lineHeight: 1.5 }}>
+                    {card.masterPlan.targetReason}
+                  </div>
+                </div>
+
+                {/* 4. Mid-Hold Note (while open) OR Exit Attribution & Calm Review (only once closed) */}
+                {card.masterPlan.isClosed && card.masterPlan.exitNote ? (
+                  <div
+                    style={{
+                      padding: '7px 9px',
+                      borderRadius: '8px',
+                      backgroundColor: card.masterPlan.exitIsDiscretionary
+                        ? 'var(--accent-soft)'
+                        : card.masterPlan.isWin
+                        ? 'var(--bull-soft)'
+                        : 'var(--bear-soft)',
+                      borderLeft: `3px solid ${
+                        card.masterPlan.exitIsDiscretionary
+                          ? 'var(--accent)'
+                          : card.masterPlan.isWin
+                          ? 'var(--bull)'
+                          : 'var(--bear)'
+                      }`,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '3px', flexWrap: 'wrap' }}>
+                      <span
+                        className="type-meta"
+                        style={{
+                          color: card.masterPlan.exitIsDiscretionary
+                            ? 'var(--accent)'
+                            : card.masterPlan.isWin
+                            ? 'var(--bull)'
+                            : 'var(--bear)',
+                          fontWeight: 700,
+                          fontSize: '11.5px',
+                        }}
+                      >
+                        {card.masterPlan.exitIsDiscretionary ? '临场盘感处置' : '按计划平仓'}
+                      </span>
+                      {card.masterPlan.exitBasis && (
+                        <span className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '11px', fontWeight: 600 }}>
+                          {card.masterPlan.exitBasis}
+                        </span>
+                      )}
+                    </div>
+                    <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.5 }}>
+                      {card.masterPlan.exitNote}
+                    </div>
+                  </div>
+                ) : card.masterPlan.midHoldNote ? (
+                  <div
+                    style={{
+                      padding: '7px 9px',
+                      borderRadius: '8px',
+                      backgroundColor: 'var(--accent-soft)',
+                      borderLeft: '3px solid var(--accent)',
+                    }}
+                  >
+                    <div className="type-meta" style={{ color: 'var(--accent)', fontWeight: 650, fontSize: '11.5px', marginBottom: '2px' }}>
+                      持仓临场心态
+                    </div>
+                    <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.5 }}>
+                      {card.masterPlan.midHoldNote}
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            )}
           </div>
-          <div>
-            <div className="type-meta" style={{ color: accent, fontWeight: 600, fontSize: '11.5px' }}>
-              实战原则
-            </div>
-            <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.48 }}>
-              {card.howToUse}
-            </div>
-          </div>
-          <div>
-            <div className="type-meta" style={{ color: 'var(--bear)', fontWeight: 600, fontSize: '11.5px' }}>
-              常见误区
-            </div>
-            <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', lineHeight: 1.46 }}>
-              {card.pitfall}
-            </div>
-          </div>
-          {card.ictBridge && (
-            <div
-              style={{
-                padding: '6px 9px',
-                borderRadius: '8px',
-                backgroundColor: 'var(--ict-soft)',
-                borderLeft: '2.5px solid var(--ict)',
-              }}
-            >
-              <div className="type-meta" style={{ color: 'var(--ict)', fontWeight: 650, fontSize: '11.5px' }}>
-                PA × ICT 双语对照
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
+            <div>
+              <div className="type-meta" style={{ color: 'var(--ink-muted)', fontWeight: 600, fontSize: '11.5px' }}>
+                盘面拆解
               </div>
-              <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.46 }}>
-                {card.ictBridge}
+              <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.48 }}>
+                {card.whyHere}
               </div>
             </div>
-          )}
-        </div>
+            <div>
+              <div className="type-meta" style={{ color: accent, fontWeight: 600, fontSize: '11.5px' }}>
+                实战原则
+              </div>
+              <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.48 }}>
+                {card.howToUse}
+              </div>
+            </div>
+            <div>
+              <div className="type-meta" style={{ color: 'var(--bear)', fontWeight: 600, fontSize: '11.5px' }}>
+                常见误区
+              </div>
+              <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', lineHeight: 1.46 }}>
+                {card.pitfall}
+              </div>
+            </div>
+            {card.ictBridge && (
+              <div
+                style={{
+                  padding: '6px 9px',
+                  borderRadius: '8px',
+                  backgroundColor: 'var(--ict-soft)',
+                  borderLeft: '2.5px solid var(--ict)',
+                }}
+              >
+                <div className="type-meta" style={{ color: 'var(--ict)', fontWeight: 650, fontSize: '11.5px' }}>
+                  PA × ICT 双语对照
+                </div>
+                <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.46 }}>
+                  {card.ictBridge}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div

@@ -607,7 +607,9 @@ export default function App() {
               ? `耐心多看 ${tr.waitBars} 根确认跟进，不急着抢第一下。`
               : `在信号 K 极值挂 Stop 单，让市场自己触发。`
             : at.stage === 'OPEN'
-            ? `结构止损守在 ${at.liveStopPx.toFixed(bundle.meta.digits)}，目标看 ${tr.targetPx.toFixed(bundle.meta.digits)}。`
+            ? `止损 ${at.liveStopPx.toFixed(bundle.meta.digits)}（${(tr.stopBasis ?? '结构止损').replace(/^计划 · /, '')}） · 目标 ${tr.targetPx.toFixed(bundle.meta.digits)}（${(tr.targetBasis ?? '结构目标').replace(/^计划 · /, '')}）`
+            : tr.exitBasis
+            ? `${tr.exitBasis}（${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R）`
             : `此笔收尾 ${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R · 翻篇回归空仓观察。`,
         tone,
         ttlMs: 13000,

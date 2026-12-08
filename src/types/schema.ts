@@ -285,6 +285,13 @@ export interface MasterTrade {
   entryNote: string;
   reviewNote: string;
   reasons: string[];
+  entryBasis?: string;
+  entryReason?: string;
+  stopBasis?: string;
+  stopReason?: string;
+  targetBasis?: string;
+  targetReason?: string;
+  exitBasis?: string;
 }
 
 export interface PAMasterLedger {

@@ -51,6 +51,33 @@ export interface LiveDiagnosticCheck {
   status: 'pass' | 'warn' | 'danger';
 }
 
+export interface MasterTradePlanCard {
+  directionLabel: string;
+  styleLabel: string;
+  isEntered: boolean;
+  isClosed: boolean;
+  isWin: boolean;
+  entryPx: string;
+  stopLabel: string;
+  stopPx: string;
+  targetPx: string;
+  exitPx?: string;
+  rText?: string;
+  stalkNote: string;
+  waitPlanText?: string;
+  entryBasis: string;
+  entryReason: string;
+  stopBasis: string;
+  stopReason: string;
+  trailNote?: string;
+  midHoldNote?: string;
+  targetBasis: string;
+  targetReason: string;
+  exitBasis?: string;
+  exitIsDiscretionary?: boolean;
+  exitNote?: string;
+}
+
 export interface PATeachingCard {
   id: string;
   kindLabel: string;
@@ -60,6 +87,7 @@ export interface PATeachingCard {
   anatomy?: LiveBarAnatomy;
   checks?: LiveDiagnosticCheck[];
   contextVerdict?: { tone: 'good' | 'caution' | 'danger'; text: string };
+  masterPlan?: MasterTradePlanCard;
   whyHere: string;
   howToUse: string;
   pitfall: string;
@@ -375,28 +403,86 @@ export function buildPATeachingCard(
         ? '强跟进直接顺势切入'
         : '信号 K 极值 Stop 单触发';
 
-    const metrics: { label: string; value: string }[] = [
-      { label: '方向', value: tr.side > 0 ? '做多' : '做空' },
-      { label: '入场', value: formatPrice(tr.entryPx, digits) },
-      { label: trailed ? '保护损' : '结构损', value: formatPrice(liveStop, digits) },
-      { label: closed ? '实盘结果' : '参考目标', value: closed ? `${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R` : formatPrice(tr.targetPx, digits) },
-    ];
+    const styleLabel = tr.tradeStyle === 'SCALP' ? '短波 Scalp' : '波段 Swing';
+    const stopLabel = trailed ? '移损保护' : '结构止损';
 
-    const howParts: string[] = [];
-    if (entered) howParts.push(tr.entryNote);
-    else howParts.push(tr.stalkNote);
-    if (trailed && tr.trailEvent) howParts.push(`【移损】${tr.trailEvent.note}`);
-    else if (tr.midHoldEvent && cutoff >= tr.midHoldEvent.idx && !closed) howParts.push(`【持仓心态】${tr.midHoldEvent.note}`);
+    const metrics: { label: string; value: string }[] = entered
+      ? [
+          { label: '方向', value: tr.side > 0 ? '做多' : '做空' },
+          { label: '开单', value: formatPrice(tr.entryPx, digits) },
+          { label: stopLabel, value: formatPrice(liveStop, digits) },
+          { label: '盈利目标', value: formatPrice(tr.targetPx, digits) },
+          ...(closed
+            ? [
+                {
+                  label: '实际平仓',
+                  value: `${formatPrice(tr.exitPx, digits)} (${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R)`,
+                },
+              ]
+            : []),
+        ]
+      : [
+          { label: '关注方向', value: tr.side > 0 ? '偏多观察' : '偏空观察' },
+          { label: '当前状态', value: tr.orderStyle === 'WAIT_CONFIRM' ? '等待确认 K 线' : '挂 Stop 单候触发' },
+        ];
+
+    const defaultEntryBasis =
+      tr.orderStyle === 'WAIT_CONFIRM'
+        ? `观察 · 多等 ${tr.waitBars} 根确认`
+        : tr.orderStyle === 'DIRECT_CLOSE'
+        ? '计划 · 强跟进收盘直进'
+        : '计划 · Stop 单突破触发';
+    const defaultExitBasis =
+      tr.outcome === 'TARGET_HIT'
+        ? '计划平仓 · 抵达预设目标'
+        : tr.outcome === 'TRAIL_WIN'
+        ? '动态护利 · 触发移动保本损'
+        : tr.outcome === 'STOP_LOSS'
+        ? '计划止损 · 触及预设结构线'
+        : tr.outcome === 'PREMISE_EXIT'
+        ? '临场直觉认错 · 前提被两根强K打破，提前平仓'
+        : '临场凭盘感收尾 · 横盘磨蹭过久动能变懒，主动离场';
+    const exitIsDiscretionary = tr.outcome === 'PREMISE_EXIT' || tr.outcome === 'TIME_EXIT';
+
+    const masterPlan: MasterTradePlanCard = {
+      directionLabel: tr.side > 0 ? '做多' : '做空',
+      styleLabel,
+      isEntered: entered,
+      isClosed: closed,
+      isWin,
+      entryPx: formatPrice(tr.entryPx, digits),
+      stopLabel,
+      stopPx: formatPrice(liveStop, digits),
+      targetPx: formatPrice(tr.targetPx, digits),
+      exitPx: closed ? formatPrice(tr.exitPx, digits) : undefined,
+      rText: closed ? `${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R` : undefined,
+      stalkNote: tr.stalkNote,
+      waitPlanText:
+        tr.orderStyle === 'WAIT_CONFIRM'
+          ? `尚未进场：先多看 1–2 根确认实体跟进，确认有效才决定入场与止损目标。`
+          : `尚未进场：在信号 K ${tr.side > 0 ? '高点上方' : '低点下方'}挂 Stop 单，等市场自己触发再定仓位。`,
+      entryBasis: tr.entryBasis ?? defaultEntryBasis,
+      entryReason: tr.entryReason ?? tr.entryNote,
+      stopBasis: tr.stopBasis ?? '计划 · 结构极值外止损',
+      stopReason: tr.stopReason ?? `结构止损安在 ${formatPrice(tr.stopPx, digits)}，未打穿此处说明原始交易前提仍在。`,
+      trailNote: trailed && tr.trailEvent ? tr.trailEvent.note : undefined,
+      midHoldNote: !closed && tr.midHoldEvent && cutoff >= tr.midHoldEvent.idx ? tr.midHoldEvent.note : undefined,
+      targetBasis: tr.targetBasis ?? '计划 · 结构盈亏比目标',
+      targetReason: tr.targetReason ?? `结合左侧关键极值与交易者方程，将目标位定在 ${formatPrice(tr.targetPx, digits)}。`,
+      exitBasis: closed ? (tr.exitBasis ?? defaultExitBasis) : undefined,
+      exitIsDiscretionary: closed ? exitIsDiscretionary : undefined,
+      exitNote: closed ? tr.reviewNote : undefined,
+    };
 
     return {
       id: hs.id,
       kindLabel: closed
         ? isWin
-          ? '大师实盘足迹 · 落袋复盘'
-          : '大师实盘足迹 · 失手认错'
+          ? `大师实盘 · ${styleLabel}落袋`
+          : `大师实盘 · ${styleLabel}认错`
         : entered
-        ? '大师实盘足迹 · 持仓推演中'
-        : '大师实盘足迹 · 信号观察中',
+        ? `大师实盘 · ${styleLabel}持仓中`
+        : '大师实盘 · 信号观察中',
       title: tr.setupLabel,
       tone: closed ? (isWin ? 'bull' : 'bear') : tr.side > 0 ? 'bull' : 'bear',
       metrics,
@@ -404,11 +490,10 @@ export function buildPATeachingCard(
         tone: closed ? (isWin ? 'good' : 'danger') : 'caution',
         text: `${orderText} · ${tr.reasons.join(' · ')}`,
       },
+      masterPlan,
       whyHere: tr.stalkNote,
-      howToUse: howParts.join('\n'),
-      pitfall: closed
-        ? tr.reviewNote
-        : '这笔单仍在推进中——盯紧价格在结构止损与目标位之间的真实反应，绝不提前预设结果。',
+      howToUse: entered ? tr.entryNote : tr.stalkNote,
+      pitfall: closed ? tr.reviewNote : '交易推进中，紧盯结构前提与价格真实反应。',
       bookRef: `大师关注区：${tr.focusRange.label}（#${tr.focusRange.startIdx}–#${tr.focusRange.endIdx}）`,
       coreId: tr.setup === 'MTR_REVERSAL' ? 'reversals' : tr.setup === 'TR_EDGE_BLSHS' ? 'ranges' : tr.setup === 'GAP_HOLD' ? 'gaps' : 'bar-counting',
       anchorX: hs.anchorX,

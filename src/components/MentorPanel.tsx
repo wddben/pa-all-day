@@ -4,16 +4,13 @@ import {
   BookmarkCheck,
   BookOpen,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   EyeOff,
-  FastForward,
-  History,
   Sparkles,
   Target,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import type { MasterSkippedNote, MasterTrade, PAEvent, PAMarketBundle, UserProgressState } from '../types/schema';
+import { useState } from 'react';
+import type { PAEvent, PAMarketBundle, UserProgressState } from '../types/schema';
 import type { ComposedPACommentary } from '../engine/commentaryComposer';
 import { formatPrice } from '../engine/commentaryComposer';
 import type { CausalPAFrameSnapshot } from '../engine/replayController';
@@ -41,20 +38,6 @@ interface MentorPanelProps {
   onOpenMastery: () => void;
 }
 
-type DeskTab = 'MIND' | 'LEDGER';
-type LedgerFilter = 'ALL' | 'SCALP' | 'SWING' | 'WAIT' | 'LOSS' | 'SKIP';
-
-function formatBarStamp(tsSec: number, tfMinutes: number): string {
-  const d = new Date(tsSec * 1000);
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  if (tfMinutes >= 1440) return `${y}-${m}-${day}`;
-  const hh = String(d.getUTCHours()).padStart(2, '0');
-  const mm = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${m}-${day} ${hh}:${mm}`;
-}
-
 export function MentorPanel({
   bundle,
   snap,
@@ -70,40 +53,12 @@ export function MentorPanel({
   onTargetCore,
   onOpenMastery,
 }: MentorPanelProps) {
-  const [deskTab, setDeskTab] = useState<DeskTab>('MIND');
-  const [ledgerFilter, setLedgerFilter] = useState<LedgerFilter>('ALL');
-  const [expandedAnatomy, setExpandedAnatomy] = useState(false);
+  const [expandedAnatomy, setExpandedAnatomy] = useState(true);
   const [anatomyTab, setAnatomyTab] = useState<'TRAP' | 'NEXT' | 'EQ' | 'PITFALL'>('TRAP');
 
   const realmProg = getProgressToNextRealm(progress);
-  const ledger = bundle.master;
   const ms = snap.masterState;
   const digits = bundle.meta.digits;
-
-  useEffect(() => {
-    setExpandedAnatomy(false);
-  }, [commentary.dedupeKey]);
-
-  const nextMasterTrade = useMemo<MasterTrade | null>(() => {
-    if (!ledger || ledger.trades.length === 0) return null;
-    const after = ledger.trades.find((t) => t.signalIdx > snap.cursorIdx + 2);
-    return after ?? ledger.trades[0];
-  }, [ledger, snap.cursorIdx]);
-
-  const filteredTrades = useMemo<MasterTrade[]>(() => {
-    if (!ledger) return [];
-    if (ledgerFilter === 'SCALP') return ledger.trades.filter((t) => t.tradeStyle === 'SCALP');
-    if (ledgerFilter === 'SWING') return ledger.trades.filter((t) => t.tradeStyle === 'SWING' || (!t.tradeStyle && t.rMult >= 1.25));
-    if (ledgerFilter === 'WAIT') return ledger.trades.filter((t) => t.waitBars > 0);
-    if (ledgerFilter === 'LOSS') return ledger.trades.filter((t) => t.rMult <= 0.12);
-    return ledger.trades;
-  }, [ledger, ledgerFilter]);
-
-  const jumpToCampaign = (targetSignalIdx: number) => {
-    const startBar = Math.max(bundle.meta.warmupEndIdx, targetSignalIdx - 6);
-    onJumpToBar(startBar);
-    setDeskTab('MIND');
-  };
 
   const at = ms.activeTrade;
   const sk = ms.activeSkipped;
@@ -129,11 +84,11 @@ export function MentorPanel({
 
   return (
     <aside className="mentor-pane" aria-label="大师实盘心法与20年交割手记">
-      {/* Top Serene Desk Switcher */}
+      {/* Top Serene Header (Sequential Companion Mode — no jump-ahead archive tabs) */}
       <div
         style={{
           flexShrink: 0,
-          padding: '8px 14px',
+          padding: '9px 14px',
           borderBottom: '1px solid var(--border-hairline)',
           display: 'flex',
           alignItems: 'center',
@@ -142,57 +97,18 @@ export function MentorPanel({
         }}
       >
         <div
+          className="type-meta"
           style={{
             display: 'inline-flex',
-            padding: '2px',
-            borderRadius: '9px',
-            backgroundColor: 'var(--seg-track-bg)',
-            border: '1px solid var(--border-hairline)',
-            gap: '2px',
+            alignItems: 'center',
+            gap: '6px',
+            color: 'var(--ink-primary)',
+            fontWeight: 650,
+            fontSize: '13px',
           }}
         >
-          <button
-            type="button"
-            onClick={() => setDeskTab('MIND')}
-            className="ui-interactive type-meta"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '4px 10px',
-              borderRadius: '7px',
-              border: 'none',
-              backgroundColor: deskTab === 'MIND' ? 'var(--seg-active-bg)' : 'transparent',
-              color: deskTab === 'MIND' ? 'var(--ink-primary)' : 'var(--ink-muted)',
-              fontWeight: deskTab === 'MIND' ? 650 : 500,
-              cursor: 'pointer',
-              fontSize: '12.5px',
-            }}
-          >
-            <Sparkles size={12} />
-            <span>大师心法</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeskTab('LEDGER')}
-            className="ui-interactive type-meta num-tabular"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '4px 10px',
-              borderRadius: '7px',
-              border: 'none',
-              backgroundColor: deskTab === 'LEDGER' ? 'var(--seg-active-bg)' : 'transparent',
-              color: deskTab === 'LEDGER' ? 'var(--ink-primary)' : 'var(--ink-muted)',
-              fontWeight: deskTab === 'LEDGER' ? 650 : 500,
-              cursor: 'pointer',
-              fontSize: '12.5px',
-            }}
-          >
-            <History size={12} />
-            <span>足迹 ({ledger?.stats.totalTrades ?? 0})</span>
-          </button>
+          <Sparkles size={13} color="var(--accent)" />
+          <span>大师心法 · 全程伴游</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
@@ -260,19 +176,19 @@ export function MentorPanel({
               </div>
             </div>
           ) : null
-        ) : deskTab === 'MIND' ? (
+        ) : (
           <div className="cinema-fade" style={{ display: 'flex', flexDirection: 'column', gap: '13px' }}>
             {/* 1. MASTER'S LIVE INNER MONOLOGUE CARD */}
             <div
               style={{
-                padding: '14px 15px',
+                padding: '12px 13px',
                 borderRadius: '14px',
                 backgroundColor: 'var(--bg-canvas)',
                 border: '1px solid var(--border-hairline)',
                 borderLeft: `3px solid ${masterToneColor}`,
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '10px',
+                gap: '8px',
               }}
             >
               {/* Status Kicker + Live R */}
@@ -422,54 +338,204 @@ export function MentorPanel({
                         : `等待次根越过信号 K ${at.trade.side > 0 ? '高点' : '低点'} 触发 Stop 单，未触及则自动作废。`}
                     </div>
                   ) : (
-                    <div
-                      className="num-tabular"
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                        gap: '6px',
-                        padding: '8px 10px',
-                        borderRadius: '10px',
-                        backgroundColor: 'var(--bg-surface)',
-                        border: '1px solid var(--border-hairline)',
-                      }}
-                    >
-                      <div>
-                        <div className="type-meta" style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>
-                          入场价
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {/* Price Strip: Entry / Stop / Target (+ Exit when closed) */}
+                      <div
+                        className="num-tabular"
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns:
+                            at.stage === 'JUST_CLOSED' ? 'repeat(4, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
+                          gap: '6px',
+                          padding: '8px 10px',
+                          borderRadius: '10px',
+                          backgroundColor: 'var(--bg-surface)',
+                          border: '1px solid var(--border-hairline)',
+                        }}
+                      >
+                        <div>
+                          <div className="type-meta" style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>
+                            开单价
+                          </div>
+                          <div style={{ fontSize: '12.5px', fontWeight: 650, color: 'var(--ink-primary)' }}>
+                            {formatPrice(at.trade.entryPx, digits)}
+                          </div>
                         </div>
-                        <div style={{ fontSize: '12.5px', fontWeight: 650, color: 'var(--ink-primary)' }}>
-                          {formatPrice(at.trade.entryPx, digits)}
+                        <div>
+                          <div className="type-meta" style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>
+                            {at.trailed ? '移损保护' : '止损位'}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: '12.5px',
+                              fontWeight: 650,
+                              color: at.trailed ? 'var(--accent)' : 'var(--bear)',
+                            }}
+                          >
+                            {formatPrice(at.liveStopPx, digits)}
+                          </div>
                         </div>
+                        <div>
+                          <div className="type-meta" style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>
+                            盈利目标
+                          </div>
+                          <div style={{ fontSize: '12.5px', fontWeight: 650, color: 'var(--bull)' }}>
+                            {formatPrice(at.trade.targetPx, digits)}
+                          </div>
+                        </div>
+                        {at.stage === 'JUST_CLOSED' && (
+                          <div>
+                            <div className="type-meta" style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>
+                              平仓价
+                            </div>
+                            <div
+                              style={{
+                                fontSize: '12.5px',
+                                fontWeight: 650,
+                                color: at.trade.rMult > 0.12 ? 'var(--bull)' : 'var(--bear)',
+                              }}
+                            >
+                              {formatPrice(at.trade.exitPx, digits)}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <div>
-                        <div className="type-meta" style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>
-                          {at.trailed ? '移损保护' : '结构止损'}
+
+                      {/* Transparent Entry / Stop / Target / Exit Plan vs. Intuition Breakdown */}
+                      <div
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: '10px',
+                          backgroundColor: 'var(--bg-surface)',
+                          border: '1px solid var(--border-hairline)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '5px',
+                        }}
+                      >
+                        <div className="type-meta" style={{ fontSize: '11px', fontWeight: 700, color: 'var(--ink-muted)' }}>
+                          交易计划依据（计划 vs 临场盘感）
                         </div>
-                        <div
-                          style={{
-                            fontSize: '12.5px',
-                            fontWeight: 650,
-                            color: at.trailed ? 'var(--accent)' : 'var(--bear)',
-                          }}
-                        >
-                          {formatPrice(at.liveStopPx, digits)}
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <span className="type-meta" style={{ fontSize: '11.5px', fontWeight: 680, color: 'var(--ink-primary)' }}>
+                              开单依据
+                            </span>
+                            <span
+                              className="type-meta"
+                              style={{
+                                padding: '1px 6px',
+                                borderRadius: '99px',
+                                fontSize: '10.5px',
+                                fontWeight: 600,
+                                backgroundColor: 'var(--bg-canvas)',
+                                border: '1px solid var(--border-hairline)',
+                                color: 'var(--ink-secondary)',
+                              }}
+                            >
+                              {at.trade.entryBasis ?? '计划 · 信号突破入场'}
+                            </span>
+                          </div>
+                          <div className="type-meta" style={{ fontSize: '12px', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                            {at.trade.entryReason ?? at.trade.entryNote}
+                          </div>
                         </div>
-                      </div>
-                      <div>
-                        <div className="type-meta" style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>
-                          {at.stage === 'JUST_CLOSED' ? '平仓价' : '目标位'}
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', paddingTop: '5px', borderTop: '1px dashed var(--border-hairline)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <span className="type-meta" style={{ fontSize: '11.5px', fontWeight: 680, color: 'var(--bear)' }}>
+                              止损依据
+                            </span>
+                            <span
+                              className="type-meta"
+                              style={{
+                                padding: '1px 6px',
+                                borderRadius: '99px',
+                                fontSize: '10.5px',
+                                fontWeight: 600,
+                                backgroundColor: 'var(--bear-soft)',
+                                color: 'var(--bear)',
+                              }}
+                            >
+                              {at.trade.stopBasis ?? '计划 · 结构极值外'}
+                            </span>
+                          </div>
+                          <div className="type-meta" style={{ fontSize: '12px', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                            {at.trade.stopReason ?? `初始结构止损放在 ${formatPrice(at.trade.stopPx, digits)}，未打穿前维持原判断。`}
+                            {at.trailed && (
+                              <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
+                                {' '}· 已动态移损至 {formatPrice(at.liveStopPx, digits)} 护利。
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div style={{ fontSize: '12.5px', fontWeight: 650, color: 'var(--bull)' }}>
-                          {formatPrice(at.stage === 'JUST_CLOSED' ? at.trade.exitPx : at.trade.targetPx, digits)}
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', paddingTop: '5px', borderTop: '1px dashed var(--border-hairline)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <span className="type-meta" style={{ fontSize: '11.5px', fontWeight: 680, color: 'var(--bull)' }}>
+                              目标依据
+                            </span>
+                            <span
+                              className="type-meta"
+                              style={{
+                                padding: '1px 6px',
+                                borderRadius: '99px',
+                                fontSize: '10.5px',
+                                fontWeight: 600,
+                                backgroundColor: 'var(--bull-soft)',
+                                color: 'var(--bull)',
+                              }}
+                            >
+                              {at.trade.targetBasis ?? '计划 · 结构磁力目标'}
+                            </span>
+                          </div>
+                          <div className="type-meta" style={{ fontSize: '12px', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                            {at.trade.targetReason ?? `盈利目标预设在 ${formatPrice(at.trade.targetPx, digits)}。`}
+                          </div>
                         </div>
+
+                        {at.stage === 'JUST_CLOSED' && at.trade.exitBasis && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', paddingTop: '6px', borderTop: '1px dashed var(--border-hairline)' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <span
+                                className="type-meta"
+                                style={{
+                                  fontSize: '11.5px',
+                                  fontWeight: 700,
+                                  color:
+                                    at.trade.outcome === 'PREMISE_EXIT' || at.trade.outcome === 'TIME_EXIT'
+                                      ? 'var(--accent)'
+                                      : at.trade.rMult > 0.12
+                                      ? 'var(--bull)'
+                                      : 'var(--bear)',
+                                }}
+                              >
+                                {at.trade.outcome === 'PREMISE_EXIT' || at.trade.outcome === 'TIME_EXIT'
+                                  ? '临场直觉/盘感平仓'
+                                  : '按计划平仓'}
+                              </span>
+                            </div>
+                            <div
+                              className="type-meta"
+                              style={{
+                                fontSize: '12px',
+                                color: 'var(--ink-primary)',
+                                fontWeight: 550,
+                                lineHeight: 1.48,
+                              }}
+                            >
+                              {at.trade.exitBasis}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
                 </>
               )}
 
-              {/* Quiet Focus-Range Footer + Jump to Next Master Trade */}
+              {/* Quiet Focus-Range Footer */}
               <div
                 style={{
                   display: 'flex',
@@ -483,85 +549,15 @@ export function MentorPanel({
               >
                 <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '11.5px' }}>
                   {at
-                    ? `左侧参考：${at.trade.focusRange.label}`
+                    ? `左侧参考：${at.trade.focusRange.label}（#${at.trade.focusRange.startIdx}–#${at.trade.focusRange.endIdx}）`
                     : fz
-                    ? `盯左侧 #${fz.startIdx}–#${fz.endIdx}`
-                    : `当前 #${snap.cursorIdx}`}
+                    ? `左侧关注区间：#${fz.startIdx}–#${fz.endIdx}`
+                    : `当前第 #${snap.cursorIdx} 根 K 线`}
                 </span>
-                {nextMasterTrade && (
-                  <button
-                    type="button"
-                    onClick={() => jumpToCampaign(nextMasterTrade.signalIdx)}
-                    className="ui-interactive type-meta"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      padding: '4px 10px',
-                      borderRadius: '99px',
-                      border: '1px solid var(--border-hairline)',
-                      backgroundColor: 'var(--bg-surface)',
-                      color: 'var(--ink-primary)',
-                      fontWeight: 600,
-                      fontSize: '12px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <FastForward size={12} color="var(--accent)" />
-                    <span>下一笔大师出手</span>
-                  </button>
-                )}
               </div>
             </div>
 
-            {/* 2. RUNNING MASTER LEDGER SUMMARY BAR (Causal!) */}
-            {ledger && (
-              <button
-                type="button"
-                onClick={() => setDeskTab('LEDGER')}
-                className="ui-interactive"
-                style={{
-                  width: '100%',
-                  padding: '10px 13px',
-                  borderRadius: '11px',
-                  border: '1px solid var(--border-hairline)',
-                  backgroundColor: 'var(--bg-canvas)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '8px',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                }}
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
-                  <span className="type-meta" style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
-                    {bundle.meta.displayName} · 大师实盘档案
-                  </span>
-                  <span className="type-meta num-tabular" style={{ fontSize: '12.5px', color: 'var(--ink-primary)', fontWeight: 650 }}>
-                    共 {ledger.stats.totalTrades} 笔 · 胜率 {ledger.stats.winRatePct}% · 均 {ledger.stats.avgR >= 0 ? '+' : ''}
-                    {ledger.stats.avgR}R
-                  </span>
-                </div>
-                <span
-                  className="type-meta"
-                  style={{
-                    color: 'var(--accent)',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '2px',
-                    flexShrink: 0,
-                  }}
-                >
-                  <span>全集</span>
-                  <ChevronRight size={14} />
-                </span>
-              </button>
-            )}
-
-            {/* 3. SUBORDINATE AL BROOKS FIRST-PRINCIPLES ANATOMY (Collapsible, Calm) */}
+            {/* 2. AL BROOKS FIRST-PRINCIPLES ANATOMY (Expanded by Default!) */}
             <div
               style={{
                 borderRadius: '11px',
@@ -594,12 +590,10 @@ export function MentorPanel({
                   <div
                     className="type-meta"
                     style={{
-                      fontSize: '13px',
+                      fontSize: '12.5px',
                       fontWeight: 600,
                       color: 'var(--ink-primary)',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
+                      lineHeight: 1.4,
                     }}
                   >
                     {commentary.badge} · {commentary.headline}
@@ -787,186 +781,6 @@ export function MentorPanel({
                     );
                   })}
                 </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          /* TAB 2: MASTER'S FULL 20-YEAR / INTRADAY TRADE & SKIPPED ARCHIVE */
-          <div className="cinema-fade" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {ledger && (
-              <div
-                className="num-tabular"
-                style={{
-                  padding: '11px 13px',
-                  borderRadius: '12px',
-                  backgroundColor: 'var(--bg-canvas)',
-                  border: '1px solid var(--border-hairline)',
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: '8px',
-                }}
-              >
-                <div>
-                  <div className="type-meta" style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>精选胜率</div>
-                  <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--bull)' }}>
-                    {ledger.stats.winRatePct}%
-                  </div>
-                </div>
-                <div>
-                  <div className="type-meta" style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>平均期望</div>
-                  <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                    +{ledger.stats.avgR}R
-                  </div>
-                </div>
-                <div>
-                  <div className="type-meta" style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>跳过陷阱</div>
-                  <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--accent)' }}>
-                    {ledger.stats.skippedCount} 处
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Category Filters */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-              {(
-                [
-                  ['ALL', `全部 (${ledger?.stats.totalTrades ?? 0})`],
-                  ['SCALP', `短波 Scalp (${ledger?.stats.scalpCount ?? 0})`],
-                  ['SWING', `波段 Swing (${ledger?.stats.swingCount ?? 0})`],
-                  ['WAIT', `等1-2根 (${ledger?.stats.waitConfirmCount ?? 0})`],
-                  ['LOSS', `失手 (${ledger?.stats.losses ?? 0})`],
-                  ['SKIP', `跳过 (${ledger?.stats.skippedCount ?? 0})`],
-                ] as const
-              ).map(([fid, label]) => {
-                const active = ledgerFilter === fid;
-                return (
-                  <button
-                    key={fid}
-                    type="button"
-                    onClick={() => setLedgerFilter(fid)}
-                    className="ui-interactive type-meta"
-                    style={{
-                      padding: '4px 9px',
-                      borderRadius: '99px',
-                      border: `1px solid ${active ? 'var(--accent)' : 'var(--border-hairline)'}`,
-                      backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-canvas)',
-                      color: active ? 'var(--accent)' : 'var(--ink-secondary)',
-                      fontWeight: active ? 650 : 500,
-                      fontSize: '11.5px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="type-meta" style={{ color: 'var(--ink-muted)', fontSize: '11.5px' }}>
-              点击任意一笔，立刻跳到信号出现前 6 根，亲眼跟着大师从观察到平仓走一遍。
-            </div>
-
-            {ledgerFilter === 'SKIP' ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                {(ledger?.skipped ?? []).map((item: MasterSkippedNote) => {
-                  const stamp = formatBarStamp(bundle.bars.t[item.signalIdx] ?? 0, bundle.meta.tfMinutes);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => jumpToCampaign(item.signalIdx)}
-                      className="ui-interactive"
-                      style={{
-                        width: '100%',
-                        textAlign: 'left',
-                        padding: '10px 12px',
-                        borderRadius: '11px',
-                        border: '1px solid var(--border-hairline)',
-                        backgroundColor: 'var(--bg-canvas)',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '4px',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                        <span className="type-meta" style={{ color: 'var(--accent)', fontWeight: 650, fontSize: '12.5px' }}>
-                          {item.reasonTag}
-                        </span>
-                        <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '11.5px' }}>
-                          {stamp}
-                        </span>
-                      </div>
-                      <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', lineHeight: 1.5 }}>
-                        {item.passNote}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                {filteredTrades.map((tr) => {
-                  const isWin = tr.rMult > 0.12;
-                  const isCurrent = snap.cursorIdx >= tr.signalIdx - 6 && snap.cursorIdx <= tr.exitIdx + 4;
-                  const stamp = formatBarStamp(bundle.bars.t[tr.entryIdx] ?? 0, bundle.meta.tfMinutes);
-                  const styleBadge =
-                    tr.orderStyle === 'WAIT_CONFIRM'
-                      ? `等${tr.waitBars}根确认`
-                      : tr.orderStyle === 'DIRECT_CLOSE'
-                      ? '强跟进直进'
-                      : 'Stop触发';
-                  return (
-                    <button
-                      key={tr.id}
-                      type="button"
-                      onClick={() => jumpToCampaign(tr.signalIdx)}
-                      className="ui-interactive"
-                      style={{
-                        width: '100%',
-                        textAlign: 'left',
-                        padding: '10px 12px',
-                        borderRadius: '11px',
-                        border: `1px solid ${isCurrent ? 'var(--accent)' : 'var(--border-hairline)'}`,
-                        backgroundColor: isCurrent ? 'var(--accent-soft)' : 'var(--bg-canvas)',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '5px',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                        <span className="type-meta" style={{ fontWeight: 650, color: 'var(--ink-primary)', fontSize: '12.5px' }}>
-                          {tr.side > 0 ? '▲' : '▼'} {tr.setupLabel}
-                        </span>
-                        <span
-                          className="type-meta num-tabular"
-                          style={{
-                            padding: '1px 7px',
-                            borderRadius: '99px',
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                            backgroundColor: isWin ? 'var(--bull-soft)' : 'var(--bear-soft)',
-                            color: isWin ? 'var(--bull)' : 'var(--bear)',
-                            flexShrink: 0,
-                          }}
-                        >
-                          {tr.rMult >= 0 ? '+' : ''}
-                          {tr.rMult.toFixed(2)}R
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                        <span className="type-meta" style={{ color: 'var(--ink-muted)', fontSize: '11.5px' }}>
-                          {tr.tradeStyle === 'SCALP' ? '短波' : '波段'} · {styleBadge} · {tr.outcome === 'PREMISE_EXIT' ? '提前认错' : tr.outcome === 'STOP_LOSS' ? '触发止损' : tr.outcome === 'TRAIL_WIN' ? '移损落袋' : '抵达目标'}
-                        </span>
-                        <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '11px' }}>
-                          {stamp}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
               </div>
             )}
           </div>

@@ -496,7 +496,7 @@ def compose_trade_journal(cand: dict[str, Any], digits: int) -> tuple[str, str, 
             f"ii 突破模式最怕提前猜方向，等它自己亮牌走出确认实体后，在 {en_px} 顺着胜出方进场，止损 {st_px}，目标 {tg_px}。",
         ],
         "TR_EDGE_BLSHS": [
-            f"左边是清晰的震荡箱体，价格摸到外沿三分之一区域并拉出拒斥。震荡里八成边缘突破会拉回内部，我在 {en_px} 反手接一笔短波{dir_zh}单，宽损放箱体外 {st_px}，摸回中轴 {tg_px} 就收。",
+            f"左边是清晰的震荡箱体，价格摸到外沿三分之一区域并拉出拒斥。震荡里八成边缘突破会拉回内部，我在 {en_px} 反手接一笔短波{dir_zh}单，宽损放箱体外 {st_px}，目标看到箱体内部 {tg_px} 就收。",
             f"箱体边缘的突破尝试没走远，反倒把追单者套在最外面。我在 {en_px} 逆边做{dir_zh}，止损留到 {st_px}，短波目标只看到 {tg_px}，绝不在震荡里幻想大单边。",
         ],
         "TWO_BAR_REV": [
@@ -856,23 +856,132 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
                 continue
             entry_idx, entry_px, wait_bars = confirmed
 
-        # Logical structural stop & target (Scalp vs Swing!)
-        if side > 0:
-            sw_stop = min(l[max(0, i - 6) : entry_idx + 1]) - 0.25 * a
-            stop_px = max(min(sw_stop, entry_px - stop_atr * a), entry_px - 3.3 * a)
-            risk = max(1e-9, entry_px - stop_px)
-            target_px = custom_target if (custom_target and custom_target > entry_px + 0.62 * risk) else (entry_px + target_r * risk)
-        else:
-            sw_stop = max(h[max(0, i - 6) : entry_idx + 1]) + 0.25 * a
-            stop_px = min(max(sw_stop, entry_px + stop_atr * a), entry_px + 3.3 * a)
-            risk = max(1e-9, stop_px - entry_px)
-            target_px = custom_target if (custom_target and custom_target < entry_px - 0.62 * risk) else (entry_px - target_r * risk)
-
+        # Logical structural stop & REAL chart-anchored target (with transparent Plan vs Intuition attribution!)
+        sw_win_l = l[max(0, i - 6) : entry_idx + 1]
+        sw_win_h = h[max(0, i - 6) : entry_idx + 1]
         is_swing_bool = trade_style == "SWING"
+
+        if side > 0:
+            sw_raw = min(sw_win_l)
+            sw_stop = sw_raw - 0.25 * a
+            atr_stop = entry_px - stop_atr * a
+            cap_stop = entry_px - 3.3 * a
+            raw_s = min(sw_stop, atr_stop)
+            stop_px = max(raw_s, cap_stop)
+            if abs(stop_px - cap_stop) < 1e-6 and raw_s < cap_stop:
+                stop_basis = "计划 · 风险上限控损"
+                stop_reason = f"左侧波段低点偏远，为守住单笔盈亏比，止损上限收在 3.3×ATR 外沿 {fmt_px(stop_px, digits)}。"
+            elif sw_stop <= atr_stop:
+                stop_basis = "计划 · 结构低点外"
+                stop_reason = f"放在近期波段低点（{fmt_px(sw_raw, digits)}）外侧留 0.25×ATR 缓冲（{fmt_px(stop_px, digits)}），未跌破此处说明结构前提仍在。"
+            else:
+                stop_basis = f"计划 · {stop_atr:.1f}×ATR 宽止损"
+                stop_reason = f"前低（{fmt_px(sw_raw, digits)}）离入场过近易被正常毛刺扫损，按 {stop_atr:.1f}×ATR 给盘面留呼吸空间，设在 {fmt_px(stop_px, digits)}。"
+
+            risk = max(1e-9, entry_px - stop_px)
+            # Pick most authentic chart-anchored target in order: TR midpoint -> Prior extreme (Scalp) -> Opposite open gap -> 1:1 MM (Swing) -> R-multiple equation
+            opp_gap = next((g["level"] for g in reversed(og) if g["side"] == -1 and entry_px + 0.65 * risk <= g["level"] <= entry_px + 1.65 * risk), None)
+            prior_hi = feat["hh20"][i]
+            leg_span = max(h[max(0, i - 12) : i + 1]) - min(l[max(0, i - 12) : i + 1])
+            mm_px = entry_px + leg_span * 0.85
+
+            if custom_target and custom_target > entry_px + 0.62 * risk:
+                target_px = custom_target
+                target_basis = "计划 · 震荡箱体中轴"
+                target_reason = f"左侧震荡箱体（{fmt_px(feat['ll25'][i], digits)}–{fmt_px(feat['hh25'][i], digits)}）的中轴位在 {fmt_px(target_px, digits)}，震荡八成先回中轴，短波到此落袋。"
+            elif not is_swing_bool and entry_px + 0.62 * risk <= prior_hi <= entry_px + 1.25 * risk:
+                target_px = prior_hi
+                if setup == "TR_EDGE_BLSHS":
+                    target_basis = "计划 · 箱体对侧前高"
+                    target_reason = f"箱体中轴空间偏窄，短波直接看向对侧边界前高 {fmt_px(target_px, digits)}，接近箱体上沿即落袋。"
+                else:
+                    target_basis = "计划 · 重测前波段高点"
+                    target_reason = f"顺势短波优先看重测左侧前高 {fmt_px(target_px, digits)}，早先多头常在此获利了结，摸到即收。"
+            elif opp_gap is not None:
+                target_px = opp_gap
+                target_basis = "计划 · 前方缺口磁力位"
+                target_reason = f"上方 {fmt_px(target_px, digits)} 留有左侧未补缺口阻力，套牢空头在此解套易引发停顿，设为落袋目标。"
+            elif is_swing_bool and entry_px + 1.10 * risk <= mm_px <= entry_px + 2.05 * risk:
+                target_px = mm_px
+                target_basis = "计划 · 1:1 等距测算 (MM)"
+                target_reason = f"按左侧推进段幅度向上投射等距（AB=CD），测算目标落在 {fmt_px(target_px, digits)}，机构波段常在此集中止盈。"
+            else:
+                target_px = entry_px + target_r * risk
+                target_basis = f"计划 · 方程 {target_r:.2f}R 目标"
+                target_reason = f"前方暂无紧邻旧极值阻挡，按交易者方程取 {target_r:.2f} 倍结构止损空间，目标定在 {fmt_px(target_px, digits)}。"
+        else:
+            sw_raw = max(sw_win_h)
+            sw_stop = sw_raw + 0.25 * a
+            atr_stop = entry_px + stop_atr * a
+            cap_stop = entry_px + 3.3 * a
+            raw_s = max(sw_stop, atr_stop)
+            stop_px = min(raw_s, cap_stop)
+            if abs(stop_px - cap_stop) < 1e-6 and raw_s > cap_stop:
+                stop_basis = "计划 · 风险上限控损"
+                stop_reason = f"左侧波段高点偏远，为守住单笔盈亏比，止损上限收在 3.3×ATR 外沿 {fmt_px(stop_px, digits)}。"
+            elif sw_stop >= atr_stop:
+                stop_basis = "计划 · 结构高点外"
+                stop_reason = f"放在近期波段高点（{fmt_px(sw_raw, digits)}）外侧留 0.25×ATR 缓冲（{fmt_px(stop_px, digits)}），未冲破此处说明空头前提仍在。"
+            else:
+                stop_basis = f"计划 · {stop_atr:.1f}×ATR 宽止损"
+                stop_reason = f"前高（{fmt_px(sw_raw, digits)}）离入场过近易被正常反抽扫损，按 {stop_atr:.1f}×ATR 给盘面留呼吸空间，设在 {fmt_px(stop_px, digits)}。"
+
+            risk = max(1e-9, stop_px - entry_px)
+            opp_gap = next((g["level"] for g in reversed(og) if g["side"] == 1 and entry_px - 1.65 * risk <= g["level"] <= entry_px - 0.65 * risk), None)
+            prior_lo = feat["ll20"][i]
+            leg_span = max(h[max(0, i - 12) : i + 1]) - min(l[max(0, i - 12) : i + 1])
+            mm_px = entry_px - leg_span * 0.85
+
+            if custom_target and custom_target < entry_px - 0.62 * risk:
+                target_px = custom_target
+                target_basis = "计划 · 震荡箱体中轴"
+                target_reason = f"左侧震荡箱体（{fmt_px(feat['ll25'][i], digits)}–{fmt_px(feat['hh25'][i], digits)}）的中轴位在 {fmt_px(target_px, digits)}，震荡八成先回中轴，短波到此落袋。"
+            elif not is_swing_bool and entry_px - 1.25 * risk <= prior_lo <= entry_px - 0.62 * risk:
+                target_px = prior_lo
+                if setup == "TR_EDGE_BLSHS":
+                    target_basis = "计划 · 箱体对侧前低"
+                    target_reason = f"箱体中轴空间偏窄，短波直接看向对侧边界前低 {fmt_px(target_px, digits)}，接近箱体下沿即落袋。"
+                else:
+                    target_basis = "计划 · 重测前波段低点"
+                    target_reason = f"顺势短波优先看重测左侧前低 {fmt_px(target_px, digits)}，早先空头常在此获利了结，摸到即收。"
+            elif opp_gap is not None:
+                target_px = opp_gap
+                target_basis = "计划 · 前方缺口磁力位"
+                target_reason = f"下方 {fmt_px(target_px, digits)} 留有左侧未补缺口支撑，套牢多头在此解套易引发反弹，设为落袋目标。"
+            elif is_swing_bool and entry_px - 2.05 * risk <= mm_px <= entry_px - 1.10 * risk:
+                target_px = mm_px
+                target_basis = "计划 · 1:1 等距测算 (MM)"
+                target_reason = f"按左侧下推段幅度向下投射等距（AB=CD），测算目标落在 {fmt_px(target_px, digits)}，机构波段常在此集中止盈。"
+            else:
+                target_px = entry_px - target_r * risk
+                target_basis = f"计划 · 方程 {target_r:.2f}R 目标"
+                target_reason = f"前方暂无紧邻旧极值阻挡，按交易者方程取 {target_r:.2f} 倍结构止损空间，目标定在 {fmt_px(target_px, digits)}。"
+
+        if order_style == "STOP":
+            entry_basis = "计划 · Stop 单突破触发"
+            entry_reason = f"在信号 K（#{i}）{'高点上方' if side>0 else '低点下方'}挂突破单，次根 #{entry_idx} 顺势越过并在 {fmt_px(entry_px, digits)} 成交，让市场自己证明方向。"
+        elif order_style == "WAIT_CONFIRM":
+            entry_basis = f"观察 · 多等 {wait_bars} 根确认"
+            entry_reason = f"信号 K（#{i}）收完后未抢跑，多看 {wait_bars} 根确认实体跟进扎实，于 #{entry_idx} 收盘 {fmt_px(entry_px, digits)} 切入。"
+        else:
+            entry_basis = "计划 · 强跟进收盘直进"
+            entry_reason = f"突破 K 后紧跟饱满同向实体，为防踏空直接在 #{entry_idx} 收盘 {fmt_px(entry_px, digits)} 顺势跟进。"
+
         sim = simulate_master_trade(
             b, entry_idx, side, entry_px, stop_px, target_px,
             is_swing=is_swing_bool, digits=digits, max_hold=26 if is_swing_bool else 18,
         )
+        out_code = sim["outcome"]
+        if out_code == "TARGET_HIT":
+            exit_basis = "计划平仓 · 抵达预设目标"
+        elif out_code == "TRAIL_WIN":
+            exit_basis = "动态护利 · 触发移动保本损"
+        elif out_code == "STOP_LOSS":
+            exit_basis = "计划止损 · 触及预设结构线"
+        elif out_code == "PREMISE_EXIT":
+            exit_basis = "临场直觉认错 · 前提被两根强K打破，提前平仓"
+        else:
+            exit_basis = "临场凭盘感收尾 · 横盘磨蹭过久动能变懒，主动离场"
         f_start = max(0, i - (20 if focus_kind == "RANGE" else 16))
         focus_range = {
             "startIdx": f_start,
@@ -909,6 +1018,13 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             "midHoldEvent": sim["midHoldEvent"],
             "focusRange": focus_range,
             "gapAnchor": gap_anchor,
+            "entryBasis": entry_basis,
+            "entryReason": entry_reason,
+            "stopBasis": stop_basis,
+            "stopReason": stop_reason,
+            "targetBasis": target_basis,
+            "targetReason": target_reason,
+            "exitBasis": exit_basis,
         })
 
     # High-Cadence Master Rhythm:
@@ -983,6 +1099,13 @@ def build_master_for_bundle(market_id: str) -> dict[str, Any]:
             "entryNote": entry_note,
             "reviewNote": review_note,
             "reasons": reasons,
+            "entryBasis": cand["entryBasis"],
+            "entryReason": cand["entryReason"],
+            "stopBasis": cand["stopBasis"],
+            "stopReason": cand["stopReason"],
+            "targetBasis": cand["targetBasis"],
+            "targetReason": cand["targetReason"],
+            "exitBasis": cand["exitBasis"],
         }
         if cand.get("gapAnchor"):
             tr_obj["gapAnchor"] = cand["gapAnchor"]

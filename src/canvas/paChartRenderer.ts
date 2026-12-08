@@ -625,7 +625,10 @@ export function renderPACandlestickFrame(
           if (x2 - x1 > 52) {
             ctx.setLineDash([]);
             const gw = 44;
-            const gx = Math.max(plotLeft + 4, x2 - gw);
+            const gx =
+              x2 + gw + 10 <= plotLeft + plotWidth
+                ? x2 + 6
+                : Math.min(plotLeft + plotWidth - gw - 4, Math.max(plotLeft + 4, x1 + 4));
             const gy = g.side > 0 ? y + 2 : y - 15;
             ctx.fillStyle = pal.bgCanvas;
             ctx.globalAlpha = 0.85;
