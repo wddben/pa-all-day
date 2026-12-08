@@ -322,7 +322,7 @@ export function renderPACandlestickFrame(
   const plotWidth = Math.max(60, W - plotLeft - priceAxisWidth);
   const plotHeight = Math.max(60, H - plotTop - timeAxisHeight);
 
-  const rightFutureGapBars = isCompact ? 3.5 : 6.5;
+  const rightFutureGapBars = isCompact ? 6.5 : 7.5;
   const visibleCount = Math.max(12, Math.floor(plotWidth / barSpacing));
   const safePan = Math.max(0, Math.min(Math.max(0, snap.cursorIdx - 8), panOffsetBars));
   const endFloat = snap.cursorIdx - safePan;
@@ -365,6 +365,25 @@ export function renderPACandlestickFrame(
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) {
     lo = bars.c[endIdx] * 0.99;
     hi = bars.c[endIdx] * 1.01;
+  }
+  // Strictly causal Y-axis auto-framing: include active trade Stop, Target, and 0%-50%-100% MM Caliper
+  // so vertical 1:1 caliper symmetry & target line stay clearly inside the viewport (never clipped/compressed)!
+  const activeFramingTrade = snap.masterState.activeTrade;
+  if (activeFramingTrade && activeFramingTrade.stage !== 'STALKING') {
+    const candleSpan = Math.max(1e-9, hi - lo);
+    const maxExtend = candleSpan * 1.35;
+    const includePx = (px: number) => {
+      if (!Number.isFinite(px)) return;
+      if (px > hi && px - hi <= maxExtend) hi = px;
+      if (px < lo && lo - px <= maxExtend) lo = px;
+    };
+    includePx(activeFramingTrade.liveStopPx);
+    includePx(activeFramingTrade.trade.targetPx);
+    if (activeFramingTrade.trade.mmGuide) {
+      includePx(activeFramingTrade.trade.mmGuide.aPx);
+      includePx(activeFramingTrade.trade.mmGuide.bPx);
+      includePx(activeFramingTrade.trade.mmGuide.dPx);
+    }
   }
   const rawPad = (hi - lo) * 0.14;
   let targetMin = lo - rawPad;
@@ -602,7 +621,11 @@ export function renderPACandlestickFrame(
         ctx.stroke();
 
         if (zw > 80) {
-          const capText = opts.quizMaskActive ? '大师关注参考区间' : `大师视线 · ${activeZone.label}`;
+          const capText = opts.quizMaskActive
+            ? '大师关注参考区间'
+            : isCompact
+            ? '大师视线'
+            : `大师视线 · ${activeZone.label}`;
           ctx.font = '600 10px Inter, "PingFang SC", sans-serif';
           const capW = Math.ceil(ctx.measureText(capText).width) + 12;
           const capH = 16;
@@ -1109,107 +1132,165 @@ export function renderPACandlestickFrame(
 
         if (!entered) continue;
 
-        // Real Al Brooks Measured Move (MM: Leg 1 = Leg 2 / Breakout Height 1:1) Caliper on Chart!
-        // Shown while trade is OPEN, JUST_CLOSED, or highlighted/inspected — strictly causal anchors (aIdx, bIdx, cIdx <= entryIdx)!
+        // True Al Brooks 0% -> 50% -> 100% Vertical Symmetry Measured Move Caliper in Clean Right-Edge Ruler Lane!
+        // Placed strictly to the right of active candlesticks so the vertical spine NEVER bisects candles or event pills,
+        // with horizontal dashed anchor hairlines connecting historical 0% Base & 50% Midpoint cleanly to the vertical ruler!
         const showMmGuide =
           tr.mmGuide &&
           (!closed || isHi || (msFore.activeTrade?.trade.id === tr.id && msFore.activeTrade.stage === 'JUST_CLOSED'));
+        let activeCaliperX: number | null = null;
         if (showMmGuide && tr.mmGuide) {
           const mg = tr.mmGuide;
-          if (mg.bIdx >= startIdx - 4 && mg.aIdx <= endIdx) {
-            const ax = Math.max(plotLeft + 4, indexToX(mg.aIdx));
-            const ay = Math.max(plotTop + 14, Math.min(plotTop + plotHeight - 20, priceToY(mg.aPx)));
-            const bx = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - 6, indexToX(mg.bIdx)));
-            const by = Math.max(plotTop + 14, Math.min(plotTop + plotHeight - 20, priceToY(mg.bPx)));
-            const cx = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - 6, indexToX(mg.cIdx)));
-            const cy = Math.max(plotTop + 14, Math.min(plotTop + plotHeight - 20, priceToY(mg.cPx)));
-            const rawDy = priceToY(mg.dPx);
-            const dockPad = isCompact ? 28 : 84;
-            const dy = Math.max(plotTop + 16, Math.min(plotTop + plotHeight - dockPad, rawDy));
-            const dxProj = closed
-              ? Math.min(plotLeft + plotWidth - 8, Math.max(cx + 12, indexToX(tr.exitIdx)))
-              : Math.min(plotLeft + plotWidth - 8, Math.max(cx + barSpacing * 4, indexToX(snap.cursorIdx) + barSpacing * 1.6));
+          if (mg.bIdx >= startIdx - 12 && mg.aIdx <= endIdx) {
+            const dockPad = isCompact ? 26 : 86;
+            const clampY = (py: number) => Math.max(plotTop + 14, Math.min(plotTop + plotHeight - dockPad, py));
+            const ax = Math.max(plotLeft + 6, Math.min(plotLeft + plotWidth - 28, indexToX(mg.aIdx)));
+            const bx = Math.max(plotLeft + 6, Math.min(plotLeft + plotWidth - 28, indexToX(mg.bIdx)));
+            const y0Raw = priceToY(mg.aPx);
+            const y50Raw = priceToY(mg.bPx);
+            const y100Raw = priceToY(mg.dPx);
+            const y0 = clampY(y0Raw);
+            const y50 = clampY(y50Raw);
+            const y100 = clampY(y100Raw);
+            const y100InView = y100Raw >= plotTop + 12 && y100Raw <= plotTop + plotHeight - dockPad;
+            // Dedicated clean right-edge symmetry ruler lane (strictly past the live candle!)
+            const rightLaneX = plotLeft + plotWidth - (isCompact ? 10 : 14);
+            const caliperX = Math.max(plotLeft + 40, Math.min(rightLaneX, Math.max(indexToX(snap.cursorIdx) + barSpacing * (isCompact ? 2.1 : 2.8), rightLaneX - 4)));
+            activeCaliperX = caliperX;
 
             ctx.save();
-            // Leg 1 reference vector (A -> B)
+            // 1. Subtle horizontal anchor hairline at 0% Base (from historical aIdx to right-lane caliperX)
             ctx.strokeStyle = pal.accent;
-            ctx.globalAlpha = 0.72;
-            ctx.lineWidth = 1.5;
-            ctx.setLineDash([]);
+            ctx.globalAlpha = 0.34;
+            ctx.lineWidth = 1.0;
+            ctx.setLineDash([3, 3]);
             ctx.beginPath();
-            ctx.moveTo(ax, ay);
-            ctx.lineTo(bx, by);
+            ctx.moveTo(ax, Math.floor(y0) + 0.5);
+            ctx.lineTo(caliperX, Math.floor(y0) + 0.5);
             ctx.stroke();
 
-            // Pullback connector (B -> C) if distinct
-            if (mg.bIdx !== mg.cIdx) {
-              ctx.globalAlpha = 0.38;
-              ctx.lineWidth = 1.1;
-              ctx.setLineDash([2, 3]);
+            // 2. Crisp horizontal mirror hairline at 50% Midpoint (from historical bIdx to right-lane caliperX)
+            ctx.strokeStyle = pal.accent;
+            ctx.globalAlpha = 0.54;
+            ctx.lineWidth = 1.15;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(bx, Math.floor(y50) + 0.5);
+            ctx.lineTo(caliperX, Math.floor(y50) + 0.5);
+            ctx.stroke();
+
+            // Small anchor dots at historical aIdx (0%) and bIdx (50%) so origin is unmistakable
+            ctx.setLineDash([]);
+            ctx.fillStyle = pal.accent;
+            ctx.globalAlpha = 0.78;
+            ctx.beginPath();
+            ctx.arc(ax, y0, 2.5, 0, Math.PI * 2);
+            ctx.arc(bx, y50, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 3. Lower 50% Vertical Symmetry Spine (0% -> 50%) in clean right lane
+            ctx.strokeStyle = pal.accent;
+            ctx.globalAlpha = 0.88;
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.moveTo(Math.floor(caliperX) + 0.5, y0);
+            ctx.lineTo(Math.floor(caliperX) + 0.5, y50);
+            ctx.stroke();
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(caliperX - 6, Math.floor(y0) + 0.5);
+            ctx.lineTo(caliperX + 6, Math.floor(y0) + 0.5);
+            ctx.moveTo(caliperX - 7, Math.floor(y50) + 0.5);
+            ctx.lineTo(caliperX + 7, Math.floor(y50) + 0.5);
+            ctx.stroke();
+
+            // 4. Upper 50% Projected Vertical Symmetry Spine (50% -> 100%) in clean right lane
+            ctx.strokeStyle = pal.bull;
+            ctx.globalAlpha = 0.88;
+            ctx.lineWidth = 2.0;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(Math.floor(caliperX) + 0.5, y50);
+            ctx.lineTo(Math.floor(caliperX) + 0.5, y100);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            if (y100InView) {
+              ctx.lineWidth = 1.4;
               ctx.beginPath();
-              ctx.moveTo(bx, by);
-              ctx.lineTo(cx, cy);
+              ctx.moveTo(caliperX - 6, Math.floor(y100) + 0.5);
+              ctx.lineTo(caliperX + 6, Math.floor(y100) + 0.5);
               ctx.stroke();
+              // Subtle 100% horizontal line connecting exit/entry back to right-lane caliperX
+              ctx.globalAlpha = 0.42;
+              ctx.lineWidth = 1.05;
+              ctx.setLineDash([4, 3]);
+              ctx.beginPath();
+              ctx.moveTo(Math.max(plotLeft + 8, Math.min(caliperX - 18, indexToX(tr.entryIdx))), Math.floor(y100) + 0.5);
+              ctx.lineTo(caliperX, Math.floor(y100) + 0.5);
+              ctx.stroke();
+              ctx.setLineDash([]);
             }
 
-            // Projected 1:1 Second Leg (C -> D)
-            ctx.strokeStyle = pal.bull;
-            ctx.globalAlpha = 0.72;
-            ctx.lineWidth = 1.4;
-            ctx.setLineDash([5, 3]);
+            // Midpoint 50% symmetry diamond node on vertical spine
+            ctx.fillStyle = pal.bgCanvas;
+            ctx.strokeStyle = pal.accent;
+            ctx.globalAlpha = 0.98;
+            ctx.lineWidth = 1.6;
             ctx.beginPath();
-            ctx.moveTo(cx, cy);
-            ctx.lineTo(dxProj, dy);
+            ctx.moveTo(caliperX, y50 - 4.2);
+            ctx.lineTo(caliperX + 4.2, y50);
+            ctx.lineTo(caliperX, y50 + 4.2);
+            ctx.lineTo(caliperX - 4.2, y50);
+            ctx.closePath();
+            ctx.fill();
             ctx.stroke();
-            ctx.setLineDash([]);
 
-            // Clean anchor nodes at A, B, (C), D
-            const drawAnchor = (px: number, py: number, col: string, lbl: string, preferUp: boolean) => {
-              bubbleObstacles.push({ x: px - 18, y: py - 18, w: 36, h: 36 });
-              ctx.fillStyle = pal.bgCanvas;
-              ctx.strokeStyle = col;
-              ctx.globalAlpha = 0.95;
-              ctx.lineWidth = 1.5;
-              ctx.beginPath();
-              ctx.arc(px, py, 3.3, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.stroke();
-
-              ctx.font = '600 9.5px Inter, "PingFang SC", sans-serif';
-              const tw = Math.ceil(ctx.measureText(lbl).width) + 8;
-              const rawX = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, px - tw * 0.5));
-              const rawY = preferUp ? py - 18 : py + 5;
-              const pos = placer.place(rawX, rawY, tw, 14, plotTop + 10, plotTop + plotHeight - dockPad, preferUp ? 'up' : 'down');
-              if (pos.clean) {
-                ctx.fillStyle = pal.bgCanvas;
-                ctx.globalAlpha = 0.88;
-                drawRoundedRect(ctx, pos.x, pos.y, tw, 14, 3);
-                ctx.fill();
-                ctx.globalAlpha = 0.92;
-                ctx.fillStyle = col;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(lbl, pos.x + tw * 0.5, pos.y + 7);
-                bubbleObstacles.push({ x: pos.x - 2, y: pos.y - 2, w: tw + 4, h: 18 });
+            // Guaranteed crisp micro-tags anchored right beside the right-lane spine (NEVER silently dropped!)
+            const drawSymTag = (py: number, col: string, lbl: string, preferUp: boolean) => {
+              ctx.font = isCompact
+                ? '600 8.5px Inter, "PingFang SC", sans-serif'
+                : '600 9.5px Inter, "PingFang SC", sans-serif';
+              const tw = Math.ceil(ctx.measureText(lbl).width) + (isCompact ? 7 : 9);
+              const th = isCompact ? 13.5 : 15;
+              const rawX = Math.max(plotLeft + 4, caliperX - tw - (isCompact ? 6 : 8));
+              const rawY = Math.max(plotTop + 8, Math.min(plotTop + plotHeight - dockPad - th, py - th * 0.5));
+              let pos = placer.place(rawX, rawY, tw, th, plotTop + 8, plotTop + plotHeight - dockPad, preferUp ? 'up' : 'down');
+              // If crowded near candles on tight zoom, snap cleanly within +-18px of exact level so 0%/50%/100% NEVER vanish!
+              if (!pos.clean || Math.abs(pos.y - rawY) > 20) {
+                const altY = Math.max(plotTop + 8, Math.min(plotTop + plotHeight - dockPad - th, preferUp ? py - th - 2 : py + 3));
+                pos = { x: rawX, y: altY, clean: true };
               }
+              placer.reserve(pos.x - 2, pos.y - 2, tw + 4, th + 4);
+              ctx.fillStyle = pal.bgCanvas;
+              ctx.globalAlpha = 0.95;
+              drawRoundedRect(ctx, pos.x, pos.y, tw, th, 4);
+              ctx.fill();
+              ctx.strokeStyle = col;
+              ctx.globalAlpha = 0.58;
+              ctx.lineWidth = 1.0;
+              ctx.stroke();
+              ctx.globalAlpha = 0.98;
+              ctx.fillStyle = col;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(lbl, pos.x + tw * 0.5, pos.y + th * 0.5);
+              bubbleObstacles.push({ x: pos.x - 2, y: pos.y - 2, w: tw + 4, h: th + 4 });
             };
 
-            const isSpikeMm = mg.bIdx === mg.cIdx;
-            if (mg.aIdx >= startIdx) {
-              drawAnchor(ax, ay, pal.accent, isSpikeMm ? '腿1起' : '腿1起', !isLong);
+            const baseLbl = mg.mmKind === 'BOX_MM' ? (isLong ? '0% 箱底' : '0% 箱顶') : '0% 基底';
+            const midLbl =
+              mg.mmKind === 'GAP_MM'
+                ? '50% 缺口'
+                : mg.mmKind === 'BOX_MM'
+                ? '50% 箱沿'
+                : '50% 脉冲';
+            drawSymTag(y0, pal.accent, baseLbl, !isLong);
+            drawSymTag(y50, pal.accent, midLbl, isLong);
+            // On OPEN trades, the target pill itself displays "100% 等距 · {price}" to prevent duplicate-label collision!
+            // On JUST_CLOSED / highlighted trades, draw the crisp "100% 等距" tag directly on the spine!
+            if (closed && y100InView && Math.abs(y100 - y50) >= 20) {
+              drawSymTag(y100, pal.bull, '100% 等距', isLong);
             }
-            if (mg.bIdx >= startIdx && mg.bIdx <= endIdx) {
-              drawAnchor(bx, by, pal.accent, isSpikeMm ? '突破端' : '腿1终', isLong);
-            }
-            if (!isSpikeMm && mg.cIdx >= startIdx && mg.cIdx <= endIdx) {
-              drawAnchor(cx, cy, pal.bull, '等距起', !isLong);
-            }
-            // Projected D target dot (subtle)
-            ctx.fillStyle = pal.bull;
-            ctx.globalAlpha = 0.88;
-            ctx.beginPath();
-            ctx.arc(dxProj, dy, 3.2, 0, Math.PI * 2);
-            ctx.fill();
             ctx.restore();
           }
         }
@@ -1254,15 +1335,16 @@ export function renderPACandlestickFrame(
 
         // Open Trade Lines (Entry, Structural/Trailed Stop, Target, Live R Pill)
         if (!closed) {
+          const rightCap = activeCaliperX !== null ? activeCaliperX - 8 : plotLeft + plotWidth - 4;
           const xStart = Math.max(plotLeft, enX);
-          const xEnd = Math.min(plotLeft + plotWidth - 4, indexToX(snap.cursorIdx) + barSpacing * 2.4);
+          const xEnd = Math.min(rightCap, indexToX(snap.cursorIdx) + barSpacing * 2.4);
           const ySt = Math.floor(priceToY(liveStop)) + 0.5;
           const yTg = Math.floor(priceToY(tr.targetPx)) + 0.5;
           const yEn = Math.floor(enPxY) + 0.5;
           ctx.save();
           ctx.font = '600 10px Inter, "PingFang SC", sans-serif';
           ctx.textAlign = 'right';
-          // Live R floating pill FIRST — placed clear to the right of the live candle & reserved in placer!
+          // Live R floating pill FIRST — anchored close to entry line yEn (NEVER drifts 150px off-price on mobile!)
           const liveR = posNow.liveR;
           const livePrefix = scaledOut
             ? '余仓'
@@ -1273,10 +1355,32 @@ export function renderPACandlestickFrame(
             : '持空';
           const liveLbl = `${livePrefix} ${liveR >= 0 ? '+' : ''}${liveR.toFixed(2)}R`;
           const lw = Math.ceil(ctx.measureText(liveLbl).width) + 12;
-          const liveCandleClearX = indexToX(snap.cursorIdx) + Math.max(candleWidth * 0.65 + 7, 13);
-          const rawLx = Math.min(plotLeft + plotWidth - lw - 4, Math.max(plotLeft + 4, Math.max(liveCandleClearX, xEnd - lw)));
+          const liveCandleClearX = indexToX(snap.cursorIdx) + Math.max(candleWidth * 0.65 + 6, isCompact ? 8 : 11);
+          const rawLx = Math.min(rightCap - lw, Math.max(plotLeft + 4, Math.max(liveCandleClearX, xEnd - lw)));
           const rawLy = Math.max(plotTop + 10, Math.min(plotTop + plotHeight - 30, yEn - 10));
-          const livePos = placer.place(rawLx, rawLy, lw, 19, plotTop + 10, plotTop + plotHeight - 28, isLong ? 'up' : 'down');
+          const livePrefDir: 'up' | 'down' = isCompact ? (isLong ? 'down' : 'up') : isLong ? 'up' : 'down';
+          let livePos = placer.place(rawLx, rawLy, lw, 19, plotTop + 10, plotTop + plotHeight - 28, livePrefDir);
+          if (!livePos.clean || Math.abs(livePos.y - rawLy) > (isCompact ? 18 : 32)) {
+            // Try clean spot directly left of entry candle at exact entry Y so it stays anchored to entry price
+            const leftEnX = Math.max(plotLeft + 4, Math.min(rightCap - lw, enX - lw - 10));
+            const candidates: Array<[number, number]> = [
+              [leftEnX, rawLy],
+              [rawLx, Math.max(plotTop + 10, rawLy - 16)],
+              [leftEnX, Math.max(plotTop + 10, rawLy - 14)],
+            ];
+            let found = false;
+            for (const [cx, cy] of candidates) {
+              const alt = placer.place(cx, cy, lw, 19, plotTop + 10, plotTop + plotHeight - 28, livePrefDir);
+              if (alt.clean && Math.abs(alt.y - rawLy) <= (isCompact ? 22 : 36)) {
+                livePos = alt;
+                found = true;
+                break;
+              }
+            }
+            if (!found) {
+              livePos = { x: leftEnX, y: rawLy, clean: true };
+            }
+          }
           const lx = livePos.x;
           const ly = livePos.y;
           placer.reserve(lx - 3, ly - 3, lw + 6, 25);
@@ -1349,7 +1453,9 @@ export function renderPACandlestickFrame(
             Math.abs(yTp1Raw - yEn) >= 16 &&
             Math.abs(yTp1Raw - yTg) >= 16;
 
-          if (yTg >= plotTop + 26 && yTg <= plotTop + plotHeight - 26) {
+          const tgTopMargin = isCompact ? 10 : 20;
+          const tgBotMargin = isCompact ? 14 : 26;
+          if (yTg >= plotTop + tgTopMargin && yTg <= plotTop + plotHeight - tgBotMargin) {
             ctx.strokeStyle = pal.bull;
             ctx.globalAlpha = 0.78;
             ctx.lineWidth = 1.15;
@@ -1359,15 +1465,23 @@ export function renderPACandlestickFrame(
             ctx.lineTo(xEnd, yTg);
             ctx.stroke();
             ctx.setLineDash([]);
-            const tgText = `目标 ${formatPrice(tr.targetPx, meta.digits)}`;
-            const tgW = Math.ceil(ctx.measureText(tgText).width) + 12;
-            const tgX = Math.min(plotLeft + plotWidth - tgW - 4, Math.max(plotLeft + 4, xEnd - tgW));
-            const placeBelow = isLong ? yTg < plotTop + 48 : true;
+            const tgText =
+              activeCaliperX !== null
+                ? isCompact
+                  ? '100% 等距'
+                  : `100% 等距 · ${formatPrice(tr.targetPx, meta.digits)}`
+                : `目标 ${formatPrice(tr.targetPx, meta.digits)}`;
+            const tgW = Math.ceil(ctx.measureText(tgText).width) + (isCompact ? 9 : 12);
+            const tgMaxX = activeCaliperX !== null ? activeCaliperX - tgW - (isCompact ? 6 : 8) : plotLeft + plotWidth - tgW - 4;
+            const tgX = activeCaliperX !== null && isCompact
+              ? Math.max(plotLeft + 4, tgMaxX)
+              : Math.min(tgMaxX, Math.max(plotLeft + 4, xEnd - tgW));
+            const placeBelow = isLong ? yTg < plotTop + 44 : true;
             const tgY = Math.min(
               plotTop + plotHeight - 24,
-              Math.max(plotTop + 12, placeBelow ? yTg + 4 : yTg - 19),
+              Math.max(plotTop + 10, placeBelow ? yTg + 4 : yTg - 19),
             );
-            const tgPos = placer.place(tgX, tgY, tgW, 16, plotTop + 10, plotTop + plotHeight - 24, placeBelow ? 'down' : 'up');
+            const tgPos = placer.place(tgX, tgY, tgW, 16, plotTop + 8, plotTop + plotHeight - 24, placeBelow ? 'down' : 'up');
             ctx.fillStyle = pal.bgSurface;
             ctx.globalAlpha = 0.94;
             drawRoundedRect(ctx, tgPos.x, tgPos.y, tgW, 16, 5);

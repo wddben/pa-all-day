@@ -329,7 +329,10 @@ export interface MasterTrade {
     cPx: number;
     dPx: number;
     label: string;
+    mode?: 'SYMMETRY_50_100' | 'LEG1_LEG2';
+    mmKind?: 'GAP_MM' | 'BOX_MM' | 'SPIKE_MM';
   };
+  targetReacted?: boolean;
   scaleOutEvent?: {
     idx: number;
     price: number;

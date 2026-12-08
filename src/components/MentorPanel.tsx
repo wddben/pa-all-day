@@ -740,7 +740,21 @@ export function MentorPanel({
                       lineHeight: 1.4,
                     }}
                   >
-                    {commentary.badge} · {commentary.headline}
+                    {(() => {
+                      const b = commentary.badge.trim();
+                      const h = commentary.headline.trim();
+                      const lastSeg = b.split('·').pop()?.trim() ?? '';
+                      if (lastSeg && h.startsWith(lastSeg)) {
+                        const rest = h.slice(lastSeg.length).replace(/^[\s·：:]+/, '');
+                        return rest ? `${b}：${rest}` : b;
+                      }
+                      const twoSeg = b.split('·').slice(-2).join('·').trim();
+                      if (twoSeg && h.startsWith(twoSeg)) {
+                        const rest = h.slice(twoSeg.length).replace(/^[\s·：:]+/, '');
+                        return rest ? `${b}：${rest}` : b;
+                      }
+                      return `${b} · ${h}`;
+                    })()}
                   </div>
                 </div>
                 {expandedAnatomy ? (
