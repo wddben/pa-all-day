@@ -233,7 +233,7 @@ class LabelPlacer {
     }
     const step = h + 5;
     const dirs = preferDir === 'up' ? [-1, 1] : [1, -1];
-    for (let k = 1; k <= 6; k++) {
+    for (let k = 1; k <= 10; k++) {
       for (const d of dirs) {
         const candY = clampedY + d * k * step;
         if (candY < minY || candY > maxY) continue;
@@ -1362,9 +1362,28 @@ export function renderPACandlestickFrame(
             const tgW = Math.ceil(ctx.measureText(tgText).width) + 12;
             const tgX = Math.max(plotLeft + 4, plotLeft + plotWidth - tgW - 6);
             const tgY = isAbove ? plotTop + 12 : plotTop + plotHeight - (isCompact ? 26 : 82);
+            const tgBoundBot = plotTop + plotHeight - (isCompact ? 26 : 82);
+            let tgPos = placer.place(tgX, tgY, tgW, 16, plotTop + 10, tgBoundBot, isAbove ? 'down' : 'up');
+            if (!tgPos.clean || (isAbove && tgPos.y > plotTop + 56)) {
+              for (const mult of [1, 2, 3]) {
+                const leftTry = placer.place(
+                  Math.max(plotLeft + 6, tgX - (tgW + 12) * mult),
+                  tgY,
+                  tgW,
+                  16,
+                  plotTop + 10,
+                  tgBoundBot,
+                  isAbove ? 'down' : 'up',
+                );
+                if (leftTry.clean) {
+                  tgPos = leftTry;
+                  break;
+                }
+              }
+            }
             ctx.fillStyle = pal.bgSurface;
             ctx.globalAlpha = 0.94;
-            drawRoundedRect(ctx, tgX, tgY, tgW, 16, 5);
+            drawRoundedRect(ctx, tgPos.x, tgPos.y, tgW, 16, 5);
             ctx.fill();
             ctx.strokeStyle = pal.bull;
             ctx.globalAlpha = 0.65;
@@ -1374,9 +1393,8 @@ export function renderPACandlestickFrame(
             ctx.fillStyle = pal.bull;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(tgText, tgX + tgW * 0.5, tgY + 8);
-            placer.reserve(tgX - 2, tgY - 2, tgW + 4, 20);
-            bubbleObstacles.push({ x: tgX - 2, y: tgY - 2, w: tgW + 4, h: 20 });
+            ctx.fillText(tgText, tgPos.x + tgW * 0.5, tgPos.y + 8);
+            bubbleObstacles.push({ x: tgPos.x - 2, y: tgPos.y - 2, w: tgW + 4, h: 20 });
           }
           // Planned First Partial Target (TP1) dotted guide while open & in view
           if (tp1InView && tr.tp1Px !== undefined && yTp1Raw !== null) {
@@ -1461,7 +1479,16 @@ export function renderPACandlestickFrame(
             const tw = Math.ceil(ctx.measureText(outLbl).width) + 12;
             const prefAbove = isLong;
             const rawY = prefAbove ? Math.min(exY, priceToY(bars.h[tr.exitIdx])) - 24 : Math.max(exY, priceToY(bars.l[tr.exitIdx])) + 8;
-            const pos = placer.place(exX - tw * 0.5, rawY, tw, 19, plotTop + 10, plotTop + plotHeight - 54, prefAbove ? 'up' : 'down');
+            const pos = placer.place(
+              Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, exX - tw * 0.5)),
+              rawY,
+              tw,
+              19,
+              plotTop + 10,
+              plotTop + plotHeight - 54,
+              prefAbove ? 'up' : 'down',
+            );
+            if (!pos.clean) placer.reserve(pos.x, pos.y, tw, 19);
             ctx.fillStyle = pal.bgSurface;
             ctx.globalAlpha = 0.95;
             drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
