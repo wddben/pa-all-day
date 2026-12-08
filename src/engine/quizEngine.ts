@@ -877,3 +877,74 @@ function buildTradersEquationPrompt(
     event: ev,
   };
 }
+
+// -----------------------------------------------------------------------------
+// 7. v5.0 Master Apprentice Sync Pause (ZERO Punishment, ZERO Quant Trap!)
+// -----------------------------------------------------------------------------
+export function evaluateMasterApprenticePause(
+  bundle: PAMarketBundle,
+  snap: CausalPAFrameSnapshot,
+  ctx: ReflexScheduleContext,
+): ActiveReflexPrompt | null {
+  const { cursorIdx, masterState } = snap;
+  if (cursorIdx - ctx.lastQuizBar < 16) return null;
+
+  const at = masterState.activeTrade;
+  if (at && at.trade.signalIdx === cursorIdx && snap.barSettled) {
+    const tr = at.trade;
+    const expectedId = tr.orderStyle === 'WAIT_CONFIRM' ? 'PASS' : tr.side > 0 ? 'LONG' : 'SHORT';
+    const orderDesc =
+      tr.orderStyle === 'WAIT_CONFIRM'
+        ? `大师此刻盯上了「${tr.setupLabel}」，但还不急着冲——打算先多看 ${tr.waitBars} 根确认跟进再动手。`
+        : tr.orderStyle === 'DIRECT_CLOSE'
+        ? `大师此刻盯上了「${tr.setupLabel}」，因为跟进实体扎实，准备直接顺势切入。`
+        : `大师此刻盯上了「${tr.setupLabel}」，准备在信号 K 极值放一张 Stop 突破单等市场触发。`;
+
+    return {
+      key: `msync_tr_${bundle.meta.id}_${tr.id}`,
+      kind: 'ALWAYS_IN',
+      kindLabel: '师徒同频 · 大师正在权衡',
+      coreId: tr.setup === 'MTR_REVERSAL' ? 'reversals' : tr.setup === 'TR_EDGE_BLSHS' ? 'ranges' : 'bar-counting',
+      realm: 1,
+      barIdx: cursorIdx,
+      promptText: '走到这根 K 线了——结合左侧画出的参考区间与 20 EMA，如果此刻由你掌舵，你的第一直觉更倾向？',
+      options: [
+        { id: 'LONG', label: '顺着结构或边界，偏向寻找做多机会' },
+        { id: 'PASS', label: '位置还不够舒服，先空仓多看一两根' },
+        { id: 'SHORT', label: '顺着结构或边界，偏向寻找做空机会' },
+      ],
+      expectedOptionId: expectedId,
+      explanation: `${orderDesc}\n「${tr.stalkNote}」`,
+      probLean: `左侧依据：${tr.reasons.join(' · ')}`,
+      counterCase: '不要把大师当成神——连二十年老手也有近两成单子会看走眼，继续播几根看市场怎么回应。',
+      watchNextHint: '点「继续陪看」，看大师接下来是顺利进场拿波段，还是被市场教育认错。',
+      keyTakeaway: '看清左侧背景与止损逻辑，比单次猜中结果重要得多。',
+    };
+  }
+
+  const sk = masterState.activeSkipped;
+  if (sk && !sk.resolved && sk.note.signalIdx === cursorIdx && snap.barSettled) {
+    return {
+      key: `msync_sk_${bundle.meta.id}_${sk.note.id}`,
+      kind: 'MARKET_CYCLE',
+      kindLabel: '师徒同频 · 进退抉择',
+      coreId: 'discipline',
+      realm: 1,
+      barIdx: cursorIdx,
+      promptText: '这根刚收完，盘面似乎有点动静——退后半步看左侧结构与均线，此刻你会怎么选？',
+      options: [
+        { id: 'LONG', label: '顺着结构或边界，偏向寻找做多机会' },
+        { id: 'PASS', label: '位置还不够舒服，先空仓多看一两根' },
+        { id: 'SHORT', label: '顺着结构或边界，偏向寻找做空机会' },
+      ],
+      expectedOptionId: 'PASS',
+      explanation: `大师此刻选择了【按住手先观察】。\n「${sk.note.hesitateNote}」`,
+      probLean: '高胜率的秘密往往不是每根都看懂，而是含糊的地方愿意空仓',
+      counterCase: '偶尔错过一笔强行启动的行情很正常，市场天天都在，只吃自己看得舒服的那几段。',
+      watchNextHint: '继续播 2 根，看这根模棱两可的信号最后走成了什么样。',
+      keyTakeaway: '宁可错过，不做心里打鼓的单子。',
+    };
+  }
+
+  return null;
+}

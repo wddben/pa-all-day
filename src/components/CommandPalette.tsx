@@ -145,7 +145,7 @@ export function CommandPalette({
       }
     }
 
-    // 3. 32 Real Markets
+    // 3. 10 Curated Classic Markets
     let mktCnt = 0;
     for (const m of MARKET_CATALOG) {
       if (mktCnt >= (query.trim() ? 6 : 3)) break;
@@ -153,7 +153,7 @@ export function CommandPalette({
         mktCnt++;
         out.push({
           id: `mkt_${m.id}`,
-          group: '36 条实盘战线（含 20 年日线）',
+          group: '10 大经典实盘战场（日内 + 20 年日线）',
           title: m.displayName,
           subtitle: `${m.assetClass} · ${m.characterNote}`,
           icon: 'market',

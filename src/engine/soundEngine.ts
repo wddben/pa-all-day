@@ -107,6 +107,25 @@ class SoundEngine {
     });
   }
 
+  /** Whisper-soft neutral wood chime for calm reflection (zero punishment) */
+  public playTick(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.exponentialRampToValueAtTime(392, now + 0.11);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.032, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.14);
+  }
+
   /** Soft muted wood tap for wrong / misaligned judgment (never harsh buzzer!) */
   public playWrong(): void {
     const ctx = this.ensureContext();

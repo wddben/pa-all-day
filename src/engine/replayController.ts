@@ -1,6 +1,10 @@
 import type {
   BiasDir,
   MarketCycleCode,
+  MasterFocusZone,
+  MasterGapLine,
+  MasterSkippedNote,
+  MasterTrade,
   PAEvent,
   PAFvgZone,
   PAMarketBundle,
@@ -10,6 +14,34 @@ import type {
   PATrendline,
   PlaybackSpeed,
 } from '../types/schema';
+
+export interface ActiveMasterTradeView {
+  trade: MasterTrade;
+  stage: 'STALKING' | 'OPEN' | 'JUST_CLOSED';
+  liveStopPx: number;
+  trailed: boolean;
+  liveR: number;
+  liveThought: string;
+  stageLabel: string;
+  isNewBeat: boolean;
+}
+
+export interface CausalMasterSnapshot {
+  activeFocusZone: MasterFocusZone | null;
+  visibleGaps: MasterGapLine[];
+  activeTrade: ActiveMasterTradeView | null;
+  visibleTrades: MasterTrade[];
+  visibleSkipped: MasterSkippedNote[];
+  activeSkipped: { note: MasterSkippedNote; resolved: boolean; text: string } | null;
+  /** Strictly causal running stats of trades closed <= confirmedCutoff */
+  realizedClosed: number;
+  realizedWins: number;
+  realizedLosses: number;
+  realizedNetR: number;
+  /** Overall full-archive Master ledger stats for this market */
+  archiveWinRatePct: number;
+  archiveTotalTrades: number;
+}
 
 export interface CausalPAFrameSnapshot {
   cursorIdx: number;
@@ -29,6 +61,8 @@ export interface CausalPAFrameSnapshot {
   activeTrendlines: PATrendline[];
   activeMeasuredMoves: PAMeasuredMove[];
   todayMagnet: { pdh: number; pdl: number; dayOpen: number } | null;
+  /** 20-Year Price Action Master Mind strictly causal snapshot */
+  masterState: CausalMasterSnapshot;
 }
 
 export interface DirectorPacing {
@@ -145,6 +179,143 @@ export function getCausalFrameSnapshot(
     }
   }
 
+  // Strictly Causal Master Mind Snapshot (ZERO future leakage!)
+  const ledger = bundle.master;
+  let activeFocusZone: MasterFocusZone | null = null;
+  const visibleGaps: MasterGapLine[] = [];
+  let activeTrade: ActiveMasterTradeView | null = null;
+  const visibleTrades: MasterTrade[] = [];
+  const visibleSkipped: MasterSkippedNote[] = [];
+  let activeSkipped: { note: MasterSkippedNote; resolved: boolean; text: string } | null = null;
+  let realizedClosed = 0;
+  let realizedWins = 0;
+  let realizedLosses = 0;
+  let realizedNetR = 0;
+
+  if (ledger) {
+    // 1. Focus Zone (most recent zone already confirmed at <= confirmedCutoff)
+    for (let i = 0; i < ledger.focusZones.length; i++) {
+      const fz = ledger.focusZones[i];
+      if (fz.endIdx > confirmedCutoff) break;
+      if (fz.activeUntilIdx >= cursorIdx) {
+        activeFocusZone = fz;
+      }
+    }
+
+    // 2. Breakout Gap Lines (created <= confirmedCutoff, still open or closed within recent window)
+    for (let i = 0; i < ledger.gaps.length; i++) {
+      const g = ledger.gaps[i];
+      if (g.createdIdx > confirmedCutoff) break;
+      const bodyClosedAlready = g.bodyClosedIdx !== null && g.bodyClosedIdx <= confirmedCutoff;
+      if (!bodyClosedAlready && cursorIdx - g.createdIdx <= 90) {
+        visibleGaps.push(g);
+      } else if (bodyClosedAlready && g.bodyClosedIdx !== null && cursorIdx - g.bodyClosedIdx <= 12 && g.createdIdx >= windowLeft - 20) {
+        visibleGaps.push(g);
+      }
+    }
+
+    // 3. Master Trades (strictly causal stage resolution!)
+    const curClose = bars.c[cursorIdx] ?? bars.c[confirmedCutoff];
+    for (let i = 0; i < ledger.trades.length; i++) {
+      const tr = ledger.trades[i];
+      if (tr.signalIdx > confirmedCutoff) break;
+
+      if (tr.exitIdx <= confirmedCutoff) {
+        realizedClosed++;
+        realizedNetR += tr.rMult;
+        if (tr.rMult > 0.12) realizedWins++;
+        else realizedLosses++;
+      }
+
+      if (tr.exitIdx >= windowLeft - 5 || tr.signalIdx >= windowLeft) {
+        visibleTrades.push(tr);
+      }
+
+      if (confirmedCutoff >= tr.signalIdx && cursorIdx <= tr.exitIdx + 4) {
+        const risk = Math.max(1e-9, Math.abs(tr.entryPx - tr.stopPx));
+        if (confirmedCutoff < tr.entryIdx) {
+          activeTrade = {
+            trade: tr,
+            stage: 'STALKING',
+            liveStopPx: tr.stopPx,
+            trailed: false,
+            liveR: 0,
+            liveThought: tr.stalkNote,
+            stageLabel: tr.orderStyle === 'WAIT_CONFIRM' ? `观察信号 K · 多看 ${tr.waitBars} 根确认` : '信号 K 挂单等待触发',
+            isNewBeat: barSettled && cursorIdx === tr.signalIdx,
+          };
+        } else if (confirmedCutoff < tr.exitIdx) {
+          const trailed = Boolean(tr.trailEvent && confirmedCutoff >= tr.trailEvent.idx);
+          const liveStopPx = trailed && tr.trailEvent ? tr.trailEvent.newStopPx : tr.stopPx;
+          const liveR = Number((((curClose - tr.entryPx) * tr.side) / risk).toFixed(2));
+          let liveThought = tr.entryNote;
+          let stageLabel = tr.side > 0 ? '实盘持多中' : '实盘持空中';
+          let isNewBeat = barSettled && cursorIdx === tr.entryIdx;
+          if (trailed && tr.trailEvent) {
+            liveThought = tr.trailEvent.note;
+            stageLabel = '已移损护本 · 顺势持有';
+            isNewBeat = barSettled && cursorIdx === tr.trailEvent.idx;
+          } else if (tr.midHoldEvent && confirmedCutoff >= tr.midHoldEvent.idx) {
+            liveThought = tr.midHoldEvent.note;
+            stageLabel = '正常回踩 · 稳住结构止损';
+            isNewBeat = barSettled && cursorIdx === tr.midHoldEvent.idx;
+          }
+          activeTrade = {
+            trade: tr,
+            stage: 'OPEN',
+            liveStopPx,
+            trailed,
+            liveR,
+            liveThought,
+            stageLabel,
+            isNewBeat,
+          };
+        } else {
+          const isWin = tr.rMult > 0.12;
+          const stageLabel =
+            tr.outcome === 'TARGET_HIT'
+              ? '抵达目标位 · 落袋收尾'
+              : tr.outcome === 'TRAIL_WIN'
+              ? '移动止损落袋'
+              : tr.outcome === 'PREMISE_EXIT'
+              ? '前提破坏 · 主动认错离场'
+              : tr.outcome === 'STOP_LOSS'
+              ? '触发结构止损 · 坦然翻篇'
+              : isWin
+              ? '动能放缓 · 顺手收网'
+              : '横盘磨蹭 · 主动平仓';
+          activeTrade = {
+            trade: tr,
+            stage: 'JUST_CLOSED',
+            liveStopPx: tr.trailEvent ? tr.trailEvent.newStopPx : tr.stopPx,
+            trailed: Boolean(tr.trailEvent),
+            liveR: tr.rMult,
+            liveThought: tr.reviewNote,
+            stageLabel,
+            isNewBeat: barSettled && cursorIdx === tr.exitIdx,
+          };
+        }
+      }
+    }
+
+    // 4. Master Skipped Traps
+    for (let i = 0; i < ledger.skipped.length; i++) {
+      const sk = ledger.skipped[i];
+      if (sk.signalIdx > confirmedCutoff) break;
+      if (sk.resolvedIdx >= windowLeft) {
+        visibleSkipped.push(sk);
+      }
+      if (confirmedCutoff >= sk.signalIdx && cursorIdx <= sk.resolvedIdx + 3) {
+        const resolved = confirmedCutoff >= sk.resolvedIdx;
+        activeSkipped = {
+          note: sk,
+          resolved,
+          text: resolved ? sk.passNote : sk.hesitateNote,
+        };
+      }
+    }
+  }
+
   return {
     cursorIdx,
     barSettled,
@@ -160,6 +331,20 @@ export function getCausalFrameSnapshot(
     activeTrendlines: activeTrendlines.slice(-2),
     activeMeasuredMoves: activeMeasuredMoves.slice(-2),
     todayMagnet,
+    masterState: {
+      activeFocusZone,
+      visibleGaps: visibleGaps.slice(-4),
+      activeTrade,
+      visibleTrades: visibleTrades.slice(-6),
+      visibleSkipped: visibleSkipped.slice(-5),
+      activeSkipped,
+      realizedClosed,
+      realizedWins,
+      realizedLosses,
+      realizedNetR: Number(realizedNetR.toFixed(2)),
+      archiveWinRatePct: ledger?.stats.winRatePct ?? 0,
+      archiveTotalTrades: ledger?.stats.totalTrades ?? 0,
+    },
   };
 }
 
@@ -195,10 +380,16 @@ export function computeDirectorPacing(
   let isKeyBeat = false;
 
   if (smartDirector) {
-    if (snap.currentEvent) {
+    const mt = snap.masterState.activeTrade;
+    if (mt && mt.isNewBeat) {
       isKeyBeat = true;
-      const holdMult = snap.currentEvent.realm >= 4 ? 4.4 : 3.4;
-      postCloseHoldMs = Math.max(2000, Math.round(baseHoldMap[speed] * holdMult));
+      postCloseHoldMs = Math.max(2400, Math.round(baseHoldMap[speed] * 4.2));
+      if (speed >= 4) tickDurationMs = 560;
+      paceLabel = `大师节点 · ${mt.stageLabel}`;
+    } else if (snap.currentEvent) {
+      isKeyBeat = true;
+      const holdMult = snap.currentEvent.realm >= 4 ? 3.8 : 2.9;
+      postCloseHoldMs = Math.max(1700, Math.round(baseHoldMap[speed] * holdMult));
       if (speed >= 4) {
         tickDurationMs = 560;
       }
@@ -227,7 +418,11 @@ export function computeDirectorPacing(
 export function pickDefaultOpeningBar(bundle: PAMarketBundle, effectiveRealm: PARealm): number {
   const minIdx = Math.max(bundle.meta.warmupEndIdx, 210);
   const maxIdx = Math.max(minIdx + 10, bundle.meta.totalBars - 90);
-  // Start ~8 bars before a clean early event so the viewer immediately sees action unfold!
+  // Start ~8 bars before the first rich Master campaign so the learner immediately sees the Master's eye in action!
+  const firstTrade = bundle.master?.trades.find((t) => t.signalIdx >= minIdx + 15 && t.signalIdx <= maxIdx);
+  if (firstTrade) {
+    return Math.max(minIdx, firstTrade.signalIdx - 8);
+  }
   const target = bundle.events.find(
     (e) => e.confirmIdx >= minIdx + 30 && e.confirmIdx <= maxIdx && e.realm <= effectiveRealm,
   );

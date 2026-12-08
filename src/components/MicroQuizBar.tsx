@@ -271,7 +271,7 @@ export function MicroQuizBar({ prompt, autoRevealSec, onResolve, onContinue }: M
                   color: isAligned ? 'var(--bull)' : 'var(--accent)',
                 }}
               >
-                {isAligned ? '与主流盘面倾向共振' : timedOut ? '主流概率视角' : '保留你的视角 · 对照主流'}
+                {isAligned ? '与大师思路同频' : timedOut ? '大师此刻的视角' : '留住你的直觉 · 看看大师怎么想'}
               </span>
             </div>
             <button
@@ -292,7 +292,7 @@ export function MicroQuizBar({ prompt, autoRevealSec, onResolve, onContinue }: M
                 gap: '4px',
               }}
             >
-              <span>看后续验证</span>
+              <span>继续陪看</span>
               <ArrowRight size={13} />
             </button>
           </div>

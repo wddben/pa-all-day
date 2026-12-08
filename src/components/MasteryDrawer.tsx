@@ -437,7 +437,7 @@ export function MasteryDrawer({
                           {bs.core.name}
                         </div>
                         <div className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '12px' }}>
-                          掌握 {bs.masteryPct}% {bs.accuracyPct !== null ? `· 准率 ${bs.accuracyPct}%` : '· 待首练'}
+                          掌握 {bs.masteryPct}% {bs.accuracyPct !== null ? `· 同频 ${bs.accuracyPct}%` : '· 待体验'}
                         </div>
                       </div>
                       <button

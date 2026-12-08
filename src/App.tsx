@@ -67,7 +67,7 @@ import {
   pickRandomPAStart,
   pickTargetedCoreBar,
 } from './engine/replayController';
-import { evaluatePAReflexQuizAtBar, type ReflexScheduleContext } from './engine/quizEngine';
+import { evaluateMasterApprenticePause, type ReflexScheduleContext } from './engine/quizEngine';
 import { composeBubbleInsight, composeLivePACommentary } from './engine/commentaryComposer';
 import { TopMasthead, type StudioView } from './components/TopMasthead';
 import { CinemaStage } from './components/CinemaStage';
@@ -508,11 +508,9 @@ export default function App() {
     }
     if (!progress.preferences.quizEnabled) return;
 
-    const prompt = evaluatePAReflexQuizAtBar(
+    const prompt = evaluateMasterApprenticePause(
       bundle,
       snap,
-      effectiveRealm,
-      ictLensActive,
       quizScheduleRef.current,
     );
     if (prompt && !handledQuizKeysRef.current.has(prompt.key)) {
@@ -567,9 +565,73 @@ export default function App() {
     pacing.postCloseHoldMs,
   ]);
 
-  // Latest anchored SVG callout bubble signal (near-bar, complete 2-point plain-Chinese insight!)
+  // Latest anchored SVG callout bubble signal (prioritizes authentic wise-elder Master thoughts!)
   const latestBubble = useMemo<AnchoredBubbleSignal | null>(() => {
-    if (!bundle || !snap?.currentEvent || quizMaskActive || activeQuiz !== null) return null;
+    if (!bundle || !snap || quizMaskActive || activeQuiz !== null) return null;
+    const ms = snap.masterState;
+    const at = ms.activeTrade;
+    if (at && at.isNewBeat) {
+      const tr = at.trade;
+      const tone: AnchoredBubbleSignal['tone'] =
+        at.stage === 'STALKING'
+          ? 'accent'
+          : at.stage === 'JUST_CLOSED'
+          ? tr.rMult > 0.12
+            ? 'bull'
+            : 'bear'
+          : tr.side > 0
+          ? 'bull'
+          : 'bear';
+      const anchorBar =
+        at.stage === 'STALKING'
+          ? tr.signalIdx
+          : at.stage === 'JUST_CLOSED'
+          ? tr.exitIdx
+          : at.trailed && tr.trailEvent
+          ? tr.trailEvent.idx
+          : tr.midHoldEvent && snap.cursorIdx === tr.midHoldEvent.idx
+          ? tr.midHoldEvent.idx
+          : tr.entryIdx;
+      const anchorPx = tr.side > 0 ? bundle.bars.l[anchorBar] : bundle.bars.h[anchorBar];
+      return {
+        key: `mbub_${bundle.meta.id}_${tr.id}_${at.stage}_${anchorBar}`,
+        bundleId: bundle.meta.id,
+        barIdx: anchorBar,
+        price: anchorPx ?? bundle.bars.c[snap.cursorIdx],
+        anchor: tr.side > 0 ? 'below' : 'above',
+        badge: `大师手记 · ${at.stageLabel}`,
+        text: at.liveThought,
+        watchNext:
+          at.stage === 'STALKING'
+            ? tr.orderStyle === 'WAIT_CONFIRM'
+              ? `耐心多看 ${tr.waitBars} 根确认跟进，不急着抢第一下。`
+              : `在信号 K 极值挂 Stop 单，让市场自己触发。`
+            : at.stage === 'OPEN'
+            ? `结构止损守在 ${at.liveStopPx.toFixed(bundle.meta.digits)}，目标看 ${tr.targetPx.toFixed(bundle.meta.digits)}。`
+            : `此笔收尾 ${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R · 翻篇回归空仓观察。`,
+        tone,
+        ttlMs: 13000,
+      };
+    }
+
+    const sk = ms.activeSkipped;
+    if (sk && snap.barSettled && (snap.cursorIdx === sk.note.signalIdx || snap.cursorIdx === sk.note.resolvedIdx)) {
+      const bIdx = snap.cursorIdx;
+      return {
+        key: `mskbub_${bundle.meta.id}_${sk.note.id}_${sk.resolved ? 'done' : 'wait'}`,
+        bundleId: bundle.meta.id,
+        barIdx: bIdx,
+        price: sk.note.side > 0 ? bundle.bars.l[bIdx] : bundle.bars.h[bIdx],
+        anchor: sk.note.side > 0 ? 'below' : 'above',
+        badge: `大师空仓 · ${sk.note.reasonTag}`,
+        text: sk.text,
+        watchNext: sk.resolved ? '模棱两可的位置按住手，把耐心留给下一个干净结构。' : '先多看一两根，跟进拖泥带水就直接放过。',
+        tone: 'accent',
+        ttlMs: 11000,
+      };
+    }
+
+    if (!snap.currentEvent) return null;
     const ev = snap.currentEvent;
     const tone: AnchoredBubbleSignal['tone'] =
       ev.realm === 5 ? 'ict' : ev.side > 0 ? 'bull' : ev.side < 0 ? 'bear' : 'accent';
@@ -584,9 +646,9 @@ export default function App() {
       text: pair.lookAt,
       watchNext: pair.watchNext,
       tone,
-      ttlMs: 11000,
+      ttlMs: 10000,
     };
-  }, [bundle, snap?.currentEvent, quizMaskActive, activeQuiz]);
+  }, [bundle, snap, quizMaskActive, activeQuiz]);
 
   const updatePrefs = useCallback((patch: Partial<UserPreferences>) => {
     setProgress((p) => ({
@@ -793,7 +855,7 @@ export default function App() {
         setQuizAnswered(true);
         if (!timedOut) {
           if (isCorrect) soundEngine.playCorrect();
-          else soundEngine.playWrong();
+          else soundEngine.playTick();
         }
         setProgress((p) => recordReflexAnswer(p, activeQuiz.kind, activeQuiz.coreId, isCorrect, timedOut));
       }}
@@ -955,15 +1017,15 @@ export default function App() {
                     </div>
                   )}
 
-                {/* Desktop / iPad Landscape Floating Calibration Card — sleek vertical stack, left-aligned with right runway */}
-                {quizNode && (
+                {/* Floating Sync Card ONLY when focusChart hides the right MentorPanel — otherwise docked cleanly in MentorPanel so 100% of chart & Focus Zone stay unobstructed! */}
+                {quizNode && progress.preferences.focusChart && (
                   <div
                     className="hidden lg:block"
                     style={{
                       position: 'absolute',
                       left: '16px',
                       bottom: '92px',
-                      width: 'min(436px, calc(100% - 210px))',
+                      width: 'min(420px, calc(100% - 210px))',
                       zIndex: 26,
                     }}
                   >
@@ -1023,6 +1085,7 @@ export default function App() {
 
               <MentorPanel
                 bundle={bundle}
+                snap={snap}
                 commentary={commentary}
                 recentEvents={snap.visibleEvents}
                 progress={progress}

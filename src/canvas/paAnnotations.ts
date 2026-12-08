@@ -1,4 +1,6 @@
 import type {
+  MasterSkippedNote,
+  MasterTrade,
   PAEvent,
   PAFvgZone,
   PAMarketBundle,
@@ -9,7 +11,7 @@ import type {
 import { PA_EVENT_SCRIPTS } from '../content/paNarratives';
 import { formatPrice } from '../engine/commentaryComposer';
 
-export type PAHotspotKind = 'EVENT' | 'FVG' | 'TRENDLINE' | 'MM' | 'SWING';
+export type PAHotspotKind = 'EVENT' | 'FVG' | 'TRENDLINE' | 'MM' | 'SWING' | 'MASTER_TRADE' | 'MASTER_SKIP';
 
 export interface PAChartHotspot {
   id: string;
@@ -28,6 +30,8 @@ export interface PAChartHotspot {
   trendline?: PATrendline;
   mm?: PAMeasuredMove;
   swing?: PASwingEvent;
+  masterTrade?: MasterTrade;
+  masterSkip?: MasterSkippedNote;
 }
 
 export interface LiveBarAnatomy {
@@ -349,8 +353,90 @@ function buildLiveAnatomyAndChecks(
   return { anatomy, checks, contextVerdict };
 }
 
-export function buildPATeachingCard(hs: PAChartHotspot, bundle: PAMarketBundle): PATeachingCard {
+export function buildPATeachingCard(
+  hs: PAChartHotspot,
+  bundle: PAMarketBundle,
+  cursorIdx?: number,
+): PATeachingCard {
   const digits = bundle.meta.digits;
+  const cutoff = cursorIdx ?? bundle.meta.totalBars - 1;
+
+  if (hs.masterTrade) {
+    const tr = hs.masterTrade;
+    const closed = cutoff >= tr.exitIdx;
+    const entered = cutoff >= tr.entryIdx;
+    const trailed = Boolean(tr.trailEvent && cutoff >= tr.trailEvent.idx);
+    const liveStop = trailed && tr.trailEvent ? tr.trailEvent.newStopPx : tr.stopPx;
+    const isWin = tr.rMult > 0.12;
+    const orderText =
+      tr.orderStyle === 'WAIT_CONFIRM'
+        ? `多看 ${tr.waitBars} 根确认后入场`
+        : tr.orderStyle === 'DIRECT_CLOSE'
+        ? '强跟进直接顺势切入'
+        : '信号 K 极值 Stop 单触发';
+
+    const metrics: { label: string; value: string }[] = [
+      { label: '方向', value: tr.side > 0 ? '做多' : '做空' },
+      { label: '入场', value: formatPrice(tr.entryPx, digits) },
+      { label: trailed ? '保护损' : '结构损', value: formatPrice(liveStop, digits) },
+      { label: closed ? '实盘结果' : '参考目标', value: closed ? `${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R` : formatPrice(tr.targetPx, digits) },
+    ];
+
+    const howParts: string[] = [];
+    if (entered) howParts.push(tr.entryNote);
+    else howParts.push(tr.stalkNote);
+    if (trailed && tr.trailEvent) howParts.push(`【移损】${tr.trailEvent.note}`);
+    else if (tr.midHoldEvent && cutoff >= tr.midHoldEvent.idx && !closed) howParts.push(`【持仓心态】${tr.midHoldEvent.note}`);
+
+    return {
+      id: hs.id,
+      kindLabel: closed
+        ? isWin
+          ? '大师实盘足迹 · 落袋复盘'
+          : '大师实盘足迹 · 失手认错'
+        : entered
+        ? '大师实盘足迹 · 持仓推演中'
+        : '大师实盘足迹 · 信号观察中',
+      title: tr.setupLabel,
+      tone: closed ? (isWin ? 'bull' : 'bear') : tr.side > 0 ? 'bull' : 'bear',
+      metrics,
+      contextVerdict: {
+        tone: closed ? (isWin ? 'good' : 'danger') : 'caution',
+        text: `${orderText} · ${tr.reasons.join(' · ')}`,
+      },
+      whyHere: tr.stalkNote,
+      howToUse: howParts.join('\n'),
+      pitfall: closed
+        ? tr.reviewNote
+        : '这笔单仍在推进中——盯紧价格在结构止损与目标位之间的真实反应，绝不提前预设结果。',
+      bookRef: `大师关注区：${tr.focusRange.label}（#${tr.focusRange.startIdx}–#${tr.focusRange.endIdx}）`,
+      coreId: tr.setup === 'MTR_REVERSAL' ? 'reversals' : tr.setup === 'TR_EDGE_BLSHS' ? 'ranges' : tr.setup === 'GAP_HOLD' ? 'gaps' : 'bar-counting',
+      anchorX: hs.anchorX,
+      anchorY: hs.anchorY,
+    };
+  }
+
+  if (hs.masterSkip) {
+    const sk = hs.masterSkip;
+    const resolved = cutoff >= sk.resolvedIdx;
+    return {
+      id: hs.id,
+      kindLabel: '大师空仓足迹 · 耐心跳过',
+      title: `${sk.reasonTag}（${sk.setupLabel}）`,
+      tone: 'accent',
+      metrics: [
+        { label: '观察位', value: formatPrice(sk.price, digits) },
+        { label: '最终动作', value: resolved ? '按住手 · 空仓跳过' : '先多看 1–2 根' },
+      ],
+      whyHere: sk.hesitateNote,
+      howToUse: resolved ? sk.passNote : '大师正在观察接下来一两根是否给出真正扎实的跟进，没有就不伸手。',
+      pitfall: '高胜率并不是每根 K 线都猜对，而是在模棱两可的位置舍得空仓，只把子弹留给干净的共振结构。',
+      bookRef: '空仓的艺术 · 宁可错过，不做含糊单',
+      coreId: 'discipline',
+      anchorX: hs.anchorX,
+      anchorY: hs.anchorY,
+    };
+  }
 
   if (hs.event) {
     const ev = hs.event;

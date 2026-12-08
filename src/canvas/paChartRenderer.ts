@@ -110,6 +110,7 @@ export interface PAChartRenderOptions {
 export interface PAChartRenderResult {
   viewport: ChartViewport;
   hotspots: PAChartHotspot[];
+  bubbleObstacles: { x: number; y: number; w: number; h: number }[];
   liveBar: LiveBarSnapshot;
   hoveredBar: HoveredBarXRay | null;
 }
@@ -422,6 +423,7 @@ export function renderPACandlestickFrame(
   };
 
   const hotspots: PAChartHotspot[] = [];
+  const bubbleObstacles: { x: number; y: number; w: number; h: number }[] = [];
   const placer = new LabelPlacer();
 
   ctx.save();
@@ -490,12 +492,189 @@ export function renderPACandlestickFrame(
   ctx.rect(plotLeft, plotTop - 8, plotWidth, plotHeight + 12);
   ctx.clip();
 
-  // 4. Underlay Structures (FVGs/Measuring Gaps, Day Magnets, Trendlines, Measured Moves)
+  // 4. Underlay Structures: Master Focus Bracket (stays visible during Apprentice Sync!), Gaps, FVGs, Magnets
+  const cursorRightX = indexToX(snap.cursorIdx) + barSpacing * 1.4;
+  const confirmedCutoff = snap.barSettled ? snap.cursorIdx : Math.max(0, snap.cursorIdx - 1);
+  const ms = snap.masterState;
+
+  if (opts.showOverlays && !opts.blindMode) {
+    // 4.0a Left-Side Attention / Focus Zone ("What exact range is the Master looking at?")
+    const activeZone = ms.activeTrade
+      ? {
+          startIdx: ms.activeTrade.trade.focusRange.startIdx,
+          endIdx: ms.activeTrade.trade.focusRange.endIdx,
+          highPx: ms.activeTrade.trade.focusRange.highPx,
+          lowPx: ms.activeTrade.trade.focusRange.lowPx,
+          kind: ms.activeTrade.trade.focusRange.kind,
+          label: ms.activeTrade.trade.focusRange.label,
+        }
+      : ms.activeFocusZone
+      ? {
+          startIdx: ms.activeFocusZone.startIdx,
+          endIdx: ms.activeFocusZone.endIdx,
+          highPx: ms.activeFocusZone.highPx,
+          lowPx: ms.activeFocusZone.lowPx,
+          kind: ms.activeFocusZone.kind,
+          label: ms.activeFocusZone.label,
+        }
+      : null;
+
+    if (activeZone && activeZone.endIdx >= startIdx && activeZone.startIdx <= endIdx) {
+      const zx1 = Math.max(plotLeft + 2, indexToX(activeZone.startIdx) - candleWidth * 0.65);
+      const zx2 = Math.min(plotLeft + plotWidth - 2, indexToX(activeZone.endIdx) + candleWidth * 0.65);
+      const zy1 = Math.max(plotTop + 10, priceToY(activeZone.highPx) - 6);
+      const zy2 = Math.min(plotTop + plotHeight - 16, priceToY(activeZone.lowPx) + 6);
+      const zw = zx2 - zx1;
+      const zh = zy2 - zy1;
+      if (zw > 22 && zh > 18) {
+        const zCol = opts.quizMaskActive
+          ? pal.accent
+          : activeZone.kind === 'TREND_UP' || activeZone.kind === 'CHANNEL_UP' || activeZone.kind === 'TREND'
+          ? pal.bull
+          : activeZone.kind === 'TREND_DOWN' || activeZone.kind === 'CHANNEL_DOWN'
+          ? pal.bear
+          : pal.accent;
+        ctx.save();
+        ctx.fillStyle = zCol;
+        ctx.globalAlpha = 0.038;
+        drawRoundedRect(ctx, zx1, zy1, zw, zh, 8);
+        ctx.fill();
+
+        if (activeZone.kind === 'RANGE' && zh > 54) {
+          const mTop = zy1 + zh / 3;
+          const mH = zh / 3;
+          ctx.fillStyle = pal.inkMuted;
+          ctx.globalAlpha = 0.05;
+          ctx.fillRect(zx1 + 1, mTop, zw - 2, mH);
+        }
+
+        ctx.strokeStyle = zCol;
+        ctx.globalAlpha = 0.28;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        drawRoundedRect(ctx, zx1 + 0.5, zy1 + 0.5, zw - 1, zh - 1, 8);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const br = Math.min(10, zw * 0.18, zh * 0.18);
+        ctx.globalAlpha = 0.62;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(zx1, zy1 + br);
+        ctx.lineTo(zx1, zy1);
+        ctx.lineTo(zx1 + br, zy1);
+        ctx.moveTo(zx2 - br, zy1);
+        ctx.lineTo(zx2, zy1);
+        ctx.lineTo(zx2, zy1 + br);
+        ctx.moveTo(zx1, zy2 - br);
+        ctx.lineTo(zx1, zy2);
+        ctx.lineTo(zx1 + br, zy2);
+        ctx.moveTo(zx2 - br, zy2);
+        ctx.lineTo(zx2, zy2);
+        ctx.lineTo(zx2, zy2 - br);
+        ctx.stroke();
+
+        if (zw > 80) {
+          const capText = opts.quizMaskActive ? '大师关注参考区间' : `大师视线 · ${activeZone.label}`;
+          ctx.font = '600 10px Inter, "PingFang SC", sans-serif';
+          const capW = Math.ceil(ctx.measureText(capText).width) + 12;
+          const capH = 16;
+          const capX = Math.max(plotLeft + 6, Math.min(plotLeft + plotWidth - capW - 6, zx1 + 4));
+          const capY = Math.max(plotTop + 4, zy1 - capH - 3);
+          ctx.fillStyle = pal.bgCanvas;
+          ctx.globalAlpha = 0.9;
+          drawRoundedRect(ctx, capX, capY, capW, capH, 5);
+          ctx.fill();
+          ctx.globalAlpha = 0.88;
+          ctx.fillStyle = zCol;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(capText, capX + 6, capY + capH * 0.5);
+          placer.reserve(capX - 2, capY - 2, capW + 4, capH + 4);
+          bubbleObstacles.push({ x: capX - 4, y: capY - 4, w: capW + 8, h: capH + 8 });
+        }
+        ctx.restore();
+      }
+    }
+  }
+
   if (opts.showOverlays && !opts.quizMaskActive) {
-    const cursorRightX = indexToX(snap.cursorIdx) + barSpacing * 1.4;
+    if (!opts.blindMode) {
+
+      // 4.0b Master Breakout Gap Lines (at most 2 clean open gaps — never crowds candles!)
+      const openGapsToDraw = ms.visibleGaps
+        .filter((g) => !(g.closedIdx !== null && g.closedIdx <= confirmedCutoff))
+        .slice(-2);
+      if (openGapsToDraw.length > 0) {
+        ctx.save();
+        ctx.font = '600 9.5px Inter, "PingFang SC", sans-serif';
+        for (const g of openGapsToDraw) {
+          const x1 = Math.max(plotLeft, indexToX(g.refIdx));
+          const x2 = Math.min(plotLeft + plotWidth - 4, cursorRightX);
+          const y = Math.floor(priceToY(g.level)) + 0.5;
+          if (x2 <= x1 + 14 || y < plotTop + 16 || y > plotTop + plotHeight - 24) continue;
+          const col = g.side > 0 ? pal.bull : pal.bear;
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = 0.42;
+          ctx.lineWidth = 1.1;
+          ctx.setLineDash([5, 3]);
+          ctx.beginPath();
+          ctx.moveTo(x1, y);
+          ctx.lineTo(x2, y);
+          ctx.stroke();
+          if (x2 - x1 > 52) {
+            ctx.setLineDash([]);
+            const gw = 44;
+            const gx = Math.max(plotLeft + 4, x2 - gw);
+            const gy = g.side > 0 ? y + 2 : y - 15;
+            ctx.fillStyle = pal.bgCanvas;
+            ctx.globalAlpha = 0.85;
+            drawRoundedRect(ctx, gx, gy, gw, 13, 3);
+            ctx.fill();
+            ctx.globalAlpha = 0.78;
+            ctx.fillStyle = col;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('突破缺口', gx + gw * 0.5, gy + 6.5);
+            placer.reserve(gx - 2, gy - 2, gw + 4, 17);
+          }
+        }
+        ctx.restore();
+      }
+
+      // 4.0c Active Open Master Trade Risk/Reward Soft Shading (strictly behind candles!)
+      if (ms.activeTrade && ms.activeTrade.stage === 'OPEN') {
+        const at = ms.activeTrade;
+        const tr = at.trade;
+        const tx1 = Math.max(plotLeft, indexToX(tr.entryIdx));
+        const tx2 = Math.min(plotLeft + plotWidth - 2, indexToX(snap.cursorIdx) + barSpacing * 2.2);
+        if (tx2 > tx1 + 4) {
+          const yEn = priceToY(tr.entryPx);
+          const ySt = priceToY(at.liveStopPx);
+          const yTg = priceToY(tr.targetPx);
+          ctx.save();
+          // Risk band (entry -> stop)
+          const rTop = Math.max(plotTop, Math.min(yEn, ySt));
+          const rBot = Math.min(plotTop + plotHeight, Math.max(yEn, ySt));
+          if (rBot > rTop + 1) {
+            ctx.fillStyle = at.trailed ? pal.accent : pal.bear;
+            ctx.globalAlpha = 0.055;
+            ctx.fillRect(tx1, rTop, tx2 - tx1, rBot - rTop);
+          }
+          // Reward band (entry -> target)
+          const wTop = Math.max(plotTop, Math.min(yEn, yTg));
+          const wBot = Math.min(plotTop + plotHeight, Math.max(yEn, yTg));
+          if (wBot > wTop + 1) {
+            ctx.fillStyle = pal.bull;
+            ctx.globalAlpha = 0.055;
+            ctx.fillRect(tx1, wTop, tx2 - tx1, wBot - wTop);
+          }
+          ctx.restore();
+        }
+      }
+    }
 
     // 4a. Brooks Measuring Gaps & ICT FVGs
-    const confirmedCutoff = snap.barSettled ? snap.cursorIdx : Math.max(0, snap.cursorIdx - 1);
     for (const z of snap.activeFvgs) {
       const isMitigated = z.mitigatedIdx !== undefined && z.mitigatedIdx <= confirmedCutoff;
       const x1 = Math.max(plotLeft, indexToX(z.startIdx) - candleWidth * 0.4);
@@ -782,8 +961,400 @@ export function renderPACandlestickFrame(
     placer.reserve(x - candleWidth * 0.65, Math.min(yH, yL) - 3, candleWidth * 1.3, Math.abs(yL - yH) + 6);
   }
 
-  // 7. Foreground PA / ICT Event Markers & Swings (STRICTLY MASKED during unanswered blind quiz!)
+  // 7. Foreground PA / ICT Event Markers, Master Footprints & Swings (STRICTLY MASKED during unanswered blind quiz!)
   if (opts.showOverlays && !opts.quizMaskActive) {
+    // 7.0 Master Mind Order Trails, Wait-Confirm Arcs & Skipped Trap Footprints (Priority Layer!)
+    const msFore = snap.masterState;
+    const confirmedCutoffFore = snap.barSettled ? snap.cursorIdx : Math.max(0, snap.cursorIdx - 1);
+    if (!opts.blindMode) {
+      // 7.0a Master Trades (Stalking / Open / Closed)
+      for (const tr of msFore.visibleTrades) {
+        const hsId = `mtrade_${tr.id}`;
+        const isHi = opts.highlightedHotspotId === hsId;
+        const entered = confirmedCutoffFore >= tr.entryIdx;
+        const closed = confirmedCutoffFore >= tr.exitIdx;
+        const trailed = Boolean(tr.trailEvent && confirmedCutoffFore >= tr.trailEvent.idx);
+        const liveStop = trailed && tr.trailEvent ? tr.trailEvent.newStopPx : tr.stopPx;
+        const isLong = tr.side > 0;
+        const tradeCol = isLong ? pal.bull : pal.bear;
+        const isWin = tr.rMult > 0.12;
+        const resCol = isWin ? pal.bull : pal.bear;
+
+        // Wait 1-2 bars signal observation anchor & gentle arc to entry bar
+        if (tr.waitBars > 0 && tr.signalIdx >= startIdx - 2 && tr.signalIdx <= endIdx) {
+          const sx = indexToX(tr.signalIdx);
+          const sy = isLong ? priceToY(bars.l[tr.signalIdx]) + 11 : priceToY(bars.h[tr.signalIdx]) - 11;
+          ctx.save();
+          ctx.strokeStyle = pal.accent;
+          ctx.fillStyle = pal.bgCanvas;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          if (entered && tr.entryIdx <= endIdx + 2) {
+            const ex = indexToX(tr.entryIdx);
+            const ey = isLong ? priceToY(bars.l[tr.entryIdx]) + 11 : priceToY(bars.h[tr.entryIdx]) - 11;
+            const cpx = (sx + ex) * 0.5;
+            const cpy = isLong ? Math.max(sy, ey) + 12 : Math.min(sy, ey) - 12;
+            ctx.strokeStyle = pal.accent;
+            ctx.globalAlpha = 0.65;
+            ctx.setLineDash([3, 2]);
+            ctx.lineWidth = 1.15;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.quadraticCurveTo(cpx, cpy, ex, ey);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } else if (!entered) {
+            // Currently stalking — show crisp "多看 1-2 根确认" pill
+            const lbl = `大师观察 · 等确认`;
+            ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
+            const tw = Math.ceil(ctx.measureText(lbl).width) + 12;
+            const pos = placer.place(sx - tw * 0.5, isLong ? sy + 8 : sy - 26, tw, 19, plotTop + 10, plotTop + plotHeight - 54, isLong ? 'down' : 'up');
+            ctx.fillStyle = pal.bgSurface;
+            ctx.globalAlpha = 0.94;
+            drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
+            ctx.fill();
+            ctx.strokeStyle = pal.accent;
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
+            ctx.fillStyle = pal.accent;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(lbl, pos.x + tw * 0.5, pos.y + 9.5);
+            hotspots.push({
+              id: hsId,
+              kind: 'MASTER_TRADE',
+              priority: 12,
+              x: pos.x,
+              y: pos.y,
+              w: tw,
+              h: 19,
+              anchorX: sx,
+              anchorY: sy,
+              tone: 'accent',
+              shortTitle: lbl,
+              masterTrade: tr,
+            });
+          }
+          ctx.restore();
+        } else if (!entered && tr.signalIdx >= startIdx && tr.signalIdx <= endIdx) {
+          // Pending STOP order on signal bar
+          const sx = indexToX(tr.signalIdx);
+          const sy = isLong ? priceToY(bars.l[tr.signalIdx]) + 14 : priceToY(bars.h[tr.signalIdx]) - 14;
+          const lbl = isLong ? '挂多单待触发' : '挂空单待触发';
+          ctx.save();
+          ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
+          const tw = Math.ceil(ctx.measureText(lbl).width) + 12;
+          const pos = placer.place(sx - tw * 0.5, isLong ? sy + 4 : sy - 22, tw, 19, plotTop + 10, plotTop + plotHeight - 54, isLong ? 'down' : 'up');
+          ctx.fillStyle = pal.bgSurface;
+          ctx.globalAlpha = 0.94;
+          drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
+          ctx.fill();
+          ctx.strokeStyle = tradeCol;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          ctx.fillStyle = tradeCol;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(lbl, pos.x + tw * 0.5, pos.y + 9.5);
+          ctx.restore();
+          hotspots.push({
+            id: hsId,
+            kind: 'MASTER_TRADE',
+            priority: 12,
+            x: pos.x,
+            y: pos.y,
+            w: tw,
+            h: 19,
+            anchorX: sx,
+            anchorY: sy,
+            tone: isLong ? 'bull' : 'bear',
+            shortTitle: lbl,
+            masterTrade: tr,
+          });
+        }
+
+        if (!entered) continue;
+
+        const enX = indexToX(tr.entryIdx);
+        const enPxY = priceToY(tr.entryPx);
+        const triY = isLong ? priceToY(bars.l[tr.entryIdx]) + 10 : priceToY(bars.h[tr.entryIdx]) - 10;
+
+        // Crisp Entry Triangle Marker
+        if (tr.entryIdx >= startIdx - 1 && tr.entryIdx <= endIdx + 1) {
+          ctx.save();
+          ctx.fillStyle = tradeCol;
+          ctx.beginPath();
+          if (isLong) {
+            ctx.moveTo(enX, triY - 4);
+            ctx.lineTo(enX - 5.5, triY + 5);
+            ctx.lineTo(enX + 5.5, triY + 5);
+          } else {
+            ctx.moveTo(enX, triY + 4);
+            ctx.lineTo(enX - 5.5, triY - 5);
+            ctx.lineTo(enX + 5.5, triY - 5);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          hotspots.push({
+            id: `${hsId}_en`,
+            kind: 'MASTER_TRADE',
+            priority: 11,
+            x: enX - 10,
+            y: triY - 10,
+            w: 20,
+            h: 20,
+            anchorX: enX,
+            anchorY: triY,
+            tone: isLong ? 'bull' : 'bear',
+            shortTitle: isLong ? '大师入场做多' : '大师入场做空',
+            masterTrade: tr,
+          });
+        }
+
+        // Open Trade Lines (Entry, Structural/Trailed Stop, Target, Live R Pill)
+        if (!closed) {
+          const xStart = Math.max(plotLeft, enX);
+          const xEnd = Math.min(plotLeft + plotWidth - 4, indexToX(snap.cursorIdx) + barSpacing * 2.4);
+          const ySt = Math.floor(priceToY(liveStop)) + 0.5;
+          const yTg = Math.floor(priceToY(tr.targetPx)) + 0.5;
+          const yEn = Math.floor(enPxY) + 0.5;
+          ctx.save();
+          ctx.font = '600 10px Inter, "PingFang SC", sans-serif';
+          ctx.textAlign = 'right';
+          // Entry line
+          if (yEn >= plotTop + 8 && yEn <= plotTop + plotHeight - 10) {
+            ctx.strokeStyle = tradeCol;
+            ctx.globalAlpha = 0.8;
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(xStart, yEn);
+            ctx.lineTo(xEnd, yEn);
+            ctx.stroke();
+          }
+          // Stop line
+          if (ySt >= plotTop + 14 && ySt <= plotTop + plotHeight - 18) {
+            ctx.strokeStyle = trailed ? pal.accent : pal.bear;
+            ctx.globalAlpha = 0.78;
+            ctx.lineWidth = 1.15;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(xStart, ySt);
+            ctx.lineTo(xEnd, ySt);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            const stText = `${trailed ? '移损保护' : '结构止损'} ${formatPrice(liveStop, meta.digits)}`;
+            const stW = Math.ceil(ctx.measureText(stText).width) + 10;
+            const stX = Math.max(plotLeft + 4, Math.min(xEnd - stW, indexToX(snap.cursorIdx) - stW - 8));
+            const stY = Math.min(plotTop + plotHeight - 22, Math.max(plotTop + 8, isLong ? ySt + 3 : ySt - 17));
+            ctx.fillStyle = pal.bgCanvas;
+            ctx.globalAlpha = 0.92;
+            drawRoundedRect(ctx, stX, stY, stW, 15, 4);
+            ctx.fill();
+            ctx.globalAlpha = 0.96;
+            ctx.fillStyle = trailed ? pal.accent : pal.bear;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(stText, stX + stW * 0.5, stY + 7.5);
+            placer.reserve(stX - 2, stY - 2, stW + 4, 19);
+          }
+          // Target line (or subtle edge compass if slightly above/below current Y-zoom!)
+          if (yTg >= plotTop + 26 && yTg <= plotTop + plotHeight - 26) {
+            ctx.strokeStyle = pal.bull;
+            ctx.globalAlpha = 0.78;
+            ctx.lineWidth = 1.15;
+            ctx.setLineDash([5, 3]);
+            ctx.beginPath();
+            ctx.moveTo(xStart, yTg);
+            ctx.lineTo(xEnd, yTg);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            const tgText = `目标 ${formatPrice(tr.targetPx, meta.digits)}`;
+            const tgW = Math.ceil(ctx.measureText(tgText).width) + 12;
+            const tgX = Math.max(plotLeft + 4, xEnd - tgW);
+            const placeBelow = isLong ? yTg < plotTop + 48 : true;
+            const tgY = Math.min(
+              plotTop + plotHeight - 24,
+              Math.max(plotTop + 12, placeBelow ? yTg + 4 : yTg - 19),
+            );
+            ctx.fillStyle = pal.bgSurface;
+            ctx.globalAlpha = 0.94;
+            drawRoundedRect(ctx, tgX, tgY, tgW, 16, 5);
+            ctx.fill();
+            ctx.strokeStyle = pal.bull;
+            ctx.globalAlpha = 0.55;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.globalAlpha = 0.96;
+            ctx.fillStyle = pal.bull;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(tgText, tgX + tgW * 0.5, tgY + 8);
+            placer.reserve(tgX - 2, tgY - 2, tgW + 4, 20);
+            bubbleObstacles.push({ x: tgX - 2, y: tgY - 2, w: tgW + 4, h: 20 });
+          } else {
+            const isAbove = yTg < plotTop + 26;
+            const tgText = `目标 ${isAbove ? '↑' : '↓'} ${formatPrice(tr.targetPx, meta.digits)}`;
+            const tgW = Math.ceil(ctx.measureText(tgText).width) + 12;
+            const tgX = Math.max(plotLeft + 4, xEnd - tgW);
+            const tgY = isAbove ? plotTop + 12 : plotTop + plotHeight - 26;
+            ctx.fillStyle = pal.bgSurface;
+            ctx.globalAlpha = 0.94;
+            drawRoundedRect(ctx, tgX, tgY, tgW, 16, 5);
+            ctx.fill();
+            ctx.strokeStyle = pal.bull;
+            ctx.globalAlpha = 0.65;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.globalAlpha = 0.96;
+            ctx.fillStyle = pal.bull;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(tgText, tgX + tgW * 0.5, tgY + 8);
+            placer.reserve(tgX - 2, tgY - 2, tgW + 4, 20);
+            bubbleObstacles.push({ x: tgX - 2, y: tgY - 2, w: tgW + 4, h: 20 });
+          }
+          // Trail dot
+          if (trailed && tr.trailEvent && tr.trailEvent.idx >= startIdx && tr.trailEvent.idx <= endIdx) {
+            const trx = indexToX(tr.trailEvent.idx);
+            ctx.fillStyle = pal.accent;
+            ctx.globalAlpha = 0.95;
+            ctx.beginPath();
+            ctx.arc(trx, ySt, 3.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Live R floating pill
+          const risk = Math.max(1e-9, Math.abs(tr.entryPx - tr.stopPx));
+          const liveR = ((liveBar.c - tr.entryPx) * tr.side) / risk;
+          const liveLbl = `${isLong ? '持多' : '持空'} ${liveR >= 0 ? '+' : ''}${liveR.toFixed(2)}R`;
+          const lw = Math.ceil(ctx.measureText(liveLbl).width) + 12;
+          const lx = Math.min(plotLeft + plotWidth - lw - 4, Math.max(xStart + 2, xEnd - lw));
+          const ly = Math.max(plotTop + 10, Math.min(plotTop + plotHeight - 30, yEn - 10));
+          ctx.fillStyle = pal.bgSurface;
+          ctx.globalAlpha = 0.96;
+          drawRoundedRect(ctx, lx, ly, lw, 19, 6);
+          ctx.fill();
+          ctx.strokeStyle = liveR >= 0 ? pal.bull : pal.bear;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.fillStyle = liveR >= 0 ? pal.bull : pal.bear;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(liveLbl, lx + lw * 0.5, ly + 9.5);
+          ctx.restore();
+        } else {
+          // Closed Historical Master Trade Trajectory + Outcome Pill
+          const exX = indexToX(tr.exitIdx);
+          const exY = priceToY(tr.exitPx);
+          ctx.save();
+          ctx.strokeStyle = resCol;
+          ctx.globalAlpha = isHi ? 0.92 : 0.62;
+          ctx.lineWidth = isHi ? 1.8 : 1.3;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(Math.max(plotLeft, enX), enPxY);
+          ctx.lineTo(Math.min(plotLeft + plotWidth, exX), exY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          if (tr.exitIdx >= startIdx && tr.exitIdx <= endIdx) {
+            ctx.fillStyle = resCol;
+            ctx.globalAlpha = 0.96;
+            ctx.beginPath();
+            ctx.arc(exX, exY, isHi ? 4.2 : 3.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            const outLbl =
+              tr.outcome === 'PREMISE_EXIT'
+                ? `认错 ${tr.rMult.toFixed(2)}R`
+                : tr.outcome === 'STOP_LOSS'
+                ? `损 ${tr.rMult.toFixed(2)}R`
+                : `${isLong ? '多' : '空'} ${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R`;
+            ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
+            const tw = Math.ceil(ctx.measureText(outLbl).width) + 12;
+            const prefAbove = isLong;
+            const rawY = prefAbove ? Math.min(exY, priceToY(bars.h[tr.exitIdx])) - 24 : Math.max(exY, priceToY(bars.l[tr.exitIdx])) + 8;
+            const pos = placer.place(exX - tw * 0.5, rawY, tw, 19, plotTop + 10, plotTop + plotHeight - 54, prefAbove ? 'up' : 'down');
+            ctx.fillStyle = pal.bgSurface;
+            ctx.globalAlpha = 0.95;
+            drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
+            ctx.fill();
+            ctx.strokeStyle = resCol;
+            ctx.globalAlpha = isHi ? 1 : 0.72;
+            ctx.lineWidth = isHi ? 1.5 : 1.1;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = resCol;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(outLbl, pos.x + tw * 0.5, pos.y + 9.5);
+
+            hotspots.push({
+              id: hsId,
+              kind: 'MASTER_TRADE',
+              priority: 12,
+              x: pos.x,
+              y: pos.y,
+              w: tw,
+              h: 19,
+              anchorX: exX,
+              anchorY: exY,
+              tone: isWin ? 'bull' : 'bear',
+              shortTitle: `${tr.setupLabel} (${outLbl})`,
+              masterTrade: tr,
+            });
+          }
+          ctx.restore();
+        }
+      }
+
+      // 7.0b Master Skipped Traps ("按住手跳过")
+      for (const sk of msFore.visibleSkipped) {
+        if (sk.signalIdx < startIdx || sk.signalIdx > endIdx) continue;
+        const sx = indexToX(sk.signalIdx);
+        const isLong = sk.side > 0;
+        const sy = isLong ? priceToY(bars.l[sk.signalIdx]) + 11 : priceToY(bars.h[sk.signalIdx]) - 11;
+        const hsId = `mskip_${sk.id}`;
+        const isHi = opts.highlightedHotspotId === hsId || msFore.activeSkipped?.note.id === sk.id;
+
+        ctx.save();
+        ctx.fillStyle = pal.bgSurface;
+        ctx.strokeStyle = pal.accent;
+        ctx.globalAlpha = isHi ? 0.96 : 0.68;
+        ctx.lineWidth = isHi ? 1.5 : 1.1;
+        ctx.beginPath();
+        ctx.arc(sx, sy, isHi ? 7 : 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = pal.accent;
+        ctx.font = '600 8.5px Inter, "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('休', sx, sy + 0.5);
+        ctx.restore();
+
+        hotspots.push({
+          id: hsId,
+          kind: 'MASTER_SKIP',
+          priority: 9,
+          x: sx - 9,
+          y: sy - 9,
+          w: 18,
+          h: 18,
+          anchorX: sx,
+          anchorY: sy,
+          tone: 'accent',
+          shortTitle: `大师观望 · ${sk.reasonTag}`,
+          masterSkip: sk,
+        });
+      }
+    }
+
     // 7a. Causal Swing Tags (HH/HL/LH/LL/DT/DB)
     if (effectiveRealm >= 4) {
       ctx.font = '600 10.5px Inter, sans-serif';
@@ -870,7 +1441,7 @@ export function renderPACandlestickFrame(
         plotTop + plotHeight - th - bottomMargin,
         isAbove ? 'up' : 'down',
       );
-      if (!pos.clean && !isCurrent) continue;
+      if (!pos.clean) continue;
       drawnPills++;
 
       ctx.save();
@@ -1253,5 +1824,5 @@ export function renderPACandlestickFrame(
 
   ctx.restore();
 
-  return { viewport: vp, hotspots, liveBar, hoveredBar };
+  return { viewport: vp, hotspots, bubbleObstacles, liveBar, hoveredBar };
 }

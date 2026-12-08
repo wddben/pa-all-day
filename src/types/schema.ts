@@ -201,6 +201,107 @@ export interface PADayMagnet {
   dayOpen: number;
 }
 
+export type MasterSetupKind =
+  | 'M2B_PB'
+  | 'M2S_PB'
+  | 'GAP_HOLD'
+  | 'BO_FOLLOW_THROUGH'
+  | 'MICRO_CH_PB'
+  | 'TWENTY_GB'
+  | 'II_BREAKOUT'
+  | 'TR_EDGE_BLSHS'
+  | 'WEDGE_REV'
+  | 'DB_DT_TEST'
+  | 'MTR_REVERSAL';
+
+export interface MasterFocusZone {
+  id: number;
+  startIdx: number;
+  endIdx: number;
+  activeUntilIdx: number;
+  highPx: number;
+  lowPx: number;
+  kind: 'TREND_UP' | 'TREND_DOWN' | 'CHANNEL_UP' | 'CHANNEL_DOWN' | 'RANGE' | 'BARBWIRE';
+  label: string;
+  note: string;
+  gapLevel?: number;
+  gapIdx?: number;
+}
+
+export interface MasterGapLine {
+  id: number;
+  createdIdx: number;
+  refIdx: number;
+  level: number;
+  bodyLevel: number;
+  side: 1 | -1;
+  closedIdx: number | null;
+  bodyClosedIdx: number | null;
+}
+
+export interface MasterSkippedNote {
+  id: number;
+  signalIdx: number;
+  resolvedIdx: number;
+  side: 1 | -1;
+  setupLabel: string;
+  price: number;
+  reasonTag: string;
+  hesitateNote: string;
+  passNote: string;
+}
+
+export interface MasterTrade {
+  id: number;
+  setup: MasterSetupKind;
+  setupLabel: string;
+  side: 1 | -1;
+  orderStyle: 'STOP' | 'DIRECT_CLOSE' | 'WAIT_CONFIRM';
+  waitBars: 0 | 1 | 2;
+  signalIdx: number;
+  entryIdx: number;
+  exitIdx: number;
+  entryPx: number;
+  stopPx: number;
+  targetPx: number;
+  exitPx: number;
+  rMult: number;
+  outcome: 'TARGET_HIT' | 'TRAIL_WIN' | 'STOP_LOSS' | 'PREMISE_EXIT' | 'TIME_EXIT' | 'BE';
+  focusRange: {
+    startIdx: number;
+    endIdx: number;
+    highPx: number;
+    lowPx: number;
+    kind: 'TREND' | 'CHANNEL' | 'RANGE' | 'WEDGE';
+    label: string;
+  };
+  gapAnchor?: { idx: number; price: number };
+  trailEvent?: { idx: number; newStopPx: number; note: string };
+  midHoldEvent?: { idx: number; note: string };
+  stalkNote: string;
+  entryNote: string;
+  reviewNote: string;
+  reasons: string[];
+}
+
+export interface PAMasterLedger {
+  version: 1;
+  stats: {
+    totalTrades: number;
+    wins: number;
+    losses: number;
+    winRatePct: number;
+    avgR: number;
+    profitFactor: number;
+    skippedCount: number;
+    waitConfirmCount: number;
+  };
+  trades: MasterTrade[];
+  skipped: MasterSkippedNote[];
+  focusZones: MasterFocusZone[];
+  gaps: MasterGapLine[];
+}
+
 export interface PAMarketBundle {
   schemaVersion: 1 | 2;
   meta: PAMarketMeta;
@@ -213,6 +314,8 @@ export interface PAMarketBundle {
   magnets: PADayMagnet[];
   /** Maps coreId -> event indices in `events[]` for instant Targeted Weakness Replay */
   eventsByCore: Record<string, number[]>;
+  /** 20-Year Price Action Master Mind Ledger (strictly causal playback footprints) */
+  master?: PAMasterLedger;
 }
 
 // =============================================================================
@@ -800,13 +903,13 @@ export interface UserProgressState {
 }
 
 // =============================================================================
-// 4. Static Market Catalog (32 Real-Market PA Bundles across 8 Global Assets)
+// 4. Curated Classic Market Catalog (10 Iconic Intraday + 20-Year Daily PA Battlefields)
 // =============================================================================
 
 export interface MarketCatalogItem {
   id: MarketBundleId;
   symbol: MarketSymbol;
-  assetClass: '历史日线' | '股指' | '贵金属' | '加密' | '外汇';
+  assetClass: '20年长河' | '日内经典' | '波段经典';
   displayName: string;
   shortLabel: string;
   timeframe: TimeframeCode;
@@ -816,54 +919,32 @@ export interface MarketCatalogItem {
 }
 
 export const MARKET_CATALOG: MarketCatalogItem[] = [
-  // 20-Year Historic Daily Chronicles (with live Historical News Telegraph!)
-  { id: 'spx_1d', symbol: 'SPX', assetClass: '历史日线', displayName: '标普 500 · 20年日线', shortLabel: 'SPX 20年日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2006–2026 完整二十年日线编年史：次贷危机、熔断、加息熊市与 AI 牛市，同步触发历史财经电报' },
-  { id: 'xau_1d', symbol: 'XAU', assetClass: '历史日线', displayName: '现货黄金 · 20年日线', shortLabel: '黄金 20年日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '横跨二十年黄金大周期：首破千关、十年大区间与历史新高主升浪，配同步财经电报' },
-  { id: 'btc_1d', symbol: 'BTC', assetClass: '历史日线', displayName: '比特币 · 历史日线', shortLabel: 'BTC 历史日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '加密市场完整牛熊编年史：减半脉冲、暴雷清算、ETF 获批与抛物线高潮全景复盘' },
-  { id: 'ndx_1d', symbol: 'NDX', assetClass: '历史日线', displayName: '纳指 100 · 20年日线', shortLabel: 'NDX 20年日线', timeframe: '1D', tfMinutes: 1440, minRealm: 2, characterNote: '科技成长指数二十年长卷：高弹性单边趋势、深度回撤与宏观冲击下的价格行为' },
+  // Intraday Classics (5m / 15m — Brooks & Institutional Price Action Home Arenas)
+  { id: 'spx_5m', symbol: 'SPX', assetClass: '日内经典', displayName: '标普 500 · 5m 日内', shortLabel: 'SPX 5m', timeframe: '5m', tfMinutes: 5, minRealm: 1, characterNote: 'Al Brooks 一生最核心的主场周期：开盘博弈、M2B/M2S 与通道节拍最纯正' },
+  { id: 'ndx_5m', symbol: 'NDX', assetClass: '日内经典', displayName: '纳指 100 · 5m 日内', shortLabel: 'NDX 5m', timeframe: '5m', tfMinutes: 5, minRealm: 1, characterNote: '高弹性指数日内战场：突破缺口、强脉冲跟进与三推楔形清晰锐利' },
+  { id: 'xau_15m', symbol: 'XAU', assetClass: '日内经典', displayName: '现货黄金 · 15m 日内', shortLabel: '黄金 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '实体饱满、通道舒展，极佳的回调二次入场与假突破陷阱样本' },
+  { id: 'eur_15m', symbol: 'EUR', assetClass: '日内经典', displayName: '欧元/美元 · 15m 日内', shortLabel: 'EUR 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '经典外汇震荡箱体与通道转换，最能体会箱体中段空仓与外沿高抛低吸' },
+  { id: 'btc_15m', symbol: 'BTC', assetClass: '日内经典', displayName: '比特币 · 15m 日内', shortLabel: 'BTC 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '24/7 高动能与深回撤交替，锤炼 Always In 翻转与结构止损定力' },
 
-  // Brooks Home Market: SPX (标普 500)
-  { id: 'spx_5m', symbol: 'SPX', assetClass: '股指', displayName: '标普 500 · 5m', shortLabel: 'SPX 5m', timeframe: '5m', tfMinutes: 5, minRealm: 1, characterNote: 'Al Brooks 价格行为最经典主场周期，开盘形态与双边博弈最纯正' },
-  { id: 'spx_15m', symbol: 'SPX', assetClass: '股指', displayName: '标普 500 · 15m', shortLabel: 'SPX 15m', timeframe: '15m', tfMinutes: 15, minRealm: 2, characterNote: '过滤 5m 微小噪音，观察通道结构与 ICT 15m 风向标高低点' },
-  { id: 'spx_1h', symbol: 'SPX', assetClass: '股指', displayName: '标普 500 · 1H', shortLabel: 'SPX 1H', timeframe: '1H', tfMinutes: 60, minRealm: 3, characterNote: '跨日大波段结构，清晰呈现均线缺口、等距运动与多日区间' },
-  { id: 'spx_4h', symbol: 'SPX', assetClass: '股指', displayName: '标普 500 · 4H', shortLabel: 'SPX 4H', timeframe: '4H', tfMinutes: 240, minRealm: 4, characterNote: '高信噪比大周期结构，看清主要趋势反转（MTR）全貌' },
+  // 20-Year Historic Daily Chronicles (Master's 20-Year Swing Archive)
+  { id: 'spx_1d', symbol: 'SPX', assetClass: '20年长河', displayName: '标普 500 · 20年日线', shortLabel: 'SPX 20年日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2006–2026 二十年波段长河：次贷危机、熔断深V、加息通道与牛市主升，同步财经电报' },
+  { id: 'ndx_1d', symbol: 'NDX', assetClass: '20年长河', displayName: '纳指 100 · 20年日线', shortLabel: 'NDX 20年日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2006–2026 科技指数二十年长卷：单边趋势、深度回调与大级别 MTR 典范' },
+  { id: 'xau_1d', symbol: 'XAU', assetClass: '20年长河', displayName: '现货黄金 · 20年日线', shortLabel: '黄金 20年日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2006–2026 黄金二十年大周期：十年宽幅大箱体与突破缺口主升浪全景' },
+  { id: 'btc_1d', symbol: 'BTC', assetClass: '20年长河', displayName: '比特币 · 14年日线', shortLabel: 'BTC 14年日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2013–2026 完整牛熊编年史：买卖高潮、测量缺口与大型双底反转实录' },
 
-  // ICT Home Market: NDX (纳指 100)
-  { id: 'ndx_5m', symbol: 'NDX', assetClass: '股指', displayName: '纳指 100 · 5m', shortLabel: 'NDX 5m', timeframe: '5m', tfMinutes: 5, minRealm: 4, characterNote: 'ICT 2022 模型主场，高波动下的位移、FVG 与三推楔形对照样本' },
-  { id: 'ndx_15m', symbol: 'NDX', assetClass: '股指', displayName: '纳指 100 · 15m', shortLabel: 'NDX 15m', timeframe: '15m', tfMinutes: 15, minRealm: 3, characterNote: '科技股动量显著，观察突破跟进与第二段陷阱' },
-  { id: 'ndx_1h', symbol: 'NDX', assetClass: '股指', displayName: '纳指 100 · 1H', shortLabel: 'NDX 1H', timeframe: '1H', tfMinutes: 60, minRealm: 4, characterNote: '大波段与深回撤并存，辨析宽通道与震荡区间边界' },
-  { id: 'ndx_4h', symbol: 'NDX', assetClass: '股指', displayName: '纳指 100 · 4H', shortLabel: 'NDX 4H', timeframe: '4H', tfMinutes: 240, minRealm: 5, characterNote: '跨月趋势与重要磁力位测试' },
-
-  // Precious Metals: XAU (黄金)
-  { id: 'xau_5m', symbol: 'XAU', assetClass: '贵金属', displayName: '现货黄金 · 5m', shortLabel: '黄金 5m', timeframe: '5m', tfMinutes: 5, minRealm: 2, characterNote: '欧盘与美盘时段流动性充沛，脉冲-通道与扫止损教科书' },
-  { id: 'xau_15m', symbol: 'XAU', assetClass: '贵金属', displayName: '现货黄金 · 15m', shortLabel: '黄金 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '节奏舒展、实体饱满，最适合建立单 K 强弱与 H2 回调肌肉记忆' },
-  { id: 'xau_1h', symbol: 'XAU', assetClass: '贵金属', displayName: '现货黄金 · 1H', shortLabel: '黄金 1H', timeframe: '1H', tfMinutes: 60, minRealm: 2, characterNote: '趋势延展性强，极易观察 20GB、测量缺口与楔形高潮' },
-  { id: 'xau_4h', symbol: 'XAU', assetClass: '贵金属', displayName: '现货黄金 · 4H', shortLabel: '黄金 4H', timeframe: '4H', tfMinutes: 240, minRealm: 3, characterNote: '宏观波段大结构，锻炼持仓定力与大周期交易者方程直觉' },
-
-  // Crypto: BTC & ETH
-  { id: 'btc_5m', symbol: 'BTC', assetClass: '加密', displayName: '比特币 · 5m', shortLabel: 'BTC 5m', timeframe: '5m', tfMinutes: 5, minRealm: 3, characterNote: '24/7 高弹性行情，频繁上演假突破插针与连环空头回补' },
-  { id: 'btc_15m', symbol: 'BTC', assetClass: '加密', displayName: '比特币 · 15m', shortLabel: 'BTC 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '高动能脉冲与深回调交替，极佳的 Always In 翻转练兵场' },
-  { id: 'btc_1h', symbol: 'BTC', assetClass: '加密', displayName: '比特币 · 1H', shortLabel: 'BTC 1H', timeframe: '1H', tfMinutes: 60, minRealm: 2, characterNote: '加密趋势大浪最清晰周期，检验顺势与逆势证据预算' },
-  { id: 'btc_4h', symbol: 'BTC', assetClass: '加密', displayName: '比特币 · 4H', shortLabel: 'BTC 4H', timeframe: '4H', tfMinutes: 240, minRealm: 3, characterNote: '经典多空周期演替，从紧通道到高潮反转一目了然' },
-
-  { id: 'eth_5m', symbol: 'ETH', assetClass: '加密', displayName: '以太坊 · 5m', shortLabel: 'ETH 5m', timeframe: '5m', tfMinutes: 5, minRealm: 3, characterNote: '比 BTC 更锋利的脉冲与深回撤，锻炼第二段陷阱与扫损识别' },
-  { id: 'eth_15m', symbol: 'ETH', assetClass: '加密', displayName: '以太坊 · 15m', shortLabel: 'ETH 15m', timeframe: '15m', tfMinutes: 15, minRealm: 2, characterNote: '极佳的高潮反转与急促假突破样本，磨砺逆势冷静度' },
-  { id: 'eth_1h', symbol: 'ETH', assetClass: '加密', displayName: '以太坊 · 1H', shortLabel: 'ETH 1H', timeframe: '1H', tfMinutes: 60, minRealm: 3, characterNote: '大型区间突破与宽通道拉锯，验证 80% 突破失败律' },
-  { id: 'eth_4h', symbol: 'ETH', assetClass: '加密', displayName: '以太坊 · 4H', shortLabel: 'ETH 4H', timeframe: '4H', tfMinutes: 240, minRealm: 4, characterNote: '跨周大波段趋势反转与多头/空头旗形演练' },
-
-  // Major FX: EUR, GBP, JPY
-  { id: 'eur_5m', symbol: 'EUR', assetClass: '外汇', displayName: '欧元/美元 · 5m', shortLabel: 'EUR 5m', timeframe: '5m', tfMinutes: 5, minRealm: 5, characterNote: '伦敦/纽约时段典型外汇区间，验证 ICT 伦敦高低点扫荡实测' },
-  { id: 'eur_15m', symbol: 'EUR', assetClass: '外汇', displayName: '欧元/美元 · 15m', shortLabel: 'EUR 15m', timeframe: '15m', tfMinutes: 15, minRealm: 4, characterNote: '高比例区间震荡，专治区间手痒追突破，锤炼限价单直觉' },
-  { id: 'eur_1h', symbol: 'EUR', assetClass: '外汇', displayName: '欧元/美元 · 1H', shortLabel: 'EUR 1H', timeframe: '1H', tfMinutes: 60, minRealm: 5, characterNote: '温和通道与反复回测，观察双顶双底与铁丝网停手区' },
-  { id: 'eur_4h', symbol: 'EUR', assetClass: '外汇', displayName: '欧元/美元 · 4H', shortLabel: 'EUR 4H', timeframe: '4H', tfMinutes: 240, minRealm: 6, characterNote: '外汇大周期震荡与趋势转换全景样本' },
-
-  { id: 'gbp_5m', symbol: 'GBP', assetClass: '外汇', displayName: '英镑/美元 · 5m', shortLabel: 'GBP 5m', timeframe: '5m', tfMinutes: 5, minRealm: 5, characterNote: '“欧盘扫荡之王”：长影线猎杀流动性与快速反拉教科书' },
-  { id: 'gbp_15m', symbol: 'GBP', assetClass: '外汇', displayName: '英镑/美元 · 15m', shortLabel: 'GBP 15m', timeframe: '15m', tfMinutes: 15, minRealm: 4, characterNote: '波幅大于欧美，清晰呈现楔形反转与均线回测二次确认' },
-  { id: 'gbp_1h', symbol: 'GBP', assetClass: '外汇', displayName: '英镑/美元 · 1H', shortLabel: 'GBP 1H', timeframe: '1H', tfMinutes: 60, minRealm: 5, characterNote: '宽通道与区间边界高赔率假突破频发' },
-  { id: 'gbp_4h', symbol: 'GBP', assetClass: '外汇', displayName: '英镑/美元 · 4H', shortLabel: 'GBP 4H', timeframe: '4H', tfMinutes: 240, minRealm: 6, characterNote: '外汇波段大结构与等距目标（MM）精准验证' },
-
-  { id: 'jpy_5m', symbol: 'JPY', assetClass: '外汇', displayName: '美元/日元 · 5m', shortLabel: 'JPY 5m', timeframe: '5m', tfMinutes: 5, minRealm: 4, characterNote: '外汇中趋势最流畅品种之一，常见紧密通道与 20GB 连发' },
-  { id: 'jpy_15m', symbol: 'JPY', assetClass: '外汇', displayName: '美元/日元 · 15m', shortLabel: 'JPY 15m', timeframe: '15m', tfMinutes: 15, minRealm: 3, characterNote: '顺势脉冲延展极佳，最能体会“紧通道严禁逆势摸顶抄底”' },
-  { id: 'jpy_1h', symbol: 'JPY', assetClass: '外汇', displayName: '美元/日元 · 1H', shortLabel: 'JPY 1H', timeframe: '1H', tfMinutes: 60, minRealm: 4, characterNote: '日美利差驱动的经典单边通道与深回调测试' },
-  { id: 'jpy_4h', symbol: 'JPY', assetClass: '外汇', displayName: '美元/日元 · 4H', shortLabel: 'JPY 4H', timeframe: '4H', tfMinutes: 240, minRealm: 5, characterNote: '宏观趋势与高潮衰竭的典型实盘样本' },
+  // Classic FX Swing
+  { id: 'eur_1h', symbol: 'EUR', assetClass: '波段经典', displayName: '欧元/美元 · 1H 波段', shortLabel: 'EUR 1H', timeframe: '1H', tfMinutes: 60, minRealm: 1, characterNote: '跨日温和通道与大型震荡边界，适合慢节奏品味大师持仓管理' },
 ];
+
+const ACTIVE_MARKET_SET = new Set<string>(MARKET_CATALOG.map((m) => m.id));
+
+export function resolveValidMarketId(id?: string | null): MarketBundleId {
+  if (id && ACTIVE_MARKET_SET.has(id)) return id as MarketBundleId;
+  if (!id) return 'spx_5m';
+  if (id.startsWith('spx_')) return id.endsWith('1d') ? 'spx_1d' : 'spx_5m';
+  if (id.startsWith('ndx_')) return id.endsWith('1d') ? 'ndx_1d' : 'ndx_5m';
+  if (id.startsWith('xau_')) return id.endsWith('1d') ? 'xau_1d' : 'xau_15m';
+  if (id.startsWith('btc_') || id.startsWith('eth_')) return id.endsWith('1d') ? 'btc_1d' : 'btc_15m';
+  if (id.startsWith('eur_') || id.startsWith('gbp_') || id.startsWith('jpy_')) return id.endsWith('1h') || id.endsWith('4h') ? 'eur_1h' : 'eur_15m';
+  return 'spx_5m';
+}

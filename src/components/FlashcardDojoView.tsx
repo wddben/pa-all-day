@@ -212,7 +212,7 @@ export function FlashcardDojoView({
     const ok = idx === curBlind.correctIdx;
     onRecordDrill(curBlind.id, curBlind.coreId, ok);
     if (ok) soundEngine.playCorrect();
-    else soundEngine.playWrong();
+    else soundEngine.playTick();
   };
 
   const pickHunterBar = (bar1: number) => {
@@ -221,7 +221,7 @@ export function FlashcardDojoView({
     const hit = curHunter.targetBars.includes(bar1);
     onRecordDrill(curHunter.id, curHunter.coreId, hit);
     if (hit) soundEngine.playCorrect();
-    else soundEngine.playWrong();
+    else soundEngine.playTick();
   };
 
   // Keyboard shortcuts
@@ -253,7 +253,7 @@ export function FlashcardDojoView({
           const rating = (Number(e.key) - 1) as 0 | 1 | 2;
           onRateSrs('card', curCard.id, rating, curCard.coreId);
           if (rating === 2) soundEngine.playCorrect();
-          else soundEngine.playWrong();
+          else soundEngine.playTick();
           setCardFlipped(false);
           setCardIdx((i) => (i + 1) % Math.max(1, filteredCards.length));
         } else if (e.key === 'ArrowRight') {
@@ -671,9 +671,9 @@ export function FlashcardDojoView({
                         bg = 'var(--bull-soft)';
                         col = 'var(--bull)';
                       } else if (isPicked) {
-                        border = '1px solid var(--bear)';
-                        bg = 'var(--bear-soft)';
-                        col = 'var(--bear)';
+                        border = '1px solid var(--accent)';
+                        bg = 'var(--accent-soft)';
+                        col = 'var(--accent)';
                       }
                     }
                     return (
@@ -703,7 +703,6 @@ export function FlashcardDojoView({
                         </span>
                         <span style={{ flex: 1 }}>{opt}</span>
                         {blindAnswered && isRight && <CheckCircle2 size={16} style={{ flexShrink: 0, alignSelf: 'center' }} />}
-                        {blindAnswered && isPicked && !isRight && <XCircle size={16} style={{ flexShrink: 0, alignSelf: 'center' }} />}
                       </button>
                     );
                   })}
@@ -1220,7 +1219,7 @@ export function FlashcardDojoView({
                           onClick={() => {
                             onRateSrs('card', curCard.id, b.r, curCard.coreId);
                             if (b.r === 2) soundEngine.playCorrect();
-                            else soundEngine.playWrong();
+                            else soundEngine.playTick();
                             setCardFlipped(false);
                             setCardIdx((i) => (i + 1) % filteredCards.length);
                           }}

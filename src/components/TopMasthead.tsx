@@ -42,7 +42,7 @@ export function TopMasthead({
     { id: 'DOJO', label: '实战道场', mobileLabel: '道场', icon: <Compass size={13} /> },
   ];
 
-  const assetGroups = ['历史日线', '股指', '贵金属', '加密', '外汇'] as const;
+  const assetGroups = ['日内经典', '20年长河', '波段经典'] as const;
 
   return (
     <header

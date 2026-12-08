@@ -101,6 +101,7 @@ export function CinemaStage({
   const panOffsetRef = useRef(panOffsetBars);
   panOffsetRef.current = panOffsetBars;
   const hotspotsRef = useRef<PAChartHotspot[]>([]);
+  const bubbleObstaclesRef = useRef<{ x: number; y: number; w: number; h: number }[]>([]);
   const cameraRef = useRef<SmoothedCameraRef>({
     bundleId: bundle.meta.id,
     lastCursorIdx: snap.cursorIdx,
@@ -180,6 +181,7 @@ export function CinemaStage({
     });
     if (res) {
       hotspotsRef.current = res.hotspots;
+      bubbleObstaclesRef.current = res.bubbleObstacles;
       viewportRef.current = res.viewport;
       if (syncViewportState) {
         setViewport(res.viewport);
@@ -374,7 +376,7 @@ export function CinemaStage({
         if (quizMaskActive) return false;
         const hit = hitTestPAHotspots(hotspotsRef.current, x, y, isTouch);
         if (hit) {
-          setSelectedCard(buildPATeachingCard(hit, bundle));
+          setSelectedCard(buildPATeachingCard(hit, bundle, renderStateRef.current.snap.cursorIdx));
           return true;
         }
         setSelectedCard(null);
@@ -778,11 +780,11 @@ export function CinemaStage({
           bars={bundle.bars}
           latestBubble={latestBubble}
           viewport={viewport}
-          obstacles={hotspotsRef.current}
+          obstacles={[...hotspotsRef.current, ...bubbleObstaclesRef.current]}
           onSelectBubble={() => {
             if (snap.latestEvent) {
               const hs = hotspotsRef.current.find((h) => h.event?.id === snap.latestEvent?.id);
-              if (hs) setSelectedCard(buildPATeachingCard(hs, bundle));
+              if (hs) setSelectedCard(buildPATeachingCard(hs, bundle, snap.cursorIdx));
             }
           }}
         />

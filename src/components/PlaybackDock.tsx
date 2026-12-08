@@ -165,7 +165,7 @@ export function PlaybackDock({
         <button
           type="button"
           onClick={onToggleQuiz}
-          title="Al Brooks 直觉校准开关：关闭时纯观摩陪看，开启后在关键结构处展开概率对照"
+          title="师徒同频开关：默认安静陪大师看盘；开启后只在大师出手或放弃的节点轻停一下，听听你的直觉，不判对错"
           className="dock-btn dock-btn-text ui-interactive type-meta"
           style={{
             backgroundColor: quizEnabled ? 'var(--bull-soft)' : 'transparent',
@@ -174,7 +174,7 @@ export function PlaybackDock({
           }}
         >
           <Compass size={14} />
-          <span>校准</span>
+          <span>同频</span>
         </button>
 
         <button

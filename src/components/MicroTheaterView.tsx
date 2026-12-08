@@ -312,7 +312,7 @@ export function MicroTheaterView({
       if (!curAct?.checkpoint || cpPicked !== null) return;
       setCpPicked(optIdx);
       if (optIdx === curAct.checkpoint.correctIdx) soundEngine.playCorrect();
-      else soundEngine.playWrong();
+      else soundEngine.playTick();
     },
     [curAct, cpPicked],
   );

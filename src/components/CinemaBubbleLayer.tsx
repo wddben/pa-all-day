@@ -158,16 +158,19 @@ export function CinemaBubbleLayer({
 
   const minX = viewport.plotLeft + 14;
   const maxX = viewport.plotLeft + viewport.plotWidth - 14;
-  const minY = viewport.plotTop + 46;
-  const bottomReserved = viewport.width >= 768 ? 116 : 24;
-  const maxY = Math.max(minY + 110, viewport.plotTop + viewport.plotHeight - bottomReserved);
+  const minY = viewport.plotTop + 44;
+  const bottomReserved = viewport.width >= 768 ? 108 : 94;
+  const maxY = Math.max(minY + 120, viewport.plotTop + viewport.plotHeight - bottomReserved);
 
   for (const item of bubbles) {
     if (item.barIdx < viewport.startIdx || item.barIdx > viewport.endIdx) continue;
     const ax = viewport.indexToX(item.barIdx);
     const ay = viewport.priceToY(item.price);
-    const bw = Math.min(286, Math.max(244, viewport.plotWidth * 0.31));
-    const bh = item.watchNext ? 112 : 80;
+    const bw = Math.min(280, Math.max(236, viewport.plotWidth * 0.30));
+    const charsPerLine = Math.max(14, Math.floor((bw - 24) / 12.2));
+    const textLines = Math.min(3, Math.max(1, Math.ceil(item.text.length / charsPerLine)));
+    const watchLines = item.watchNext ? Math.min(2, Math.max(1, Math.ceil(item.watchNext.length / charsPerLine))) : 0;
+    const bh = 46 + textLines * 19 + (item.watchNext ? 26 + watchLines * 18 : 0);
 
     const candidates: [number, number][] = [
       [ax - bw - 28, ay - bh - 18],
@@ -179,8 +182,9 @@ export function CinemaBubbleLayer({
       [ax - bw - 64, ay + 48],
       [ax + 24, ay - bh - 18],
       [ax + 24, ay + 20],
-      [ax - bw * 0.95, minY + 6],
-      [ax - bw * 0.95, maxY - bh - 4],
+      [ax - bw * 0.95, minY + 4],
+      [minX + 6, minY + 4],
+      [ax - bw * 0.95, maxY - bh - 6],
     ];
 
     let bestPos: [number, number] = [
@@ -208,11 +212,11 @@ export function CinemaBubbleLayer({
       for (const ob of obstacles) {
         cost +=
           overlapArea(box, {
-            left: ob.x - 4,
-            top: ob.y - 4,
-            right: ob.x + ob.w + 4,
-            bottom: ob.y + ob.h + 4,
-          }) * 12;
+            left: ob.x - 6,
+            top: ob.y - 6,
+            right: ob.x + ob.w + 6,
+            bottom: ob.y + ob.h + 6,
+          }) * 28;
       }
       if (cost < bestCost) {
         bestCost = cost;
@@ -327,6 +331,10 @@ export function CinemaBubbleLayer({
                 color: 'var(--ink-secondary)',
                 lineHeight: 1.5,
                 fontSize: '12px',
+                display: '-webkit-box',
+                WebkitLineClamp: 3,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden',
               }}
             >
               {item.text}
@@ -347,7 +355,16 @@ export function CinemaBubbleLayer({
                 }}
               >
                 <span style={{ color: col, fontWeight: 700, flexShrink: 0 }}>→</span>
-                <span>{item.watchNext}</span>
+                <span
+                  style={{
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {item.watchNext}
+                </span>
               </div>
             )}
           </button>

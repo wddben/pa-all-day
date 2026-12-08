@@ -1,13 +1,14 @@
-import type {
-  BookmarkItem,
-  CoreMasteryRecord,
-  DailyPracticeEntry,
-  MarketBundleId,
-  PARealm,
-  ReflexQuizKind,
-  SRSRecord,
-  ThemeId,
-  UserProgressState,
+import {
+  resolveValidMarketId,
+  type BookmarkItem,
+  type CoreMasteryRecord,
+  type DailyPracticeEntry,
+  type MarketBundleId,
+  type PARealm,
+  type ReflexQuizKind,
+  type SRSRecord,
+  type ThemeId,
+  type UserProgressState,
 } from '../types/schema';
 
 export const SRS_LADDER_DAYS = [1, 3, 7, 16, 35] as const;
@@ -133,6 +134,7 @@ export function loadProgress(): UserProgressState {
     return {
       ...def,
       ...parsed,
+      lastBundleId: resolveValidMarketId(parsed.lastBundleId),
       reflexByType: {
         ...structuredClone(EMPTY_REFLEX_BY_TYPE),
         ...(parsed.reflexByType ?? {}),

@@ -442,10 +442,10 @@ export function DojoHubView({
                       >
                         <div>
                           <div className="type-meta" style={{ fontWeight: 700, color: s3Done ? 'var(--bull)' : 'var(--ink-primary)', marginBottom: '3px' }}>
-                            {s3Done ? '✓ ' : '③ '}观摩模式走进实盘影院
+                            {s3Done ? '✓ ' : '③ '}坐到大师身旁看实盘影院
                           </div>
                           <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12.5px', lineHeight: 1.55 }}>
-                            先不弹窗考试，跟着贴近 K 线的白话气泡静静看盘；熟悉后再点底栏「校准」练直觉。
+                            不弹窗考打，直接看价格行为大师在 20 年日内与波段里怎么定势、等确认、下单与认错；想对照直觉随时点底栏「同频」。
                           </div>
                         </div>
                         <button
@@ -463,7 +463,7 @@ export function DojoHubView({
                             cursor: 'pointer',
                           }}
                         >
-                          观摩进入实盘影院 →
+                          进入大师伴游影院 →
                         </button>
                       </div>
                     </div>
