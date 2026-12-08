@@ -731,16 +731,11 @@ export function renderPACandlestickFrame(
       ctx.stroke();
 
       if (hBox >= 12 && x2 - x1 >= 36) {
-        ctx.setLineDash([]);
-        ctx.globalAlpha = isMitigated ? 0.72 : 0.88;
-        ctx.fillStyle = baseColor;
-        ctx.font = '600 10px Inter, sans-serif';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'middle';
         const fvgLbl = z.isMeasuringGap ? '缺口/FVG' : isMitigated ? 'FVG(已回补)' : 'FVG';
-        const fvgW = Math.ceil(ctx.measureText(fvgLbl).width) + 6;
-        ctx.fillText(fvgLbl, x2 - 4, yMid);
-        placer.reserve(x2 - fvgW - 2, yMid - 8, fvgW + 4, 16);
+        ctx.font = '600 10px Inter, sans-serif';
+        const fvgW = Math.ceil(ctx.measureText(fvgLbl).width) + 10;
+        const fvgX = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - fvgW - 4, x2 - fvgW - 2));
+        deferredMagnetLabels.push({ y: yMid + 8, lbl: fvgLbl, col: baseColor, x: fvgX });
       }
       ctx.restore();
 
@@ -1312,24 +1307,26 @@ export function renderPACandlestickFrame(
               addedOn ? '统一保护损' : scaledOut ? '保本保护损' : trailed ? '移损保护' : '结构止损'
             } ${formatPrice(liveStop, meta.digits)}`;
             const stW = Math.ceil(ctx.measureText(stText).width) + 10;
+            const clampStX = (cx: number) => Math.min(plotLeft + plotWidth - stW - 6, Math.max(plotLeft + 4, cx));
             const nearEntry = Math.abs(ySt - yEn) < 22;
-            const rawStX = nearEntry
-              ? Math.max(plotLeft + 4, lx - stW - 8)
-              : Math.min(plotLeft + plotWidth - stW - 4, Math.max(plotLeft + 4, xEnd - stW));
+            const rawStX = nearEntry ? clampStX(lx - stW - 8) : clampStX(xEnd - stW);
             const rawStY = Math.min(plotTop + plotHeight - 22, Math.max(plotTop + 10, isLong ? ySt + 5 : ySt - 20));
             let stPos = placer.place(rawStX, rawStY, stW, 16, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
             if (!stPos.clean || Math.abs(stPos.y - rawStY) > 14) {
-              const leftStX = Math.max(plotLeft + 4, lx - stW - 8);
-              const altSt = placer.place(leftStX, rawStY, stW, 16, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
-              if (altSt.clean && Math.abs(altSt.y - rawStY) <= 14) {
-                stPos = altSt;
-              } else {
-                const farLeftX = Math.max(plotLeft + 4, xStart + 4);
-                const altSt2 = placer.place(farLeftX, rawStY, stW, 16, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
-                if (altSt2.clean && Math.abs(altSt2.y - rawStY) <= 16) stPos = altSt2;
+              for (const candX of [
+                clampStX(lx - stW - 8),
+                clampStX(xStart + 4),
+                clampStX(plotLeft + plotWidth - stW - 6),
+                clampStX(xStart - stW - 8),
+              ]) {
+                const altSt = placer.place(candX, rawStY, stW, 16, plotTop + 10, plotTop + plotHeight - 24, isLong ? 'down' : 'up');
+                if (altSt.clean && Math.abs(altSt.y - rawStY) <= 16) {
+                  stPos = altSt;
+                  break;
+                }
               }
             }
-            if (Math.abs(stPos.y - rawStY) <= 20) {
+            if (stPos.clean && Math.abs(stPos.y - rawStY) <= 20) {
               ctx.fillStyle = pal.bgCanvas;
               ctx.globalAlpha = 0.94;
               drawRoundedRect(ctx, stPos.x, stPos.y, stW, 16, 4);

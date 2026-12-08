@@ -311,7 +311,7 @@ export function MentorPanel({
                     ? fz.kind === 'BARBWIRE'
                       ? '铁丝网重叠 · 手放键盘外'
                       : fz.kind === 'RANGE'
-                      ? '宽幅箱体 · 耐心空仓待破'
+                      ? '宽幅箱体 · 只盯上下沿 ≥1:1'
                       : fz.kind === 'TREND_UP' || fz.kind === 'CHANNEL_UP'
                       ? '多头主导 · 耐心等顺势回调'
                       : '空头主导 · 耐心等反弹遇阻'

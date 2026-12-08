@@ -1004,7 +1004,7 @@ export const MARKET_CATALOG: MarketCatalogItem[] = [
   { id: 'spx_5m', symbol: 'SPX', assetClass: '日内经典', displayName: '标普 500 · 5m 日内', shortLabel: 'SPX 5m', timeframe: '5m', tfMinutes: 5, minRealm: 1, characterNote: 'Al Brooks 一生最核心的主场周期：开盘博弈、M2B/M2S 与通道节拍最纯正' },
   { id: 'ndx_5m', symbol: 'NDX', assetClass: '日内经典', displayName: '纳指 100 · 5m 日内', shortLabel: 'NDX 5m', timeframe: '5m', tfMinutes: 5, minRealm: 1, characterNote: '高弹性指数日内战场：突破缺口、强脉冲跟进与三推楔形清晰锐利' },
   { id: 'xau_15m', symbol: 'XAU', assetClass: '日内经典', displayName: '现货黄金 · 15m 日内', shortLabel: '黄金 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '实体饱满、通道舒展，极佳的回调二次入场与假突破陷阱样本' },
-  { id: 'eur_15m', symbol: 'EUR', assetClass: '日内经典', displayName: '欧元/美元 · 15m 日内', shortLabel: 'EUR 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '经典外汇震荡箱体与通道转换，最能体会震荡箱体里耐心空仓，专等突破回踩与通道重启再出手' },
+  { id: 'eur_15m', symbol: 'EUR', assetClass: '日内经典', displayName: '欧元/美元 · 15m 日内', shortLabel: 'EUR 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '经典外汇震荡箱体与通道转换，最能体会箱体中段空仓、外沿 1R 紧损高抛低吸与突破回踩' },
   { id: 'btc_15m', symbol: 'BTC', assetClass: '日内经典', displayName: '比特币 · 15m 日内', shortLabel: 'BTC 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '24/7 高动能与深回撤交替，锤炼 Always In 翻转与结构止损定力' },
 
   // 20-Year Historic Daily Chronicles (Master's 20-Year Swing Archive)
