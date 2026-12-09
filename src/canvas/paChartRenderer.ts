@@ -94,6 +94,7 @@ export interface PAChartRenderOptions {
   showEma20: boolean;
   showEma200: boolean;
   showOverlays: boolean;
+  pureNakedChart?: boolean;
   ictLensEnabled: boolean;
   blindMode: boolean;
   quizMaskActive: boolean;
@@ -314,6 +315,7 @@ export function renderPACandlestickFrame(
   const W = rect.width;
   const H = rect.height;
   const isCompact = W < 540;
+  const isPureNaked = opts.pureNakedChart ?? true;
 
   const priceAxisWidth = isCompact ? 64 : 74;
   const timeAxisHeight = 24;
@@ -382,7 +384,20 @@ export function renderPACandlestickFrame(
     if (activeFramingTrade.trade.mmGuide) {
       includePx(activeFramingTrade.trade.mmGuide.aPx);
       includePx(activeFramingTrade.trade.mmGuide.bPx);
+      includePx(activeFramingTrade.trade.mmGuide.cPx);
       includePx(activeFramingTrade.trade.mmGuide.dPx);
+    }
+  } else if (
+    activeFramingTrade &&
+    activeFramingTrade.stage === 'STALKING' &&
+    activeFramingTrade.trade.orderStyle === 'LIMIT'
+  ) {
+    const candleSpan = Math.max(1e-9, hi - lo);
+    const maxExtend = candleSpan * 0.85;
+    const px = activeFramingTrade.trade.entryPx;
+    if (Number.isFinite(px)) {
+      if (px > hi && px - hi <= maxExtend) hi = px;
+      if (px < lo && lo - px <= maxExtend) lo = px;
     }
   }
   const rawPad = (hi - lo) * 0.14;
@@ -459,8 +474,8 @@ export function renderPACandlestickFrame(
   ctx.fillStyle = pal.bgCanvas;
   ctx.fillRect(0, 0, W, H);
 
-  // 2. Subtle Market Cycle background strips (Realm >= 2, hidden during quiz mask!)
-  if (opts.showOverlays && !opts.quizMaskActive && effectiveRealm >= 2) {
+  // 2. Subtle Market Cycle background strips (Full Overlay mode only, hidden in Pure Naked-K or during quiz mask!)
+  if (opts.showOverlays && !isPureNaked && !opts.quizMaskActive && effectiveRealm >= 2) {
     for (let i = startIdx; i <= endIdx; i++) {
       const r = bars.regime[i];
       if (r === 0 || Math.abs(r) === 1) continue;
@@ -581,30 +596,33 @@ export function renderPACandlestickFrame(
           ? pal.bear
           : pal.accent;
         ctx.save();
-        ctx.fillStyle = zCol;
-        ctx.globalAlpha = 0.038;
-        drawRoundedRect(ctx, zx1, zy1, zw, zh, 8);
-        ctx.fill();
+        if (!isPureNaked) {
+          ctx.fillStyle = zCol;
+          ctx.globalAlpha = 0.038;
+          drawRoundedRect(ctx, zx1, zy1, zw, zh, 8);
+          ctx.fill();
 
-        if (activeZone.kind === 'RANGE' && zh > 54) {
-          const mTop = zy1 + zh / 3;
-          const mH = zh / 3;
-          ctx.fillStyle = pal.inkMuted;
-          ctx.globalAlpha = 0.05;
-          ctx.fillRect(zx1 + 1, mTop, zw - 2, mH);
+          if (activeZone.kind === 'RANGE' && zh > 54) {
+            const mTop = zy1 + zh / 3;
+            const mH = zh / 3;
+            ctx.fillStyle = pal.inkMuted;
+            ctx.globalAlpha = 0.05;
+            ctx.fillRect(zx1 + 1, mTop, zw - 2, mH);
+          }
+
+          ctx.strokeStyle = zCol;
+          ctx.globalAlpha = 0.28;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          drawRoundedRect(ctx, zx1 + 0.5, zy1 + 0.5, zw - 1, zh - 1, 8);
+          ctx.stroke();
+          ctx.setLineDash([]);
         }
 
+        const br = isPureNaked ? Math.min(7, zw * 0.12, zh * 0.12) : Math.min(10, zw * 0.18, zh * 0.18);
         ctx.strokeStyle = zCol;
-        ctx.globalAlpha = 0.28;
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 4]);
-        drawRoundedRect(ctx, zx1 + 0.5, zy1 + 0.5, zw - 1, zh - 1, 8);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        const br = Math.min(10, zw * 0.18, zh * 0.18);
-        ctx.globalAlpha = 0.62;
-        ctx.lineWidth = 1.4;
+        ctx.globalAlpha = isPureNaked ? (opts.quizMaskActive || useTradeFocus ? 0.28 : 0.16) : 0.62;
+        ctx.lineWidth = isPureNaked ? 1.0 : 1.4;
         ctx.beginPath();
         ctx.moveTo(zx1, zy1 + br);
         ctx.lineTo(zx1, zy1);
@@ -620,7 +638,7 @@ export function renderPACandlestickFrame(
         ctx.lineTo(zx2, zy2 - br);
         ctx.stroke();
 
-        if (zw > 80) {
+        if (!isPureNaked && zw > 80) {
           const capText = opts.quizMaskActive
             ? '大师关注参考区间'
             : isCompact
@@ -642,6 +660,13 @@ export function renderPACandlestickFrame(
           ctx.fillText(capText, capX + 6, capY + capH * 0.5);
           placer.reserve(capX - 2, capY - 2, capW + 4, capH + 4);
           bubbleObstacles.push({ x: capX - 4, y: capY - 4, w: capW + 8, h: capH + 8 });
+        } else if (isPureNaked && opts.quizMaskActive && zw > 80) {
+          ctx.font = '500 9.5px Inter, "PingFang SC", sans-serif';
+          ctx.fillStyle = zCol;
+          ctx.globalAlpha = 0.55;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText('参考区间', Math.max(plotLeft + 6, zx1 + 4), Math.max(plotTop + 14, zy1 - 3));
         }
         ctx.restore();
       }
@@ -701,7 +726,7 @@ export function renderPACandlestickFrame(
           const rBot = Math.min(plotTop + plotHeight, Math.max(yEn, ySt));
           if (rBot > rTop + 1) {
             ctx.fillStyle = at.trailed ? pal.accent : pal.bear;
-            ctx.globalAlpha = 0.055;
+            ctx.globalAlpha = isPureNaked ? 0.04 : 0.055;
             ctx.fillRect(tx1, rTop, tx2 - tx1, rBot - rTop);
           }
           // Reward band (entry -> target)
@@ -709,7 +734,7 @@ export function renderPACandlestickFrame(
           const wBot = Math.min(plotTop + plotHeight, Math.max(yEn, yTg));
           if (wBot > wTop + 1) {
             ctx.fillStyle = pal.bull;
-            ctx.globalAlpha = 0.055;
+            ctx.globalAlpha = isPureNaked ? 0.04 : 0.055;
             ctx.fillRect(tx1, wTop, tx2 - tx1, wBot - wTop);
           }
           ctx.restore();
@@ -717,84 +742,95 @@ export function renderPACandlestickFrame(
       }
     }
 
-    // 4a. Brooks Measuring Gaps & ICT FVGs
-    for (const z of snap.activeFvgs) {
-      const isMitigated = z.mitigatedIdx !== undefined && z.mitigatedIdx <= confirmedCutoff;
-      const x1 = Math.max(plotLeft, indexToX(z.startIdx) - candleWidth * 0.4);
-      const rawX2 = isMitigated && z.mitigatedIdx !== undefined ? indexToX(z.mitigatedIdx) + candleWidth * 0.3 : cursorRightX;
-      const x2 = Math.min(plotLeft + plotWidth - 2, rawX2);
-      const yTop = priceToY(z.top);
-      const yBot = priceToY(z.bottom);
-      const hBox = Math.max(3, yBot - yTop);
-      if (x2 <= x1 + 4 || yBot < plotTop || yTop > plotTop + plotHeight) continue;
+    // 4a. Brooks Measuring Gaps & ICT FVGs (in Pure Naked-K mode, only shown when ICT Lens is explicitly active)
+    if (!isPureNaked || opts.ictLensEnabled) {
+      for (const z of snap.activeFvgs) {
+        if (isPureNaked && z.isMeasuringGap) continue;
+        const isMitigated = z.mitigatedIdx !== undefined && z.mitigatedIdx <= confirmedCutoff;
+        const x1 = Math.max(plotLeft, indexToX(z.startIdx) - candleWidth * 0.4);
+        const rawX2 = isMitigated && z.mitigatedIdx !== undefined ? indexToX(z.mitigatedIdx) + candleWidth * 0.3 : cursorRightX;
+        const x2 = Math.min(plotLeft + plotWidth - 2, rawX2);
+        const yTop = priceToY(z.top);
+        const yBot = priceToY(z.bottom);
+        const hBox = Math.max(3, yBot - yTop);
+        if (x2 <= x1 + 4 || yBot < plotTop || yTop > plotTop + plotHeight) continue;
 
-      const isIctOnly = !z.isMeasuringGap;
-      const baseColor = isIctOnly && opts.ictLensEnabled ? pal.ict : z.side > 0 ? pal.bull : pal.bear;
-      const hsId = `fvg_${z.id}`;
-      const isHi = opts.highlightedHotspotId === hsId;
+        const isIctOnly = !z.isMeasuringGap;
+        const baseColor = isIctOnly && opts.ictLensEnabled ? pal.ict : z.side > 0 ? pal.bull : pal.bear;
+        const hsId = `fvg_${z.id}`;
+        const isHi = opts.highlightedHotspotId === hsId;
 
-      ctx.save();
-      ctx.fillStyle = baseColor;
-      ctx.globalAlpha = isHi ? 0.28 : isMitigated ? 0.1 : 0.19;
-      ctx.fillRect(x1, yTop, x2 - x1, hBox);
+        ctx.save();
+        ctx.fillStyle = baseColor;
+        ctx.globalAlpha = isHi ? 0.28 : isMitigated ? 0.1 : 0.19;
+        ctx.fillRect(x1, yTop, x2 - x1, hBox);
 
-      ctx.strokeStyle = baseColor;
-      ctx.globalAlpha = isHi ? 0.95 : isMitigated ? 0.48 : 0.72;
-      ctx.lineWidth = isHi ? 1.6 : 1.15;
-      if (isMitigated) ctx.setLineDash([4, 3]);
-      ctx.strokeRect(x1 + 0.5, yTop + 0.5, x2 - x1 - 1, hBox - 1);
+        ctx.strokeStyle = baseColor;
+        ctx.globalAlpha = isHi ? 0.95 : isMitigated ? 0.48 : 0.72;
+        ctx.lineWidth = isHi ? 1.6 : 1.15;
+        if (isMitigated) ctx.setLineDash([4, 3]);
+        ctx.strokeRect(x1 + 0.5, yTop + 0.5, x2 - x1 - 1, hBox - 1);
 
-      // Midpoint CE line
-      const yMid = 0.5 * (yTop + yBot);
-      ctx.setLineDash([3, 3]);
-      ctx.globalAlpha = isMitigated ? 0.32 : 0.54;
-      ctx.beginPath();
-      ctx.moveTo(x1, yMid);
-      ctx.lineTo(x2, yMid);
-      ctx.stroke();
+        // Midpoint CE line
+        const yMid = 0.5 * (yTop + yBot);
+        ctx.setLineDash([3, 3]);
+        ctx.globalAlpha = isMitigated ? 0.32 : 0.54;
+        ctx.beginPath();
+        ctx.moveTo(x1, yMid);
+        ctx.lineTo(x2, yMid);
+        ctx.stroke();
 
-      if (hBox >= 12 && x2 - x1 >= 36) {
-        const fvgLbl = z.isMeasuringGap ? '缺口/FVG' : isMitigated ? 'FVG(已回补)' : 'FVG';
-        ctx.font = '600 10px Inter, sans-serif';
-        const fvgW = Math.ceil(ctx.measureText(fvgLbl).width) + 10;
-        const fvgX = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - fvgW - 4, x2 - fvgW - 2));
-        deferredMagnetLabels.push({ y: yMid + 8, lbl: fvgLbl, col: baseColor, x: fvgX });
+        if (hBox >= 12 && x2 - x1 >= 36) {
+          const fvgLbl = z.isMeasuringGap ? '缺口/FVG' : isMitigated ? 'FVG(已回补)' : 'FVG';
+          ctx.font = '600 10px Inter, sans-serif';
+          const fvgW = Math.ceil(ctx.measureText(fvgLbl).width) + 10;
+          const fvgX = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - fvgW - 4, x2 - fvgW - 2));
+          deferredMagnetLabels.push({ y: yMid + 8, lbl: fvgLbl, col: baseColor, x: fvgX });
+        }
+        ctx.restore();
+
+        hotspots.push({
+          id: hsId,
+          kind: 'FVG',
+          priority: 2,
+          x: x1,
+          y: yTop,
+          w: x2 - x1,
+          h: hBox,
+          anchorX: Math.min(x2 - 12, x1 + (x2 - x1) * 0.5),
+          anchorY: yMid,
+          tone: isIctOnly ? 'ict' : z.side > 0 ? 'bull' : 'bear',
+          shortTitle: z.isMeasuringGap ? '测量缺口 / FVG' : 'ICT FVG',
+          fvg: z,
+        });
       }
-      ctx.restore();
-
-      hotspots.push({
-        id: hsId,
-        kind: 'FVG',
-        priority: 2,
-        x: x1,
-        y: yTop,
-        w: x2 - x1,
-        h: hBox,
-        anchorX: Math.min(x2 - 12, x1 + (x2 - x1) * 0.5),
-        anchorY: yMid,
-        tone: isIctOnly ? 'ict' : z.side > 0 ? 'bull' : 'bear',
-        shortTitle: z.isMeasuringGap ? '测量缺口 / FVG' : 'ICT FVG',
-        fvg: z,
-      });
     }
 
-    // 4b. Day Magnets (PDH / PDL / Day Open) — Realm >= 4 (labels deferred AFTER candlesticks!)
+    // 4b. Day Magnets (PDH / PDL / Day Open) — clean subtle PDH/PDL dashed lines when near price in Pure Naked-K
     if (snap.todayMagnet && effectiveRealm >= 4) {
       const isLight = theme === 'gallery' || theme === 'paper';
       const openCol = isLight ? '#8C5A08' : pal.accent;
-      const mLines: [number, string, string][] = [
-        [snap.todayMagnet.pdh, 'PDH 昨高', pal.bear],
-        [snap.todayMagnet.pdl, 'PDL 昨低', pal.bull],
-        [snap.todayMagnet.dayOpen, '今开', openCol],
-      ];
+      const mLines: [number, string, string][] = isPureNaked
+        ? [
+            [snap.todayMagnet.pdh, 'PDH 昨高', pal.bear],
+            [snap.todayMagnet.pdl, 'PDL 昨低', pal.bull],
+          ]
+        : [
+            [snap.todayMagnet.pdh, 'PDH 昨高', pal.bear],
+            [snap.todayMagnet.pdl, 'PDL 昨低', pal.bull],
+            [snap.todayMagnet.dayOpen, '今开', openCol],
+          ];
+      const curAtr = Math.max(1e-9, bars.atr[snap.cursorIdx] || priceSpan * 0.08);
+      const nearPriceThreshold = Math.max(priceSpan * 0.45, curAtr * 5.0);
       ctx.save();
       for (const [px, lbl, col] of mLines) {
+        if (isPureNaked && Math.abs(px - liveBar.c) > nearPriceThreshold) continue;
         const y = priceToY(px);
         if (y < plotTop + 18 || y > plotTop + plotHeight - 14) continue;
         ctx.strokeStyle = col;
-        ctx.globalAlpha = isLight ? 0.48 : 0.36;
+        ctx.globalAlpha = isPureNaked ? (isLight ? 0.32 : 0.24) : isLight ? 0.48 : 0.36;
         ctx.lineWidth = 1;
-        ctx.setLineDash([5, 5]);
+        ctx.setLineDash(isPureNaked ? [4, 5] : [5, 5]);
         ctx.beginPath();
         ctx.moveTo(plotLeft, Math.floor(y) + 0.5);
         ctx.lineTo(plotLeft + plotWidth, Math.floor(y) + 0.5);
@@ -804,84 +840,86 @@ export function renderPACandlestickFrame(
       ctx.restore();
     }
 
-    // 4c. Auto Trendlines — Realm >= 4
-    for (const tl of snap.activeTrendlines) {
-      const x1 = indexToX(tl.x1);
-      const y1 = priceToY(tl.y1);
-      const dx = Math.max(1, tl.x2 - tl.x1);
-      // Strictly causal visual clamp: never reveal a future endIdx/brokenIdx truncation ahead of cursor!
-      const causalEnd = tl.brokenIdx && tl.brokenIdx <= snap.cursorIdx ? tl.endIdx : snap.cursorIdx + 3;
-      const endBar = Math.min(snap.cursorIdx + 3, causalEnd);
-      const xEnd = indexToX(endBar);
-      const yEnd = priceToY(tl.y1 + (tl.y2 - tl.y1) * ((endBar - tl.x1) / dx));
-      const col = tl.side > 0 ? pal.bull : pal.bear;
-      const hsId = `tl_${tl.id}`;
-      const isHi = opts.highlightedHotspotId === hsId;
+    // 4c. Auto Trendlines — Full Overlay mode only (Realm >= 4)
+    if (!isPureNaked) {
+      for (const tl of snap.activeTrendlines) {
+        const x1 = indexToX(tl.x1);
+        const y1 = priceToY(tl.y1);
+        const dx = Math.max(1, tl.x2 - tl.x1);
+        // Strictly causal visual clamp: never reveal a future endIdx/brokenIdx truncation ahead of cursor!
+        const causalEnd = tl.brokenIdx && tl.brokenIdx <= snap.cursorIdx ? tl.endIdx : snap.cursorIdx + 3;
+        const endBar = Math.min(snap.cursorIdx + 3, causalEnd);
+        const xEnd = indexToX(endBar);
+        const yEnd = priceToY(tl.y1 + (tl.y2 - tl.y1) * ((endBar - tl.x1) / dx));
+        const col = tl.side > 0 ? pal.bull : pal.bear;
+        const hsId = `tl_${tl.id}`;
+        const isHi = opts.highlightedHotspotId === hsId;
 
-      ctx.save();
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = tl.brokenIdx && tl.brokenIdx <= snap.cursorIdx ? 0.35 : isHi ? 0.95 : 0.65;
-      ctx.lineWidth = isHi ? 2.2 : 1.4;
-      if (tl.brokenIdx && tl.brokenIdx <= snap.cursorIdx) ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(xEnd, yEnd);
-      ctx.stroke();
-      ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = tl.brokenIdx && tl.brokenIdx <= snap.cursorIdx ? 0.35 : isHi ? 0.95 : 0.65;
+        ctx.lineWidth = isHi ? 2.2 : 1.4;
+        if (tl.brokenIdx && tl.brokenIdx <= snap.cursorIdx) ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(xEnd, yEnd);
+        ctx.stroke();
+        ctx.restore();
 
-      const midX = 0.5 * (Math.max(plotLeft, x1) + Math.min(plotLeft + plotWidth, xEnd));
-      const midY = 0.5 * (y1 + yEnd);
-      hotspots.push({
-        id: hsId,
-        kind: 'TRENDLINE',
-        priority: 3,
-        x: midX - 24,
-        y: midY - 12,
-        w: 48,
-        h: 24,
-        anchorX: midX,
-        anchorY: midY,
-        tone: tl.side > 0 ? 'bull' : 'bear',
-        shortTitle: tl.side > 0 ? '多头趋势线' : '空头趋势线',
-        trendline: tl,
-      });
-    }
+        const midX = 0.5 * (Math.max(plotLeft, x1) + Math.min(plotLeft + plotWidth, xEnd));
+        const midY = 0.5 * (y1 + yEnd);
+        hotspots.push({
+          id: hsId,
+          kind: 'TRENDLINE',
+          priority: 3,
+          x: midX - 24,
+          y: midY - 12,
+          w: 48,
+          h: 24,
+          anchorX: midX,
+          anchorY: midY,
+          tone: tl.side > 0 ? 'bull' : 'bear',
+          shortTitle: tl.side > 0 ? '多头趋势线' : '空头趋势线',
+          trendline: tl,
+        });
+      }
 
-    // 4d. Measured Move Projections — Realm >= 4 (dashed line in background; label pill deferred AFTER candlesticks!)
-    const activeTradeHasOwnMm = Boolean(
-      snap.masterState.activeTrade &&
-        snap.masterState.activeTrade.stage !== 'STALKING' &&
-        snap.masterState.activeTrade.trade.mmGuide,
-    );
-    for (const mm of snap.activeMeasuredMoves) {
-      if (activeTradeHasOwnMm) continue;
-      const yT = priceToY(mm.targetPx);
-      if (yT < plotTop + 26 || yT > plotTop + plotHeight - 24) continue;
-      const x1 = Math.max(plotLeft, indexToX(mm.cIdx));
-      const x2 = Math.min(plotLeft + plotWidth - 4, cursorRightX + barSpacing * 2);
-      if (x2 <= x1 + 10) continue;
-      const col = mm.side > 0 ? pal.bull : pal.bear;
-      const hsId = `mm_${mm.id}`;
+      // 4d. Measured Move Projections — Full Overlay mode only (Realm >= 4)
+      const activeTradeHasOwnMm = Boolean(
+        snap.masterState.activeTrade &&
+          snap.masterState.activeTrade.stage !== 'STALKING' &&
+          snap.masterState.activeTrade.trade.mmGuide,
+      );
+      for (const mm of snap.activeMeasuredMoves) {
+        if (activeTradeHasOwnMm) continue;
+        const yT = priceToY(mm.targetPx);
+        if (yT < plotTop + 26 || yT > plotTop + plotHeight - 24) continue;
+        const x1 = Math.max(plotLeft, indexToX(mm.cIdx));
+        const x2 = Math.min(plotLeft + plotWidth - 4, cursorRightX + barSpacing * 2);
+        if (x2 <= x1 + 10) continue;
+        const col = mm.side > 0 ? pal.bull : pal.bear;
+        const hsId = `mm_${mm.id}`;
 
-      ctx.save();
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.58;
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([2, 4]);
-      ctx.beginPath();
-      ctx.moveTo(x1, Math.floor(yT) + 0.5);
-      ctx.lineTo(x2, Math.floor(yT) + 0.5);
-      ctx.stroke();
-      ctx.restore();
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.58;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([2, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x1, Math.floor(yT) + 0.5);
+        ctx.lineTo(x2, Math.floor(yT) + 0.5);
+        ctx.stroke();
+        ctx.restore();
 
-      deferredMmLabels.push({
-        x2,
-        yT,
-        col,
-        text: `MM ${mm.side > 0 ? '↑' : '↓'} ${formatPrice(mm.targetPx, meta.digits)}`,
-        mm,
-        hsId,
-      });
+        deferredMmLabels.push({
+          x2,
+          yT,
+          col,
+          text: `MM ${mm.side > 0 ? '↑' : '↓'} ${formatPrice(mm.targetPx, meta.digits)}`,
+          mm,
+          hsId,
+        });
+      }
     }
   }
 
@@ -1017,8 +1055,82 @@ export function renderPACandlestickFrame(
         const isWin = tr.rMult > 0.10;
         const resCol = isWin ? pal.bull : pal.bear;
 
-        // Wait 1-2 bars signal observation anchor & gentle arc to entry bar
-        if (tr.waitBars > 0 && tr.signalIdx >= startIdx - 2 && tr.signalIdx <= endIdx) {
+        // Order Stalking Visuals: LIMIT (horizontal limit line + pill), WAIT_CONFIRM (1-2 bar arc), or pending STOP
+        if (!entered && tr.orderStyle === 'LIMIT' && tr.signalIdx <= endIdx) {
+          const sx = Math.max(plotLeft + 2, indexToX(tr.signalIdx));
+          const ex = Math.min(
+            plotLeft + plotWidth - 4,
+            Math.max(sx + barSpacing * 1.4, indexToX(snap.cursorIdx) + barSpacing * 1.2),
+          );
+          const yLim = Math.floor(priceToY(tr.entryPx)) + 0.5;
+          const lbl = isLong ? '限价挂多' : '限价挂空';
+          ctx.save();
+          if (yLim >= plotTop + 8 && yLim <= plotTop + plotHeight - 10) {
+            ctx.strokeStyle = tradeCol;
+            ctx.globalAlpha = 0.88;
+            ctx.lineWidth = 1.35;
+            ctx.setLineDash([5, 3]);
+            ctx.beginPath();
+            ctx.moveTo(sx, yLim);
+            ctx.lineTo(ex, yLim);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            if (tr.signalIdx >= startIdx - 1) {
+              ctx.fillStyle = tradeCol;
+              ctx.globalAlpha = 0.95;
+              ctx.beginPath();
+              ctx.arc(indexToX(tr.signalIdx), yLim, 2.8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          const clampedY = Math.max(plotTop + 12, Math.min(plotTop + plotHeight - 36, yLim));
+          ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
+          const tw = Math.ceil(ctx.measureText(lbl).width) + 12;
+          const rawPx = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, ex - tw));
+          const rawPy = isLong ? clampedY + 5 : clampedY - 24;
+          let pos = placer.place(rawPx, rawPy, tw, 19, plotTop + 10, plotTop + plotHeight - 54, isLong ? 'down' : 'up');
+          if (!pos.clean) {
+            pos = placer.place(
+              Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, sx - tw * 0.5)),
+              rawPy,
+              tw,
+              19,
+              plotTop + 10,
+              plotTop + plotHeight - 54,
+              isLong ? 'down' : 'up',
+            );
+          }
+          placer.reserve(pos.x - 2, pos.y - 2, tw + 4, 23);
+          bubbleObstacles.push({ x: pos.x - 4, y: pos.y - 4, w: tw + 8, h: 27 });
+          ctx.fillStyle = pal.bgSurface;
+          ctx.globalAlpha = 0.95;
+          drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
+          ctx.fill();
+          ctx.strokeStyle = tradeCol;
+          ctx.globalAlpha = 0.9;
+          ctx.lineWidth = 1.15;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = tradeCol;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(lbl, pos.x + tw * 0.5, pos.y + 9.5);
+          ctx.restore();
+          hotspots.push({
+            id: hsId,
+            kind: 'MASTER_TRADE',
+            priority: 12,
+            x: pos.x,
+            y: pos.y,
+            w: tw,
+            h: 19,
+            anchorX: Math.min(plotLeft + plotWidth - 10, ex),
+            anchorY: clampedY,
+            tone: isLong ? 'bull' : 'bear',
+            shortTitle: `${lbl} · ${formatPrice(tr.entryPx, meta.digits)}`,
+            masterTrade: tr,
+          });
+        } else if (tr.orderStyle !== 'LIMIT' && tr.waitBars > 0 && tr.signalIdx >= startIdx - 2 && tr.signalIdx <= endIdx) {
           const sx = indexToX(tr.signalIdx);
           const sy = isLong ? priceToY(bars.l[tr.signalIdx]) + 11 : priceToY(bars.h[tr.signalIdx]) - 11;
           ctx.save();
@@ -1132,130 +1244,47 @@ export function renderPACandlestickFrame(
 
         if (!entered) continue;
 
-        // True Al Brooks 0% -> 50% -> 100% Vertical Symmetry Measured Move Caliper in Clean Right-Edge Ruler Lane!
-        // Placed strictly to the right of active candlesticks so the vertical spine NEVER bisects candles or event pills,
-        // with horizontal dashed anchor hairlines connecting historical 0% Base & 50% Midpoint cleanly to the vertical ruler!
+        // True Dual-Mode Measured Move Caliper (`LEG1_LEG2` vs `SYMMETRY_50_100`) in Clean Right-Edge Ruler Lane!
         const showMmGuide =
           tr.mmGuide &&
           (!closed || isHi || (msFore.activeTrade?.trade.id === tr.id && msFore.activeTrade.stage === 'JUST_CLOSED'));
         let activeCaliperX: number | null = null;
         if (showMmGuide && tr.mmGuide) {
           const mg = tr.mmGuide;
-          if (mg.bIdx >= startIdx - 12 && mg.aIdx <= endIdx) {
+          const isLeg1Leg2Mode =
+            (mg.mode === 'LEG1_LEG2' || mg.mmKind === 'LEG1_LEG2') &&
+            (mg.cIdx !== mg.bIdx || Math.abs(mg.cPx - mg.bPx) > 1e-9);
+          if (Math.max(mg.bIdx, mg.cIdx) >= startIdx - 14 && mg.aIdx <= endIdx) {
             const dockPad = isCompact ? 26 : 86;
             const clampY = (py: number) => Math.max(plotTop + 14, Math.min(plotTop + plotHeight - dockPad, py));
-            const ax = Math.max(plotLeft + 6, Math.min(plotLeft + plotWidth - 28, indexToX(mg.aIdx)));
-            const bx = Math.max(plotLeft + 6, Math.min(plotLeft + plotWidth - 28, indexToX(mg.bIdx)));
-            const y0Raw = priceToY(mg.aPx);
-            const y50Raw = priceToY(mg.bPx);
+            const ax = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - 28, indexToX(mg.aIdx)));
+            const bx = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - 28, indexToX(mg.bIdx)));
+            const cx = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - 28, indexToX(mg.cIdx)));
             const y100Raw = priceToY(mg.dPx);
-            const y0 = clampY(y0Raw);
-            const y50 = clampY(y50Raw);
             const y100 = clampY(y100Raw);
             const y100InView = y100Raw >= plotTop + 12 && y100Raw <= plotTop + plotHeight - dockPad;
             // Dedicated clean right-edge symmetry ruler lane (strictly past the live candle!)
             const rightLaneX = plotLeft + plotWidth - (isCompact ? 10 : 14);
-            const caliperX = Math.max(plotLeft + 40, Math.min(rightLaneX, Math.max(indexToX(snap.cursorIdx) + barSpacing * (isCompact ? 2.1 : 2.8), rightLaneX - 4)));
+            const caliperX = Math.max(
+              plotLeft + 40,
+              Math.min(rightLaneX, Math.max(indexToX(snap.cursorIdx) + barSpacing * (isCompact ? 2.1 : 2.8), rightLaneX - 4)),
+            );
             activeCaliperX = caliperX;
 
             ctx.save();
-            // 1. Subtle horizontal anchor hairline at 0% Base (from historical aIdx to right-lane caliperX)
-            ctx.strokeStyle = pal.accent;
-            ctx.globalAlpha = 0.34;
-            ctx.lineWidth = 1.0;
-            ctx.setLineDash([3, 3]);
-            ctx.beginPath();
-            ctx.moveTo(ax, Math.floor(y0) + 0.5);
-            ctx.lineTo(caliperX, Math.floor(y0) + 0.5);
-            ctx.stroke();
-
-            // 2. Crisp horizontal mirror hairline at 50% Midpoint (from historical bIdx to right-lane caliperX)
-            ctx.strokeStyle = pal.accent;
-            ctx.globalAlpha = 0.54;
-            ctx.lineWidth = 1.15;
-            ctx.setLineDash([4, 3]);
-            ctx.beginPath();
-            ctx.moveTo(bx, Math.floor(y50) + 0.5);
-            ctx.lineTo(caliperX, Math.floor(y50) + 0.5);
-            ctx.stroke();
-
-            // Small anchor dots at historical aIdx (0%) and bIdx (50%) so origin is unmistakable
-            ctx.setLineDash([]);
-            ctx.fillStyle = pal.accent;
-            ctx.globalAlpha = 0.78;
-            ctx.beginPath();
-            ctx.arc(ax, y0, 2.5, 0, Math.PI * 2);
-            ctx.arc(bx, y50, 2.8, 0, Math.PI * 2);
-            ctx.fill();
-
-            // 3. Lower 50% Vertical Symmetry Spine (0% -> 50%) in clean right lane
-            ctx.strokeStyle = pal.accent;
-            ctx.globalAlpha = 0.88;
-            ctx.lineWidth = 2.0;
-            ctx.beginPath();
-            ctx.moveTo(Math.floor(caliperX) + 0.5, y0);
-            ctx.lineTo(Math.floor(caliperX) + 0.5, y50);
-            ctx.stroke();
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.moveTo(caliperX - 6, Math.floor(y0) + 0.5);
-            ctx.lineTo(caliperX + 6, Math.floor(y0) + 0.5);
-            ctx.moveTo(caliperX - 7, Math.floor(y50) + 0.5);
-            ctx.lineTo(caliperX + 7, Math.floor(y50) + 0.5);
-            ctx.stroke();
-
-            // 4. Upper 50% Projected Vertical Symmetry Spine (50% -> 100%) in clean right lane
-            ctx.strokeStyle = pal.bull;
-            ctx.globalAlpha = 0.88;
-            ctx.lineWidth = 2.0;
-            ctx.setLineDash([4, 3]);
-            ctx.beginPath();
-            ctx.moveTo(Math.floor(caliperX) + 0.5, y50);
-            ctx.lineTo(Math.floor(caliperX) + 0.5, y100);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            if (y100InView) {
-              ctx.lineWidth = 1.4;
-              ctx.beginPath();
-              ctx.moveTo(caliperX - 6, Math.floor(y100) + 0.5);
-              ctx.lineTo(caliperX + 6, Math.floor(y100) + 0.5);
-              ctx.stroke();
-              // Subtle 100% horizontal line connecting exit/entry back to right-lane caliperX
-              ctx.globalAlpha = 0.42;
-              ctx.lineWidth = 1.05;
-              ctx.setLineDash([4, 3]);
-              ctx.beginPath();
-              ctx.moveTo(Math.max(plotLeft + 8, Math.min(caliperX - 18, indexToX(tr.entryIdx))), Math.floor(y100) + 0.5);
-              ctx.lineTo(caliperX, Math.floor(y100) + 0.5);
-              ctx.stroke();
-              ctx.setLineDash([]);
-            }
-
-            // Midpoint 50% symmetry diamond node on vertical spine
-            ctx.fillStyle = pal.bgCanvas;
-            ctx.strokeStyle = pal.accent;
-            ctx.globalAlpha = 0.98;
-            ctx.lineWidth = 1.6;
-            ctx.beginPath();
-            ctx.moveTo(caliperX, y50 - 4.2);
-            ctx.lineTo(caliperX + 4.2, y50);
-            ctx.lineTo(caliperX, y50 + 4.2);
-            ctx.lineTo(caliperX - 4.2, y50);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-
-            // Guaranteed crisp micro-tags anchored right beside the right-lane spine (NEVER silently dropped!)
-            const drawSymTag = (py: number, col: string, lbl: string, preferUp: boolean) => {
+            // Guaranteed crisp micro-tags anchored cleanly beside the spine (NEVER silently dropped!)
+            const drawSymTag = (py: number, col: string, lbl: string, preferUp: boolean, anchorX?: number) => {
               ctx.font = isCompact
                 ? '600 8.5px Inter, "PingFang SC", sans-serif'
                 : '600 9.5px Inter, "PingFang SC", sans-serif';
               const tw = Math.ceil(ctx.measureText(lbl).width) + (isCompact ? 7 : 9);
               const th = isCompact ? 13.5 : 15;
-              const rawX = Math.max(plotLeft + 4, caliperX - tw - (isCompact ? 6 : 8));
+              const rawX = Math.max(
+                plotLeft + 4,
+                Math.min(caliperX - tw - (isCompact ? 6 : 8), anchorX !== undefined ? anchorX - tw * 0.5 : caliperX - tw - (isCompact ? 6 : 8)),
+              );
               const rawY = Math.max(plotTop + 8, Math.min(plotTop + plotHeight - dockPad - th, py - th * 0.5));
               let pos = placer.place(rawX, rawY, tw, th, plotTop + 8, plotTop + plotHeight - dockPad, preferUp ? 'up' : 'down');
-              // If crowded near candles on tight zoom, snap cleanly within +-18px of exact level so 0%/50%/100% NEVER vanish!
               if (!pos.clean || Math.abs(pos.y - rawY) > 20) {
                 const altY = Math.max(plotTop + 8, Math.min(plotTop + plotHeight - dockPad - th, preferUp ? py - th - 2 : py + 3));
                 pos = { x: rawX, y: altY, clean: true };
@@ -1277,19 +1306,232 @@ export function renderPACandlestickFrame(
               bubbleObstacles.push({ x: pos.x - 2, y: pos.y - 2, w: tw + 4, h: th + 4 });
             };
 
-            const baseLbl = mg.mmKind === 'BOX_MM' ? (isLong ? '0% 箱底' : '0% 箱顶') : '0% 基底';
-            const midLbl =
-              mg.mmKind === 'GAP_MM'
-                ? '50% 缺口'
-                : mg.mmKind === 'BOX_MM'
-                ? '50% 箱沿'
-                : '50% 脉冲';
-            drawSymTag(y0, pal.accent, baseLbl, !isLong);
-            drawSymTag(y50, pal.accent, midLbl, isLong);
-            // On OPEN trades, the target pill itself displays "100% 等距 · {price}" to prevent duplicate-label collision!
-            // On JUST_CLOSED / highlighted trades, draw the crisp "100% 等距" tag directly on the spine!
-            if (closed && y100InView && Math.abs(y100 - y50) >= 20) {
-              drawSymTag(y100, pal.bull, '100% 等距', isLong);
+            if (isLeg1Leg2Mode) {
+              const yA = clampY(priceToY(mg.aPx));
+              const yB = clampY(priceToY(mg.bPx));
+              const yC = clampY(priceToY(mg.cPx));
+
+              // 1. Clean structural Leg 1 bracket (A -> B)
+              ctx.strokeStyle = pal.accent;
+              ctx.globalAlpha = 0.64;
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([]);
+              ctx.beginPath();
+              ctx.moveTo(ax, yA);
+              ctx.lineTo(bx, yB);
+              ctx.stroke();
+              // Bracket end-ticks & dots at A and B
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(ax - 4, Math.floor(yA) + 0.5);
+              ctx.lineTo(ax + 4, Math.floor(yA) + 0.5);
+              ctx.moveTo(bx - 4, Math.floor(yB) + 0.5);
+              ctx.lineTo(bx + 4, Math.floor(yB) + 0.5);
+              ctx.stroke();
+              ctx.fillStyle = pal.accent;
+              ctx.globalAlpha = 0.85;
+              ctx.beginPath();
+              ctx.arc(ax, yA, 2.5, 0, Math.PI * 2);
+              ctx.arc(bx, yB, 2.5, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Subtle faint dotted retracement connector B -> C
+              ctx.strokeStyle = pal.accent;
+              ctx.globalAlpha = 0.24;
+              ctx.lineWidth = 1.0;
+              ctx.setLineDash([2, 3]);
+              ctx.beginPath();
+              ctx.moveTo(bx, yB);
+              ctx.lineTo(cx, yC);
+              ctx.stroke();
+
+              // Horizontal anchor hairline at C -> right-lane caliperX
+              ctx.globalAlpha = 0.45;
+              ctx.lineWidth = 1.05;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.moveTo(cx, Math.floor(yC) + 0.5);
+              ctx.lineTo(caliperX, Math.floor(yC) + 0.5);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.fillStyle = pal.accent;
+              ctx.globalAlpha = 0.85;
+              ctx.beginPath();
+              ctx.arc(cx, yC, 2.8, 0, Math.PI * 2);
+              ctx.fill();
+
+              // 2. Projected Leg 2 equal-height ruler (C -> D) in clean right lane
+              ctx.strokeStyle = pal.bull;
+              ctx.globalAlpha = 0.88;
+              ctx.lineWidth = 2.0;
+              ctx.setLineDash([4, 3]);
+              ctx.beginPath();
+              ctx.moveTo(Math.floor(caliperX) + 0.5, yC);
+              ctx.lineTo(Math.floor(caliperX) + 0.5, y100);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.moveTo(caliperX - 6, Math.floor(yC) + 0.5);
+              ctx.lineTo(caliperX + 6, Math.floor(yC) + 0.5);
+              if (y100InView) {
+                ctx.moveTo(caliperX - 6, Math.floor(y100) + 0.5);
+                ctx.lineTo(caliperX + 6, Math.floor(y100) + 0.5);
+              }
+              ctx.stroke();
+
+              // Horizontal dashed target reference at dPx
+              if (y100InView) {
+                ctx.globalAlpha = 0.44;
+                ctx.lineWidth = 1.05;
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.moveTo(Math.max(plotLeft + 8, Math.min(caliperX - 18, cx, indexToX(tr.entryIdx))), Math.floor(y100) + 0.5);
+                ctx.lineTo(caliperX, Math.floor(y100) + 0.5);
+                ctx.stroke();
+                ctx.setLineDash([]);
+              }
+
+              // Anchor diamond at C on ruler
+              ctx.fillStyle = pal.bgCanvas;
+              ctx.strokeStyle = pal.accent;
+              ctx.globalAlpha = 0.98;
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.moveTo(caliperX, yC - 4.0);
+              ctx.lineTo(caliperX + 4.0, yC);
+              ctx.lineTo(caliperX, yC + 4.0);
+              ctx.lineTo(caliperX - 4.0, yC);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+
+              // "Leg 1" tag on A -> B bracket & "Leg 2 = Leg 1" tag on C -> D ruler
+              drawSymTag(0.5 * (yA + yB), pal.accent, 'Leg 1', !isLong, 0.5 * (ax + bx));
+              const leg2TagY = Math.abs(y100 - yC) >= 28 ? 0.5 * (yC + y100) : yC;
+              drawSymTag(leg2TagY, pal.bull, isCompact ? 'Leg 2' : 'Leg 2 = Leg 1', isLong);
+              if (closed && y100InView && Math.abs(y100 - yC) >= 20) {
+                drawSymTag(y100, pal.bull, '100% 等距', isLong);
+              }
+            } else {
+              const y0 = clampY(priceToY(mg.aPx));
+              const y50 = clampY(priceToY(mg.bPx));
+
+              // 1. Subtle horizontal anchor hairline at 0% Base (from historical aIdx to right-lane caliperX)
+              ctx.strokeStyle = pal.accent;
+              ctx.globalAlpha = 0.34;
+              ctx.lineWidth = 1.0;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.moveTo(ax, Math.floor(y0) + 0.5);
+              ctx.lineTo(caliperX, Math.floor(y0) + 0.5);
+              ctx.stroke();
+
+              // 2. Crisp horizontal mirror hairline at 50% Midpoint (from historical bIdx to right-lane caliperX)
+              ctx.strokeStyle = pal.accent;
+              ctx.globalAlpha = 0.54;
+              ctx.lineWidth = 1.15;
+              ctx.setLineDash([4, 3]);
+              ctx.beginPath();
+              ctx.moveTo(bx, Math.floor(y50) + 0.5);
+              ctx.lineTo(caliperX, Math.floor(y50) + 0.5);
+              ctx.stroke();
+
+              // Small anchor dots at historical aIdx (0%) and bIdx (50%) so origin is unmistakable
+              ctx.setLineDash([]);
+              ctx.fillStyle = pal.accent;
+              ctx.globalAlpha = 0.78;
+              ctx.beginPath();
+              ctx.arc(ax, y0, 2.5, 0, Math.PI * 2);
+              ctx.arc(bx, y50, 2.8, 0, Math.PI * 2);
+              ctx.fill();
+
+              // 3. Lower 50% Vertical Symmetry Spine (0% -> 50%) in clean right lane
+              ctx.strokeStyle = pal.accent;
+              ctx.globalAlpha = 0.88;
+              ctx.lineWidth = 2.0;
+              ctx.beginPath();
+              ctx.moveTo(Math.floor(caliperX) + 0.5, y0);
+              ctx.lineTo(Math.floor(caliperX) + 0.5, y50);
+              ctx.stroke();
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.moveTo(caliperX - 6, Math.floor(y0) + 0.5);
+              ctx.lineTo(caliperX + 6, Math.floor(y0) + 0.5);
+              ctx.moveTo(caliperX - 7, Math.floor(y50) + 0.5);
+              ctx.lineTo(caliperX + 7, Math.floor(y50) + 0.5);
+              ctx.stroke();
+
+              // 4. Upper 50% Projected Vertical Symmetry Spine (50% -> 100%) in clean right lane
+              ctx.strokeStyle = pal.bull;
+              ctx.globalAlpha = 0.88;
+              ctx.lineWidth = 2.0;
+              ctx.setLineDash([4, 3]);
+              ctx.beginPath();
+              ctx.moveTo(Math.floor(caliperX) + 0.5, y50);
+              ctx.lineTo(Math.floor(caliperX) + 0.5, y100);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              if (y100InView) {
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(caliperX - 6, Math.floor(y100) + 0.5);
+                ctx.lineTo(caliperX + 6, Math.floor(y100) + 0.5);
+                ctx.stroke();
+                // Subtle 100% horizontal line connecting exit/entry back to right-lane caliperX
+                ctx.globalAlpha = 0.42;
+                ctx.lineWidth = 1.05;
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.moveTo(Math.max(plotLeft + 8, Math.min(caliperX - 18, indexToX(tr.entryIdx))), Math.floor(y100) + 0.5);
+                ctx.lineTo(caliperX, Math.floor(y100) + 0.5);
+                ctx.stroke();
+                ctx.setLineDash([]);
+              }
+
+              // Midpoint 50% symmetry diamond node on vertical spine
+              ctx.fillStyle = pal.bgCanvas;
+              ctx.strokeStyle = pal.accent;
+              ctx.globalAlpha = 0.98;
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.moveTo(caliperX, y50 - 4.2);
+              ctx.lineTo(caliperX + 4.2, y50);
+              ctx.lineTo(caliperX, y50 + 4.2);
+              ctx.lineTo(caliperX - 4.2, y50);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+
+              const baseLbl =
+                mg.mmKind === 'BOX_MM'
+                  ? isLong
+                    ? '0% 箱底'
+                    : '0% 箱顶'
+                  : mg.mmKind === 'DTDB_MM'
+                  ? isLong
+                    ? '0% 双底'
+                    : '0% 双顶'
+                  : mg.mmKind === 'SPIKE_MM'
+                  ? '0% 脉冲起'
+                  : '0% 基底';
+              const midLbl =
+                mg.mmKind === 'GAP_MM'
+                  ? '50% 缺口'
+                  : mg.mmKind === 'BOX_MM'
+                  ? '50% 箱沿'
+                  : mg.mmKind === 'DTDB_MM'
+                  ? '50% 颈线'
+                  : mg.mmKind === 'SPIKE_MM'
+                  ? '50% 脉冲顶'
+                  : '50% 脉冲';
+              drawSymTag(y0, pal.accent, baseLbl, !isLong);
+              drawSymTag(y50, pal.accent, midLbl, isLong);
+              // On OPEN trades, the target pill itself displays "100% 等距 · {price}" to prevent duplicate-label collision!
+              // On JUST_CLOSED / highlighted trades, draw the crisp "100% 等距" tag directly on the spine!
+              if (closed && y100InView && Math.abs(y100 - y50) >= 20) {
+                drawSymTag(y100, pal.bull, '100% 等距', isLong);
+              }
             }
             ctx.restore();
           }
@@ -1617,6 +1859,14 @@ export function renderPACandlestickFrame(
           ctx.setLineDash([]);
 
           if (tr.exitIdx >= startIdx && tr.exitIdx <= endIdx) {
+            if (tr.outcome === 'TARGET_HIT' && tr.targetReacted === true) {
+              ctx.strokeStyle = resCol;
+              ctx.globalAlpha = isHi ? 0.58 : 0.4;
+              ctx.lineWidth = 1.25;
+              ctx.beginPath();
+              ctx.arc(exX, exY, isHi ? 8.2 : 6.8, 0, Math.PI * 2);
+              ctx.stroke();
+            }
             ctx.fillStyle = resCol;
             ctx.globalAlpha = 0.96;
             ctx.beginPath();
@@ -1628,6 +1878,8 @@ export function renderPACandlestickFrame(
                 ? `认错 ${tr.rMult.toFixed(2)}R`
                 : tr.outcome === 'STOP_LOSS'
                 ? `损 ${tr.rMult.toFixed(2)}R`
+                : tr.outcome === 'TARGET_HIT' && tr.targetReacted
+                ? `${isLong ? '多' : '空'} ${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R ✓`
                 : `${isLong ? '多' : '空'} ${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R`;
             ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
             const tw = Math.ceil(ctx.measureText(outLbl).width) + 12;
@@ -1923,8 +2175,8 @@ export function renderPACandlestickFrame(
       ctx.restore();
     }
 
-    // 7a. Causal Swing Tags (HH/HL/LH/LL/DT/DB)
-    if (effectiveRealm >= 4) {
+    // 7a. Causal Swing Tags (HH/HL/LH/LL/DT/DB) — suppressed in Pure Naked-K mode
+    if (!isPureNaked && effectiveRealm >= 4) {
       ctx.font = '600 10.5px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1963,7 +2215,7 @@ export function renderPACandlestickFrame(
       }
     }
 
-    // 7b. Confirmed PA & ICT Events (zero candle/pill/MM overlap — skips crowded duplicates cleanly!)
+    // 7b. Confirmed PA & ICT Events (suppressed in Pure Naked-K except active ICT lens, and suppressed within ±2 bars of Master trade entry/exit even in full overlay mode!)
     ctx.font = '600 11px Inter, "PingFang SC", sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
@@ -1974,10 +2226,27 @@ export function renderPACandlestickFrame(
       ? inViewEvents.filter((e) => e.realm === 5).slice(-3).reverse()
       : [];
     const ictIds = new Set(ictCandidates.map((e) => e.id));
-    const paCandidates = inViewEvents
-      .filter((e) => !ictIds.has(e.id))
-      .slice(-14)
-      .reverse();
+    const isNearMasterTrade = (bIdx: number): boolean => {
+      if (opts.blindMode) return false;
+      for (const tr of msFore.visibleTrades) {
+        if (msFore.activeTrade && tr.id === msFore.activeTrade.trade.id && Math.abs(bIdx - tr.signalIdx) <= 2) {
+          return true;
+        }
+        if (confirmedCutoffFore >= tr.entryIdx && Math.abs(bIdx - tr.entryIdx) <= 2) {
+          return true;
+        }
+        if (confirmedCutoffFore >= tr.exitIdx && Math.abs(bIdx - tr.exitIdx) <= 2) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const paCandidates = isPureNaked
+      ? []
+      : inViewEvents
+          .filter((e) => !ictIds.has(e.id) && !isNearMasterTrade(e.barIdx))
+          .slice(-14)
+          .reverse();
     // Always prioritize active ICT pills first when ICT lens is ON so users get immediate purple visual feedback
     const candidates = [...ictCandidates, ...paCandidates];
 

@@ -101,6 +101,7 @@ export function createDefaultProgress(): UserProgressState {
       showEma20: true,
       showEma200: false,
       showOverlays: true,
+      pureNakedChart: true,
       showBubbles: true,
       showSubtitles: true,
       ictLensEnabled: false,
@@ -162,6 +163,7 @@ export function loadProgress(): UserProgressState {
       preferences: {
         ...def.preferences,
         ...(parsed.preferences ?? {}),
+        pureNakedChart: parsed.preferences?.pureNakedChart ?? true,
         speed:
           parsed.preferences?.speed && [0.25, 0.5, 1, 2, 4].includes(parsed.preferences.speed)
             ? parsed.preferences.speed
@@ -429,7 +431,11 @@ export function importProgressJson(raw: string): UserProgressState | null {
       reflexByType: { ...def.reflexByType, ...(parsed.reflexByType ?? {}) },
       intuitionStats: { ...def.intuitionStats, ...(parsed.intuitionStats ?? {}) },
       blitzStats: { ...def.blitzStats, ...(parsed.blitzStats ?? {}) },
-      preferences: { ...def.preferences, ...(parsed.preferences ?? {}) },
+      preferences: {
+        ...def.preferences,
+        ...(parsed.preferences ?? {}),
+        pureNakedChart: parsed.preferences?.pureNakedChart ?? true,
+      },
     };
     saveProgress(merged);
     return merged;

@@ -424,6 +424,8 @@ export function buildPATeachingCard(
         ? `多看 ${tr.waitBars} 根确认后入场`
         : tr.orderStyle === 'DIRECT_CLOSE'
         ? '强跟进直接顺势切入'
+        : tr.orderStyle === 'LIMIT'
+        ? `关键位限价单（${formatPrice(tr.entryPx, digits)}）候回踩成交`
         : '信号 K 极值 Stop 单触发';
 
     const styleLabel =
@@ -447,7 +449,15 @@ export function buildPATeachingCard(
         ]
       : [
           { label: '关注方向', value: tr.side > 0 ? '偏多观察' : '偏空观察' },
-          { label: '当前状态', value: tr.orderStyle === 'WAIT_CONFIRM' ? '等待确认 K 线' : '挂 Stop 单候触发' },
+          {
+            label: '当前状态',
+            value:
+              tr.orderStyle === 'WAIT_CONFIRM'
+                ? '等待确认 K 线'
+                : tr.orderStyle === 'LIMIT'
+                ? `限价 ${formatPrice(tr.entryPx, digits)} 候回踩`
+                : '挂 Stop 单候触发',
+          },
         ];
 
     const defaultEntryBasis =
@@ -455,10 +465,25 @@ export function buildPATeachingCard(
         ? `观察 · 多等 ${tr.waitBars} 根确认`
         : tr.orderStyle === 'DIRECT_CLOSE'
         ? '计划 · 强跟进收盘直进'
+        : tr.orderStyle === 'LIMIT'
+        ? '计划 · 关键位限价接回踩'
         : '计划 · Stop 单突破触发';
+    const defaultTargetBasis = tr.mmGuide
+      ? tr.mmGuide.mode === 'LEG1_LEG2' || tr.mmGuide.mmKind === 'LEG1_LEG2'
+        ? '计划 · Leg1=Leg2 等距目标'
+        : tr.mmGuide.mmKind === 'DTDB_MM'
+        ? '计划 · 双顶/底颈线等距'
+        : tr.mmGuide.mmKind === 'BOX_MM'
+        ? '计划 · 箱体破位等距'
+        : tr.mmGuide.mmKind === 'GAP_MM'
+        ? '计划 · 测量缺口等距'
+        : '计划 · 强脉冲等距目标'
+      : '计划 · 结构盈亏比目标';
     const defaultExitBasis =
       tr.outcome === 'TARGET_HIT'
-        ? '计划平仓 · 抵达预设目标'
+        ? tr.targetReacted
+          ? '计划平仓 · 抵达磁力目标并兑现反应 ✓'
+          : '计划平仓 · 抵达预设目标'
         : tr.outcome === 'TRAIL_WIN'
         ? '动态护利 · 触发移动保本损'
         : tr.outcome === 'STOP_LOSS'
@@ -484,6 +509,8 @@ export function buildPATeachingCard(
       waitPlanText:
         tr.orderStyle === 'WAIT_CONFIRM'
           ? `尚未进场：先多看 1–2 根确认实体跟进，确认有效才决定入场与止损目标。`
+          : tr.orderStyle === 'LIMIT'
+          ? `尚未进场：已在关键支撑/阻力位 ${formatPrice(tr.entryPx, digits)} 挂好限价单，耐心等待回踩触及，若前提先破坏则撤单。`
           : `尚未进场：在信号 K ${tr.side > 0 ? '高点上方' : '低点下方'}挂 Stop 单，等市场自己触发再定仓位。`,
       entryBasis: tr.entryBasis ?? defaultEntryBasis,
       entryReason: tr.entryReason ?? tr.entryNote,
@@ -491,7 +518,7 @@ export function buildPATeachingCard(
       stopReason: tr.stopReason ?? `结构止损安在 ${formatPrice(tr.stopPx, digits)}，未打穿此处说明原始交易前提仍在。`,
       trailNote: trailed && tr.trailEvent ? tr.trailEvent.note : undefined,
       midHoldNote: !closed && tr.midHoldEvent && cutoff >= tr.midHoldEvent.idx ? tr.midHoldEvent.note : undefined,
-      targetBasis: tr.targetBasis ?? '计划 · 结构盈亏比目标',
+      targetBasis: tr.targetBasis ?? defaultTargetBasis,
       targetReason: tr.targetReason ?? `结合左侧关键极值与交易者方程，将目标位定在 ${formatPrice(tr.targetPx, digits)}。`,
       focusCriteria: tr.focusRange.criteria,
       addOn:

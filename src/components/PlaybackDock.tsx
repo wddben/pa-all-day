@@ -4,6 +4,7 @@ import {
   Compass,
   Dices,
   EyeOff,
+  Layers,
   Lock,
   Maximize2,
   Minimize2,
@@ -24,6 +25,7 @@ interface PlaybackDockProps {
   speed: PlaybackSpeed;
   smartDirector: boolean;
   quizEnabled: boolean;
+  pureNakedChart: boolean;
   sketchActive: boolean;
   blindMode: boolean;
   ictLensActive: boolean;
@@ -37,6 +39,7 @@ interface PlaybackDockProps {
   onToggleDirector: () => void;
   onRandomBlindBox: () => void;
   onToggleQuiz: () => void;
+  onTogglePureNaked: () => void;
   onToggleSketch: () => void;
   onToggleBlindMode: () => void;
   onToggleIctLens: () => void;
@@ -54,6 +57,7 @@ export function PlaybackDock({
   speed,
   smartDirector,
   quizEnabled,
+  pureNakedChart,
   sketchActive,
   blindMode,
   ictLensActive,
@@ -67,6 +71,7 @@ export function PlaybackDock({
   onToggleDirector,
   onRandomBlindBox,
   onToggleQuiz,
+  onTogglePureNaked,
   onToggleSketch,
   onToggleBlindMode,
   onToggleIctLens,
@@ -175,6 +180,36 @@ export function PlaybackDock({
         >
           <Compass size={14} />
           <span>同频</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onTogglePureNaked}
+          aria-pressed={!pureNakedChart}
+          title={
+            pureNakedChart
+              ? '当前：纯净裸K（保留 K 线、20 EMA、PDH/PDL、大师足迹、突破缺口与 MM 量尺）。点击切换为「全标注解析」(N)'
+              : '当前：全标注解析（展开市场周期背景带、视线区与全部 PA 标注）。点击切换回「纯净裸K」(N)'
+          }
+          className="dock-btn dock-btn-text ui-interactive type-meta"
+          style={{
+            backgroundColor: pureNakedChart ? 'transparent' : 'var(--accent-soft)',
+            color: pureNakedChart ? 'var(--ink-primary)' : 'var(--accent)',
+            fontWeight: pureNakedChart ? 600 : 650,
+          }}
+        >
+          {pureNakedChart ? (
+            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style={{ flexShrink: 0 }}>
+              <line x1="5" y1="2" x2="5" y2="14" stroke="var(--bear)" strokeWidth="1.4" strokeLinecap="round" />
+              <rect x="3.5" y="5" width="3" height="5.5" rx="0.7" fill="var(--bear)" />
+              <line x1="11" y1="1.5" x2="11" y2="13.5" stroke="var(--bull)" strokeWidth="1.4" strokeLinecap="round" />
+              <rect x="9.5" y="3.5" width="3" height="6" rx="0.7" fill="var(--bull)" />
+            </svg>
+          ) : (
+            <Layers size={14} />
+          )}
+          <span className="hidden sm:inline">{pureNakedChart ? '纯净裸K' : '全标注解析'}</span>
+          <span className="sm:hidden">{pureNakedChart ? '裸K' : '全标注'}</span>
         </button>
 
         <button

@@ -375,6 +375,8 @@ export function MentorPanel({
                       >
                         {at.trade.orderStyle === 'WAIT_CONFIRM'
                           ? `尚未下单 · 先观察接下来 1–2 根收盘跟进，确认有效再定入场与结构止损。`
+                          : at.trade.orderStyle === 'LIMIT'
+                          ? `限价挂单中 · 已在关键位 ${formatPrice(at.trade.entryPx, digits)} 放好${at.trade.side > 0 ? '限价买单' : '限价卖单'}，耐心等价格回踩触及，若前提破坏则撤单。`
                           : `等待次根越过信号 K ${at.trade.side > 0 ? '高点' : '低点'} 触发 Stop 单，未触及则自动作废。`}
                       </div>
                     ) : (
@@ -495,7 +497,12 @@ export function MentorPanel({
                                   color: 'var(--ink-secondary)',
                                 }}
                               >
-                                {at.trade.entryBasis ?? '计划 · 信号突破入场'}
+                                {at.trade.entryBasis ??
+                                  (at.trade.orderStyle === 'LIMIT'
+                                    ? '计划 · 关键位限价接回踩'
+                                    : at.trade.orderStyle === 'DIRECT_CLOSE'
+                                    ? '计划 · 强跟进收盘直进'
+                                    : '计划 · 信号突破入场')}
                               </span>
                             </div>
                             <div className="type-meta" style={{ fontSize: '11.5px', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
@@ -626,6 +633,8 @@ export function MentorPanel({
                                 >
                                   {at.trade.outcome === 'PREMISE_EXIT' || at.trade.outcome === 'TIME_EXIT'
                                     ? '临场直觉/盘感平仓'
+                                    : at.trade.outcome === 'TARGET_HIT' && at.trade.targetReacted
+                                    ? '按计划平仓 · 磁力反应兑现 ✓'
                                     : '按计划平仓'}
                                 </span>
                               </div>

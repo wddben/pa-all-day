@@ -610,6 +610,8 @@ export default function App() {
           at.stage === 'STALKING'
             ? tr.orderStyle === 'WAIT_CONFIRM'
               ? `耐心多看 ${tr.waitBars} 根确认跟进，不急着抢第一下。`
+              : tr.orderStyle === 'LIMIT'
+              ? `已在关键位 ${tr.entryPx.toFixed(dg)} 放好限价单，耐心等价格回踩触及，绝不追价。`
               : `在信号 K 极值挂 Stop 单，让市场自己触发。`
             : at.stage === 'OPEN' && at.scaledOut && tr.scaleOutEvent && snap.cursorIdx === tr.scaleOutEvent.idx
             ? `已平 ${tr.scaleOutEvent.pct}% 锁 +${tr.scaleOutEvent.lockedR.toFixed(2)}R · 保本损 ${tr.scaleOutEvent.newStopPx.toFixed(dg)} → 目标 ${tr.targetPx.toFixed(dg)}`
@@ -768,6 +770,8 @@ export default function App() {
         updatePrefs({ blindMode: !progress.preferences.blindMode });
       } else if (e.key === 'f' || e.key === 'F') {
         updatePrefs({ focusChart: !progress.preferences.focusChart });
+      } else if (e.key === 'n' || e.key === 'N') {
+        updatePrefs({ pureNakedChart: !(progress.preferences.pureNakedChart ?? true), showOverlays: true });
       } else if (e.key === 't' || e.key === 'T') {
         handleCycleTheme();
       }
@@ -787,6 +791,7 @@ export default function App() {
     updatePrefs,
     progress.preferences.blindMode,
     progress.preferences.focusChart,
+    progress.preferences.pureNakedChart,
   ]);
 
   const targetedCoreName = useMemo(() => {
@@ -935,6 +940,7 @@ export default function App() {
                 showEma20={progress.preferences.showEma20}
                 showEma200={progress.preferences.showEma200}
                 showOverlays={progress.preferences.showOverlays}
+                pureNakedChart={progress.preferences.pureNakedChart ?? true}
                 showBubbles={progress.preferences.showBubbles && activeQuiz === null}
                 ictLensEnabled={ictLensActive}
                 blindMode={progress.preferences.blindMode}
@@ -1064,6 +1070,7 @@ export default function App() {
                   speed={progress.preferences.speed}
                   smartDirector={progress.preferences.smartDirector}
                   quizEnabled={progress.preferences.quizEnabled}
+                  pureNakedChart={progress.preferences.pureNakedChart ?? true}
                   sketchActive={sketchTool !== 'none'}
                   blindMode={progress.preferences.blindMode}
                   ictLensActive={ictLensActive}
@@ -1077,6 +1084,10 @@ export default function App() {
                   onToggleDirector={() => updatePrefs({ smartDirector: !progress.preferences.smartDirector })}
                   onRandomBlindBox={handleRandomBlindBox}
                   onToggleQuiz={() => updatePrefs({ quizEnabled: !progress.preferences.quizEnabled })}
+                  onTogglePureNaked={() => {
+                    const cur = progress.preferences.pureNakedChart ?? true;
+                    updatePrefs({ pureNakedChart: !cur, showOverlays: true });
+                  }}
                   onToggleSketch={() => {
                     setSketchTool((cur) => {
                       const next = cur === 'none' ? 'trendline' : 'none';

@@ -295,7 +295,7 @@ export interface MasterTrade {
   setupLabel: string;
   tradeStyle?: 'SCALP' | 'SWING';
   side: 1 | -1;
-  orderStyle: 'STOP' | 'DIRECT_CLOSE' | 'WAIT_CONFIRM';
+  orderStyle: 'STOP' | 'LIMIT' | 'DIRECT_CLOSE' | 'WAIT_CONFIRM';
   waitBars: 0 | 1 | 2;
   signalIdx: number;
   entryIdx: number;
@@ -330,7 +330,7 @@ export interface MasterTrade {
     dPx: number;
     label: string;
     mode?: 'SYMMETRY_50_100' | 'LEG1_LEG2';
-    mmKind?: 'GAP_MM' | 'BOX_MM' | 'SPIKE_MM';
+    mmKind?: 'GAP_MM' | 'BOX_MM' | 'SPIKE_MM' | 'LEG1_LEG2' | 'DTDB_MM';
   };
   targetReacted?: boolean;
   scaleOutEvent?: {
@@ -940,6 +940,7 @@ export interface UserPreferences {
   showEma20: boolean;
   showEma200: boolean;
   showOverlays: boolean;
+  pureNakedChart?: boolean;
   showBubbles: boolean;
   showSubtitles: boolean;
   ictLensEnabled: boolean;

@@ -453,7 +453,12 @@ export function getCausalFrameSnapshot(
             lockedR: 0,
             liveR: 0,
             liveThought: tr.stalkNote,
-            stageLabel: tr.orderStyle === 'WAIT_CONFIRM' ? `观察信号 K · 多看 ${tr.waitBars} 根确认` : '信号 K 挂单等待触发',
+            stageLabel:
+              tr.orderStyle === 'WAIT_CONFIRM'
+                ? `观察信号 K · 多看 ${tr.waitBars} 根确认`
+                : tr.orderStyle === 'LIMIT'
+                ? '关键位限价挂单等待回踩'
+                : '信号 K 挂单等待触发',
             isNewBeat: barSettled && cursorIdx === tr.signalIdx,
           };
         } else if (confirmedCutoff < tr.exitIdx) {

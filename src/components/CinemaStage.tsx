@@ -33,6 +33,7 @@ interface CinemaStageProps {
   showEma20: boolean;
   showEma200: boolean;
   showOverlays: boolean;
+  pureNakedChart: boolean;
   showBubbles: boolean;
   ictLensEnabled: boolean;
   blindMode: boolean;
@@ -61,6 +62,7 @@ export function CinemaStage({
   showEma20,
   showEma200,
   showOverlays,
+  pureNakedChart,
   showBubbles,
   ictLensEnabled,
   blindMode,
@@ -126,6 +128,7 @@ export function CinemaStage({
     showEma20,
     showEma200,
     showOverlays,
+    pureNakedChart,
     ictLensEnabled,
     blindMode,
     quizMaskActive,
@@ -143,6 +146,7 @@ export function CinemaStage({
     showEma20,
     showEma200,
     showOverlays,
+    pureNakedChart,
     ictLensEnabled,
     blindMode,
     quizMaskActive,
@@ -167,6 +171,7 @@ export function CinemaStage({
       showEma20: s.showEma20,
       showEma200: s.showEma200,
       showOverlays: s.showOverlays,
+      pureNakedChart: s.pureNakedChart,
       ictLensEnabled: s.ictLensEnabled,
       blindMode: s.blindMode,
       quizMaskActive: s.quizMaskActive,
@@ -320,6 +325,7 @@ export function CinemaStage({
     showEma20,
     showEma200,
     showOverlays,
+    pureNakedChart,
     ictLensEnabled,
     blindMode,
     quizMaskActive,

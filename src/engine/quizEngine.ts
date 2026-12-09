@@ -899,6 +899,8 @@ export function evaluateMasterApprenticePause(
         ? `大师此刻盯上了「${tr.setupLabel}」，但还不急着冲——打算先多看 ${tr.waitBars} 根确认跟进再动手。`
         : tr.orderStyle === 'DIRECT_CLOSE'
         ? `大师此刻盯上了「${tr.setupLabel}」，因为跟进实体扎实，准备直接顺势切入。`
+        : tr.orderStyle === 'LIMIT'
+        ? `大师此刻盯上了「${tr.setupLabel}」，准备在关键支撑/阻力位提前放好限价单，静候回踩成交。`
         : `大师此刻盯上了「${tr.setupLabel}」，准备在信号 K 极值放一张 Stop 突破单等市场触发。`;
 
     return {
