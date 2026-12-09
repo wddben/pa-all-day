@@ -73,14 +73,15 @@ export function ChartAnnotationPopover({
 }: ChartAnnotationPopoverProps) {
   const isCompact = containerWidth < 520;
   const popW = isCompact ? Math.min(350, containerWidth - 20) : card.masterPlan ? Math.min(436, containerWidth - 28) : 376;
+  const topSafe = isCompact ? 14 : 88;
   const dockSafeBottom = isCompact ? 14 : 84;
-  const maxPopH = Math.max(280, Math.min(704, containerHeight - dockSafeBottom - 16));
+  const maxPopH = Math.max(260, Math.min(704, containerHeight - dockSafeBottom - topSafe - 4));
 
   let left = isCompact ? (containerWidth - popW) * 0.5 : card.anchorX + 24;
   if (!isCompact && left + popW > containerWidth - 14) {
     left = Math.max(12, card.anchorX - popW - 44);
   }
-  const top = Math.max(14, Math.min(containerHeight - maxPopH - dockSafeBottom, card.anchorY - 220));
+  const top = Math.max(topSafe, Math.min(containerHeight - maxPopH - dockSafeBottom, card.anchorY - 220));
 
   const accent =
     card.tone === 'bull'
@@ -108,17 +109,15 @@ export function ChartAnnotationPopover({
       style={{
         position: 'absolute',
         left: `${Math.max(10, left)}px`,
-        top: `${Math.max(14, top)}px`,
+        top: `${top}px`,
         width: `${popW}px`,
         maxHeight: `${maxPopH}px`,
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
-        zIndex: 32,
-        backgroundColor: 'var(--bg-card-glass)',
-        backdropFilter: 'blur(24px) saturate(1.18)',
-        WebkitBackdropFilter: 'blur(24px) saturate(1.18)',
-        border: '1px solid var(--border-hairline)',
+        zIndex: 42,
+        backgroundColor: 'var(--bg-surface)',
+        border: '1px solid var(--border-strong)',
         borderRadius: '16px',
         padding: '12px 15px 12px',
         boxShadow: 'var(--shadow-card)',
