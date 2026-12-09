@@ -737,21 +737,29 @@ def find_structure_first_mm_guide(
                     "mmKind": "GAP_MM",
                 }
 
-    # 3) LEG1_LEG2: Precomputed d["measuredMoves"] OR Causal Swing A -> B + Pullback C
+    # 3) LEG1_LEG2: Precomputed d["measuredMoves"] OR Causal Swing A -> B + Pullback C (true extremes ONLY!)
+    step_u = 10.0 ** (-digits)
     for mm in reversed(pre_mms):
         if mm["side"] != side or mm["confirmIdx"] > known_idx:
             continue
-        if max(mm["aIdx"], mm["bIdx"], mm["cIdx"]) > known_idx:
+        ai_m, bi_m, ci_m = mm["aIdx"], mm["bIdx"], mm["cIdx"]
+        if not (0 <= ai_m < bi_m < ci_m <= known_idx):
             continue
         a_r = round(mm["aPx"], digits)
         b_r = round(mm["bPx"], digits)
         c_r = round(mm["cPx"], digits)
+        if side > 0:
+            if min(l[ai_m : bi_m + 1]) < a_r - step_u or max(h[ai_m : ci_m + 1]) > b_r + step_u:
+                continue
+        else:
+            if max(h[ai_m : bi_m + 1]) > a_r + step_u or min(l[ai_m : ci_m + 1]) < b_r - step_u:
+                continue
         d_r = check_target(c_r + (b_r - a_r))
         if d_r is not None:
             return {
-                "aIdx": mm["aIdx"], "aPx": a_r,
-                "bIdx": mm["bIdx"], "bPx": b_r,
-                "cIdx": mm["cIdx"], "cPx": c_r,
+                "aIdx": ai_m, "aPx": a_r,
+                "bIdx": bi_m, "bPx": b_r,
+                "cIdx": ci_m, "cPx": c_r,
                 "dPx": d_r,
                 "label": "Leg 1 = Leg 2 等距推演",
                 "mode": "LEG1_LEG2",
@@ -759,20 +767,26 @@ def find_structure_first_mm_guide(
             }
 
     if side > 0 and sw_lo and sw_hi:
-        b_i, b_px, _ = sw_hi[-1]
-        cand_a = [s for s in sw_lo if s[0] < b_i and (b_i - s[0]) >= 3]
-        if cand_a and b_i < known_idx:
-            a_i, a_px, _ = cand_a[-1]
-            leg1 = b_px - a_px
-            if leg1 >= 1.40 * a_now:
-                c_i = min(range(b_i + 1, known_idx + 1), key=lambda k: l[k])
-                c_px = l[c_i]
+        for b_i, b_px, _ in reversed(sw_hi[-4:]):
+            if b_i >= known_idx:
+                continue
+            c_i = min(range(b_i + 1, known_idx + 1), key=lambda k: l[k])
+            c_px = l[c_i]
+            found_leg = None
+            for a_i, a_px, _ in reversed(sw_lo):
+                if a_i >= b_i or (b_i - a_i) < 3:
+                    continue
+                leg1 = b_px - a_px
+                if leg1 < 1.40 * a_now:
+                    continue
+                if min(l[a_i : b_i + 1]) < a_px - 1e-6 or max(h[a_i : c_i + 1]) > b_px + 1e-6:
+                    continue
                 retr = (b_px - c_px) / max(1e-9, leg1)
                 if 0.18 <= retr <= 0.82:
                     a_r, b_r, c_r = round(a_px, digits), round(b_px, digits), round(c_px, digits)
                     d_r = check_target(c_r + (b_r - a_r))
                     if d_r is not None:
-                        return {
+                        found_leg = {
                             "aIdx": a_i, "aPx": a_r,
                             "bIdx": b_i, "bPx": b_r,
                             "cIdx": c_i, "cPx": c_r,
@@ -781,21 +795,30 @@ def find_structure_first_mm_guide(
                             "mode": "LEG1_LEG2",
                             "mmKind": "LEG1_LEG2",
                         }
+                        break
+            if found_leg is not None:
+                return found_leg
     elif side < 0 and sw_hi and sw_lo:
-        b_i, b_px, _ = sw_lo[-1]
-        cand_a = [s for s in sw_hi if s[0] < b_i and (b_i - s[0]) >= 3]
-        if cand_a and b_i < known_idx:
-            a_i, a_px, _ = cand_a[-1]
-            leg1 = a_px - b_px
-            if leg1 >= 1.40 * a_now:
-                c_i = max(range(b_i + 1, known_idx + 1), key=lambda k: h[k])
-                c_px = h[c_i]
+        for b_i, b_px, _ in reversed(sw_lo[-4:]):
+            if b_i >= known_idx:
+                continue
+            c_i = max(range(b_i + 1, known_idx + 1), key=lambda k: h[k])
+            c_px = h[c_i]
+            found_leg = None
+            for a_i, a_px, _ in reversed(sw_hi):
+                if a_i >= b_i or (b_i - a_i) < 3:
+                    continue
+                leg1 = a_px - b_px
+                if leg1 < 1.40 * a_now:
+                    continue
+                if max(h[a_i : b_i + 1]) > a_px + 1e-6 or min(l[a_i : c_i + 1]) < b_px - 1e-6:
+                    continue
                 retr = (c_px - b_px) / max(1e-9, leg1)
                 if 0.18 <= retr <= 0.82:
                     a_r, b_r, c_r = round(a_px, digits), round(b_px, digits), round(c_px, digits)
                     d_r = check_target(c_r + (b_r - a_r))
                     if d_r is not None:
-                        return {
+                        found_leg = {
                             "aIdx": a_i, "aPx": a_r,
                             "bIdx": b_i, "bPx": b_r,
                             "cIdx": c_i, "cPx": c_r,
@@ -804,6 +827,9 @@ def find_structure_first_mm_guide(
                             "mode": "LEG1_LEG2",
                             "mmKind": "LEG1_LEG2",
                         }
+                        break
+            if found_leg is not None:
+                return found_leg
 
     # 4) BOX_MM: Verified Trading Range Breakout 100% Height Displacement
     if tr_box is not None:

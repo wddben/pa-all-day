@@ -669,6 +669,21 @@ def run_mm_integrity_audit(
             mode = mg.get("mode", "SYMMETRY_50_100")
             if mode == "LEG1_LEG2":
                 expected_d = mg["cPx"] + (mg["bPx"] - mg["aPx"])
+                ai_m, bi_m, ci_m = mg["aIdx"], mg["bIdx"], mg["cIdx"]
+                if not (0 <= ai_m < bi_m < ci_m):
+                    violations.append(
+                        f"{market_id} #{t['id']} (LEG1_LEG2): invalid order a={ai_m}, b={bi_m}, c={ci_m}"
+                    )
+                elif t["side"] > 0:
+                    if min(l[ai_m : bi_m + 1]) < mg["aPx"] - tol or max(h[ai_m : ci_m + 1]) > mg["bPx"] + tol:
+                        violations.append(
+                            f"{market_id} #{t['id']} (LEG1_LEG2 LONG): skipped true extreme in A#{ai_m}..B#{bi_m}..C#{ci_m}"
+                        )
+                else:
+                    if max(h[ai_m : bi_m + 1]) > mg["aPx"] + tol or min(l[ai_m : ci_m + 1]) < mg["bPx"] - tol:
+                        violations.append(
+                            f"{market_id} #{t['id']} (LEG1_LEG2 SHORT): skipped true extreme in A#{ai_m}..B#{bi_m}..C#{ci_m}"
+                        )
             else:
                 expected_d = 2.0 * mg["bPx"] - mg["aPx"]
             if abs(mg["dPx"] - expected_d) > tol:
