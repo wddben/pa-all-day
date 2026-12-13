@@ -28,6 +28,7 @@ interface CommandPaletteProps {
   onSelectMarket: (id: MarketBundleId) => void;
   onTargetCore: (coreId: string) => void;
   onOpenUnit: (chapterId: string) => void;
+  onOpenGlossary: (term: string) => void;
   onLaunchTheater: (episodeId: string) => void;
   onOpenDojoTab: (tab: DojoSubTab) => void;
 }
@@ -82,6 +83,7 @@ export function CommandPalette({
   onSelectMarket,
   onTargetCore,
   onOpenUnit,
+  onOpenGlossary,
   onLaunchTheater,
   onOpenDojoTab,
 }: CommandPaletteProps) {
@@ -231,13 +233,13 @@ export function CommandPalette({
         if (matchesGroups(`${g.a} ${g.en} ${g.zh} ${g.d}`, groups)) {
           glCnt++;
           out.push({
-            id: `gl_${g.a}`,
+            id: `gl_${g.a}_${g.zh}`,
             group: 'PA/ICT 词典速查',
             title: `${g.a} · ${g.zh} (${g.en})`,
             subtitle: g.d,
             icon: 'glossary',
             run: () => {
-              onOpenUnit(curriculum?.chapters[0]?.id ?? 'v1-01');
+              onOpenGlossary(g.a || g.zh);
               onClose();
             },
           });
@@ -246,7 +248,7 @@ export function CommandPalette({
     }
 
     return out;
-  }, [query, curriculum, catalog, theaters, onSelectMarket, onTargetCore, onOpenUnit, onLaunchTheater, onOpenDojoTab, onClose]);
+  }, [query, curriculum, catalog, theaters, onSelectMarket, onTargetCore, onOpenUnit, onOpenGlossary, onLaunchTheater, onOpenDojoTab, onClose]);
 
   useEffect(() => {
     setActiveIdx(0);
@@ -356,7 +358,7 @@ export function CommandPalette({
         {/* Hot PA/ICT Synonym Quick Chips */}
         {!query.trim() && (
           <div style={{ padding: '8px 16px', borderBottom: '1px solid var(--border-hairline)', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {['MTR', '楔形', 'FVG', '20GB', '铁丝网', '交易者方程', '黄金 15m', 'GBP 5m'].map((w) => (
+            {['MTR', '楔形', 'FVG', '20GB', '铁丝网', '交易者方程', '黄金 15m', 'ES 日线'].map((w) => (
               <button
                 key={w}
                 type="button"

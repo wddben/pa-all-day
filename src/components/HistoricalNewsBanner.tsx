@@ -6,8 +6,10 @@ interface HistoricalNewsBannerProps {
   event: HistoricalNewsEvent | null;
   pastEvents: HistoricalNewsEvent[];
   allBundleMilestones?: HistoricalNewsEvent[];
-  openArchiveTick?: number;
+  archiveOpen?: boolean;
   suppressed?: boolean;
+  onOpenArchive?: () => void;
+  onCloseArchive?: () => void;
   onDismiss: () => void;
   onPauseForReading: () => void;
   onJumpToTimestamp?: (ts: number) => void;
@@ -17,26 +19,26 @@ export function HistoricalNewsBanner({
   event,
   pastEvents,
   allBundleMilestones = [],
-  openArchiveTick = 0,
+  archiveOpen = false,
   suppressed = false,
+  onOpenArchive,
+  onCloseArchive,
   onDismiss,
   onPauseForReading,
   onJumpToTimestamp,
 }: HistoricalNewsBannerProps) {
   const [expandedEvent, setExpandedEvent] = useState<HistoricalNewsEvent | null>(null);
-  const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiveTab, setArchiveTab] = useState<'PAST' | 'JUMP'>('PAST');
   const [hovered, setHovered] = useState(false);
 
   useEffect(() => {
-    if (openArchiveTick > 0 && !suppressed) {
+    if (archiveOpen && !suppressed) {
       onPauseForReading();
       setExpandedEvent(null);
       setArchiveTab(pastEvents.length > 0 ? 'PAST' : 'JUMP');
-      setArchiveOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openArchiveTick]);
+  }, [archiveOpen]);
 
   useEffect(() => {
     if (!event || hovered || expandedEvent || archiveOpen) return;
@@ -49,15 +51,15 @@ export function HistoricalNewsBanner({
   useEffect(() => {
     if (suppressed) {
       setExpandedEvent(null);
-      setArchiveOpen(false);
+      onCloseArchive?.();
     }
-  }, [suppressed]);
+  }, [suppressed, onCloseArchive]);
 
   if (suppressed) return null;
 
   const openClipping = (ev: HistoricalNewsEvent) => {
     onPauseForReading();
-    setArchiveOpen(false);
+    onCloseArchive?.();
     setExpandedEvent(ev);
   };
 
@@ -66,11 +68,8 @@ export function HistoricalNewsBanner({
       {/* 1. Compact Restrained Editorial Telegraph Toast */}
       {event && !expandedEvent && !archiveOpen && (
         <div
+          className="cinema-top-toast"
           style={{
-            position: 'absolute',
-            top: '44px',
-            left: '12px',
-            right: '96px',
             display: 'flex',
             justifyContent: 'center',
             zIndex: 22,
@@ -339,7 +338,7 @@ export function HistoricalNewsBanner({
                 type="button"
                 onClick={() => {
                   setExpandedEvent(null);
-                  setArchiveOpen(true);
+                  onOpenArchive?.();
                 }}
                 className="ui-interactive type-meta"
                 style={{
@@ -384,7 +383,7 @@ export function HistoricalNewsBanner({
           role="dialog"
           aria-modal="true"
           aria-label="历史财经电报档案"
-          onClick={() => setArchiveOpen(false)}
+          onClick={() => onCloseArchive?.()}
           style={{
             position: 'fixed',
             inset: 0,
@@ -429,7 +428,7 @@ export function HistoricalNewsBanner({
               </div>
               <button
                 type="button"
-                onClick={() => setArchiveOpen(false)}
+                onClick={() => onCloseArchive?.()}
                 aria-label="关闭电报档案"
                 className="ui-interactive"
                 style={{
@@ -565,7 +564,7 @@ export function HistoricalNewsBanner({
                     <button
                       type="button"
                       onClick={() => {
-                        setArchiveOpen(false);
+                        onCloseArchive?.();
                         onJumpToTimestamp?.(ev.ts);
                       }}
                       className="ui-interactive type-meta"

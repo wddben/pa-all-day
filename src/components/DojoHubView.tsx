@@ -48,7 +48,7 @@ interface DojoHubViewProps {
   onTargetCoreInCinema: (coreId: string) => void;
   onSelectMarketInCinema: (bundleId: MarketBundleId) => void;
   onEnterCinemaObserve: () => void;
-  onOpenDojoMode: (mode: DojoMode, realm?: PARealm) => void;
+  onOpenDojoMode: (mode: DojoMode, realm?: PARealm, sub?: 'SINGLE' | 'PAIR') => void;
   onOpenTheater: (episodeId: string) => void;
   onOpenChapter: (chapterId: string) => void;
 }
@@ -145,6 +145,8 @@ export function DojoHubView({
         nextTh,
         totalDrills,
         doneDrills,
+        blindTotal: bds.length,
+        hunterTotal: hts.length,
         pct,
       };
     });
@@ -159,45 +161,49 @@ export function DojoHubView({
   const [rewardRatio, setRewardRatio] = useState<number>(1.5);
   const [trapTab, setTrapTab] = useState<'TF_NOISE' | 'MARTINGALE'>('TF_NOISE');
 
+  const [costR, setCostR] = useState(0);
   const prob = winProbPct / 100;
-  const expectedR = prob * rewardRatio - (1 - prob);
-  const breakevenPct = Math.round((1 / (1 + rewardRatio)) * 100);
-
+  const expectedR = Number((prob * rewardRatio - (1 - prob) - costR).toFixed(4));
+  const breakevenPct = ((1 + costR) * 100 / (1 + rewardRatio)).toFixed(2);
   const archetypeInfo = useMemo(() => {
-    if (expectedR <= 0.02) {
+    const sensitivity = (0.05 * (rewardRatio + 1)).toFixed(3);
+    const evLabel = `${expectedR >= 0 ? '+' : ''}${expectedR.toFixed(2)}R`;
+    const baseNote = `教学算例 · 概念参考：假设每亏 1R、每赚 ${rewardRatio.toFixed(1)}R、往返成本 ${costR.toFixed(2)}R。胜率每低估或高估 5 个百分点，期望相差 ${sensitivity}R；分批止盈、滑点与提前离场都会改写实际分布。`;
+
+    if (expectedR < -0.02) {
       return {
-        label: '负期望或零优势区间',
+        label: `负期望警示区 (${evLabel})`,
         tone: 'var(--bear)',
-        note: '扣除手续费与滑点后长期为负。Al Brooks 的原则很朴素：凡是 P × R − (1 − P) × L ≤ 0 的形态就放弃，要么等背景更清晰（提高 P），要么寻找空间更充裕的波段结构（提高 R）。',
+        note: `${baseNote} —— 接近铁丝网/区间中部盲追的常见亏损数学，继续加大频率只会加速回撤。`,
       };
     }
-    if (rewardRatio < 0.9) {
+    if (expectedR < 0.08) {
       return {
-        label: '高压剥头皮区间（容错极低）',
+        label: `临界成本敏感区 (${evLabel})`,
         tone: 'var(--accent)',
-        note: `盈亏比仅 ${rewardRatio.toFixed(1)}:1，至少需要 ${breakevenPct}% 胜率才勉强打平。一次判断失误就会回吐两三次小赢，对初学者非常不友好。`,
+        note: `${baseNote} —— 略微滑点或一次犹豫离场就足以把正期望吞回负区间，最考验纪律。`,
       };
     }
-    if (winProbPct >= 55 && rewardRatio >= 1.2) {
+    if (prob >= 0.58 && rewardRatio >= 1.5) {
       return {
-        label: '顺势波段核心区（H2/L2 · 有效突破延续）',
+        label: `高胜率 + 强赔率区 (${evLabel})`,
         tone: 'var(--bull)',
-        note: '顺着明确的 Always In 方向等待合理回调或有效突破跟进，胜率与盈亏比同时保持在健康水位，是最值得反复练习的主战场。',
+        note: `${baseNote} —— 接近教材中贴近斜率 EMA20 的强顺势 H2/L2 理想结构区间。`,
       };
     }
-    if (winProbPct <= 48 && rewardRatio >= 2.0) {
+    if (prob >= 0.6 && rewardRatio < 1.0) {
       return {
-        label: '主要趋势反转区（MTR · 楔形反转）',
-        tone: 'var(--ict)',
-        note: '典型的 MTR 分布（约 40% 胜率配 ≥ 2R 波段）：连续止损两三次属于正常波动，前提是绝不把反转单做成小剥头皮，必须用足够的空间覆盖试错成本。',
+        label: `高频剥头皮算例 (${evLabel})`,
+        tone: 'var(--bull)',
+        note: `${baseNote} —— 窄目标需要极高胜率来覆盖 1R 风险与往返成本，稍微连续失误就需要多笔扳回。`,
       };
     }
     return {
-      label: '稳健正期望区（回报不小于风险）',
+      label: `宽赔率波段 / MTR 算例 (${evLabel})`,
       tone: 'var(--bull)',
-      note: '符合“盈利目标至少不小于止损风险”的底线要求。长期能否兑现，取决于盘中是否严格过滤掉铁丝网和模糊语境。',
+      note: `${baseNote} —— 哪怕胜率不到一半，只要能守住结构给足 ≥2R 空间而非提前平仓，依然保有清晰正期望。`,
     };
-  }, [expectedR, rewardRatio, winProbPct, breakevenPct]);
+  }, [expectedR, prob, rewardRatio, costR]);
 
   // ---------------------------------------------------------------------------
   // 4. Market Cycle Atlas & 5-Axis Strength Audit
@@ -214,15 +220,12 @@ export function DojoHubView({
   });
 
   const strengthScore = Object.values(checkedAxes).filter(Boolean).length;
-  const estDirProb = 50 + strengthScore * 4;
   const strengthVerdict =
-    strengthScore >= 5
-      ? { title: '强突破脉冲（约 70% 偏顺势）', color: 'var(--bull)', action: '不要逆势猜顶底。关注第一次浅幅回调（H1/L1）以及脉冲高度所投射的等距参考位。' }
-      : strengthScore >= 3
-      ? { title: '清晰趋势通道（约 60–64% 偏顺势）', color: 'var(--bull)', action: '只考虑顺势一侧，耐心等待靠近 EMA20 的两段式回调（H2/L2）或 20GB 首次回踩。' }
-      : strengthScore === 2
-      ? { title: '宽幅通道 / 倾斜区间（约 55–58%）', color: 'var(--accent)', action: '避免在通道外沿追单。顺势位置尽量靠近通道另一侧或均线，触及前极值注意深度回撤。' }
-      : { title: '50/50 震荡区间或铁丝网', color: 'var(--bear)', action: '默认大多数突破会失败：只在边界观察失败突破回归中点；若十字星密集重叠，保持空仓观望。' };
+    strengthScore === 0
+      ? { title: '尚未记录支持证据', color: 'var(--ink-muted)', action: '先选一个方向，再逐项勾选图上看得见的证据。未勾选也可能只是信息不足。' }
+      : strengthScore <= 2
+      ? { title: '支持证据较少', color: 'var(--accent)', action: '找出使你保留意见的收盘或位置。若在区间中部，先量两侧到边界的空间。' }
+      : { title: '多项证据同向', color: 'var(--bull)', action: '多项勾选可能描述的是同一段推进。做多看上方阻力，做空看下方支撑。比较盈利空间与止损距离，明确跟进失败时如何离场。' };
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -442,10 +445,10 @@ export function DojoHubView({
                       >
                         <div>
                           <div className="type-meta" style={{ fontWeight: 700, color: s3Done ? 'var(--bull)' : 'var(--ink-primary)', marginBottom: '3px' }}>
-                            {s3Done ? '✓ ' : '③ '}坐到大师身旁看实盘影院
+                            {s3Done ? '✓ ' : '③ '}观察规则，再独立读图
                           </div>
                           <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12.5px', lineHeight: 1.55 }}>
-                            不弹窗考打，直接看价格行为大师在 20 年日内与波段里怎么定势、等确认、下单与认错；想对照直觉随时点底栏「同频」。
+                            影院支持 5m + 形成中 15m/1H 因果多周期与连续交易日回放，同步推演挂单、撤单、改口与离场。看完一段，去博弈盲读练盘感。
                           </div>
                         </div>
                         <button
@@ -463,8 +466,14 @@ export function DojoHubView({
                             cursor: 'pointer',
                           }}
                         >
-                          进入大师伴游影院 →
+                          打开历史回放 →
                         </button>
+                        <button type="button" className="type-meta ui-interactive"
+                          style={{ alignSelf: 'flex-start', color: 'var(--accent)', padding: '6px 0', cursor: 'pointer' }}
+                          onClick={() => onOpenDojoMode('GAME', undefined, 'SINGLE')}>博弈盲读 · 单图快刷 →</button>
+                        <button type="button" className="type-meta ui-interactive"
+                          style={{ alignSelf: 'flex-start', color: 'var(--accent)', padding: '4px 0', cursor: 'pointer' }}
+                          onClick={() => onOpenDojoMode('GAME', undefined, 'PAIR')}>双图对照 · 看同形态博弈分化 →</button>
                       </div>
                     </div>
                   </div>
@@ -496,7 +505,12 @@ export function DojoHubView({
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    onClick={() => onOpenDojoMode('HUNTER', selectedRealm)}
+                    onClick={() =>
+                      onOpenDojoMode(
+                        'HUNTER',
+                        activeRealmStat && activeRealmStat.hunterTotal > 0 ? selectedRealm : undefined,
+                      )
+                    }
                     className="ui-interactive type-meta"
                     style={{
                       display: 'inline-flex',
@@ -734,14 +748,20 @@ export function DojoHubView({
                     >
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                          <span className="type-meta" style={{ color: 'var(--ict)', fontWeight: 700 }}>第三步 · 盲图与点图实战</span>
+                          <span className="type-meta" style={{ color: 'var(--ict)', fontWeight: 700 }}>
+                            {activeRealmStat.hunterTotal > 0 ? '第三步 · 盲图与点图实战' : '第三步 · 盲图与双图对照'}
+                          </span>
                           <Crosshair size={15} color="var(--ict)" />
                         </div>
                         <div className="type-body" style={{ fontWeight: 650, color: 'var(--ink-primary)', fontSize: '14.5px', marginBottom: '4px' }}>
-                          盲图推演 + 点图猎手（已练 {activeRealmStat.doneDrills} / {activeRealmStat.totalDrills}）
+                          {activeRealmStat.hunterTotal > 0
+                            ? `盲图推演 + 点图猎手（已练 ${activeRealmStat.doneDrills} / ${activeRealmStat.totalDrills}）`
+                            : `盲图推演（已练 ${activeRealmStat.doneDrills} / ${activeRealmStat.totalDrills}）+ 80 组双图对照`}
                         </div>
                         <div className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12.5px', lineHeight: 1.55 }}>
-                          作答后动态推演后续 15 根真实行情，或直接在 K 线图上点出关键转折棒。
+                          {activeRealmStat.hunterTotal > 0
+                            ? '作答后动态推演后续 15 根真实行情，或直接在 K 线图上点出关键转折棒。'
+                            : '综合检验交易者方程：对比同形态下为何一方空间充裕、另一方受阻失效。'}
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: '6px' }}>
@@ -762,23 +782,43 @@ export function DojoHubView({
                         >
                           盲图推演 →
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenDojoMode('HUNTER', selectedRealm)}
-                          className="ui-interactive type-meta"
-                          style={{
-                            flex: 1,
-                            padding: '8px 8px',
-                            borderRadius: '8px',
-                            border: '1px solid var(--ict)',
-                            backgroundColor: 'var(--ict-soft)',
-                            color: 'var(--ict)',
-                            fontWeight: 650,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          点图猎手 →
-                        </button>
+                        {activeRealmStat.hunterTotal > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenDojoMode('HUNTER', selectedRealm)}
+                            className="ui-interactive type-meta"
+                            style={{
+                              flex: 1,
+                              padding: '8px 8px',
+                              borderRadius: '8px',
+                              border: '1px solid var(--ict)',
+                              backgroundColor: 'var(--ict-soft)',
+                              color: 'var(--ict)',
+                              fontWeight: 650,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            点图猎手 →
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenDojoMode('GAME', undefined, 'PAIR')}
+                            className="ui-interactive type-meta"
+                            style={{
+                              flex: 1,
+                              padding: '8px 8px',
+                              borderRadius: '8px',
+                              border: '1px solid var(--ict)',
+                              backgroundColor: 'var(--ict-soft)',
+                              color: 'var(--ict)',
+                              fontWeight: 650,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            双图对照 →
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -800,16 +840,16 @@ export function DojoHubView({
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Newspaper size={16} color="var(--accent)" />
                   <span className="type-body" style={{ fontWeight: 700, color: 'var(--ink-primary)' }}>
-                    20 年历史日线编年史 · 同步财经电报（2006–2026）
+                    历史日线与财经事件 · 期货自 2006 年起，比特币自 2013 年起
                   </span>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
                   {(
                     [
-                      { id: 'spx_1d' as MarketBundleId, name: '标普 500 · 20年日线', note: '次贷海啸 · 疫情熔断 · AI 慢牛' },
-                      { id: 'xau_1d' as MarketBundleId, name: '现货黄金 · 20年日线', note: '首破千关 · 十年大区间 · 冲顶史诗' },
+                      { id: 'spx_1d' as MarketBundleId, name: '标普期货 ES · 日线', note: '次贷海啸 · 疫情熔断 · AI 慢牛' },
+                      { id: 'xau_1d' as MarketBundleId, name: '黄金期货 GC · 日线', note: '首破千关 · 十年大区间 · 冲顶史诗' },
                       { id: 'btc_1d' as MarketBundleId, name: '比特币 · 历史日线', note: '三次减半 · FTX 出清 · 现货 ETF' },
-                      { id: 'ndx_1d' as MarketBundleId, name: '纳指 100 · 20年日线', note: '高弹性成长脉冲与深回撤样本' },
+                      { id: 'ndx_1d' as MarketBundleId, name: '纳指期货 NQ · 日线', note: '高弹性成长脉冲与深回撤样本' },
                     ]
                   ).map((chr) => (
                     <button
@@ -931,7 +971,7 @@ export function DojoHubView({
                     AL BROOKS 交易者方程 · TRADER&apos;S EQUATION
                   </div>
                   <h2 className="type-serif-heading" style={{ margin: '4px 0 0', color: 'var(--ink-primary)' }}>
-                    P × R − (1 − P) × L &gt; 0
+                    净期望 = P × 盈利 − (1 − P) × 亏损 − 成本
                   </h2>
                 </div>
 
@@ -940,7 +980,7 @@ export function DojoHubView({
                     padding: '14px 16px',
                     borderRadius: '12px',
                     backgroundColor: 'var(--bg-canvas)',
-                    border: `1px solid ${expectedR > 0.02 ? 'var(--bull)' : 'var(--bear)'}`,
+                    border: `1px solid ${archetypeInfo.tone}`,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -949,22 +989,22 @@ export function DojoHubView({
                   }}
                 >
                   <div>
-                    <div className="type-meta" style={{ color: 'var(--ink-muted)' }}>每单位风险数学期望 (E)</div>
+                    <div className="type-meta" style={{ color: 'var(--ink-muted)' }}>每笔净期望（按初始风险 R 计）</div>
                     <div
                       className="type-serif-heading num-tabular"
                       style={{
                         fontSize: '26px',
-                        color: expectedR > 0.02 ? 'var(--bull)' : 'var(--bear)',
+                        color: archetypeInfo.tone,
                       }}
                     >
                       {expectedR >= 0 ? '+' : ''}
-                      {expectedR.toFixed(2)} R
+                      {expectedR.toFixed(3)} R
                     </div>
                   </div>
                   <div className="text-left sm:text-right">
                     <div className="type-meta" style={{ color: 'var(--ink-muted)' }}>当前盈亏比所需保本胜率</div>
                     <div className="type-body num-tabular" style={{ color: 'var(--ink-primary)', fontWeight: 700 }}>
-                      P ≥ {breakevenPct}%（当前 {winProbPct}%）
+                      P ≈ {breakevenPct}%（当前 {winProbPct}%）
                     </div>
                   </div>
                 </div>
@@ -972,7 +1012,7 @@ export function DojoHubView({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   <label style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }} className="type-meta num-tabular">
-                      <span style={{ color: 'var(--ink-secondary)' }}>形态胜率 P (Probability)</span>
+                      <span style={{ color: 'var(--ink-secondary)' }}>假设胜率 P</span>
                       <strong style={{ color: 'var(--ink-primary)' }}>{winProbPct}%</strong>
                     </div>
                     <input
@@ -988,7 +1028,7 @@ export function DojoHubView({
 
                   <label style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }} className="type-meta num-tabular">
-                      <span style={{ color: 'var(--ink-secondary)' }}>回报 / 风险比 R:L (Reward : Risk)</span>
+                      <span style={{ color: 'var(--ink-secondary)' }}>平均盈利 / 初始风险</span>
                       <strong style={{ color: 'var(--ink-primary)' }}>{rewardRatio.toFixed(1)} : 1</strong>
                     </div>
                     <input
@@ -1001,14 +1041,23 @@ export function DojoHubView({
                       style={{ width: '100%', accentColor: 'var(--accent)' }}
                     />
                   </label>
+                  <label className="type-meta num-tabular" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                      <span>每笔往返成本（手续费、点差与滑点）</span>
+                      <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{costR.toFixed(2)} R</span>
+                    </div>
+                    <input type="range" min={0} max={0.3} step={0.01} value={costR}
+                      onChange={e => setCostR(Number(e.target.value))}
+                      style={{ width: '100%', accentColor: 'var(--accent)' }} />
+                  </label>
                 </div>
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {[
-                    { name: '剥头皮 (70% × 0.5R)', p: 70, r: 0.5 },
-                    { name: '顺势 H2/L2 (60% × 1.5R)', p: 60, r: 1.5 },
-                    { name: '早期 MTR (40% × 2.5R)', p: 40, r: 2.5 },
-                    { name: '区间追破 (35% × 1.0R)', p: 35, r: 1.0 },
+                    { name: '紧通道剥头皮 (70% × 0.5R)', p: 70, r: 0.5 },
+                    { name: '顺势波段 H2/L2 (60% × 1.5R)', p: 60, r: 1.5 },
+                    { name: '主要反转 MTR (40% × 2.5R)', p: 40, r: 2.5 },
+                    { name: '负期望反例 (35% × 1.0R)', p: 35, r: 1.0 },
                   ].map((pre) => (
                     <button
                       key={pre.name}
@@ -1035,12 +1084,12 @@ export function DojoHubView({
                 <div style={{ width: '100%', overflow: 'hidden' }}>
                   <svg viewBox="0 0 420 225" style={{ width: '100%', height: 'auto', display: 'block' }}>
                     {(() => {
-                      const pCols = [25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80];
-                      const rRows = [3.5, 3.0, 2.5, 2.0, 1.5, 1.0, 0.5];
+                      const pCols = [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85];
+                      const rRows = [4.0, 3.5, 3.0, 2.5, 2.0, 1.5, 1.0, 0.5, 0.4];
                       const padL = 44;
                       const padT = 14;
-                      const cw = 29;
-                      const ch = 25;
+                      const cw = 26;
+                      const ch = 21;
                       const cells: React.ReactNode[] = [];
 
                       rRows.forEach((rv, ri) => {
@@ -1057,10 +1106,10 @@ export function DojoHubView({
                           </text>,
                         );
                         pCols.forEach((pv, ci) => {
-                          const ev = (pv / 100) * rv - (1 - pv / 100);
+                          const ev = Number(((pv / 100) * rv - (1 - pv / 100) - costR).toFixed(4));
                           const pos = ev > 0;
                           const alpha = Math.min(0.82, Math.max(0.12, Math.abs(ev) * 0.55));
-                          const fill = pos ? `rgba(14, 166, 140, ${alpha.toFixed(2)})` : `rgba(240, 68, 82, ${alpha.toFixed(2)})`;
+                          const fill = ev === 0 ? 'var(--border-strong)' : pos ? `rgba(14, 166, 140, ${alpha.toFixed(2)})` : `rgba(240, 68, 82, ${alpha.toFixed(2)})`;
                           cells.push(
                             <rect
                               key={`c_${ri}_${ci}`}
@@ -1080,7 +1129,7 @@ export function DojoHubView({
                         });
                       });
 
-                      const xTicks = new Set([0, 3, 6, 9, 11]);
+                      const xTicks = new Set([0, 3, 6, 9, 11, 13]);
                       pCols.forEach((pv, ci) => {
                         if (xTicks.has(ci)) {
                           cells.push(
@@ -1098,8 +1147,9 @@ export function DojoHubView({
                         }
                       });
 
-                      const dotX = padL + ((Math.max(25, Math.min(80, winProbPct)) - 25) / 55) * (pCols.length * cw - cw) + cw * 0.5;
-                      const dotY = padT + ((3.5 - Math.max(0.5, Math.min(3.5, rewardRatio))) / 3.0) * (rRows.length * ch - ch) + ch * 0.5;
+                      const dotX = padL + ((winProbPct - 20) / 5 + 0.5) * cw;
+                      const row = rewardRatio < 0.5 ? 7 + (0.5 - rewardRatio) / 0.1 : (4 - rewardRatio) / 0.5;
+                      const dotY = padT + (row + 0.5) * ch;
 
                       return (
                         <>
@@ -1203,7 +1253,7 @@ export function DojoHubView({
                           <div style={{ width: '20%', height: '100%', backgroundColor: 'var(--bear)' }} />
                         </div>
                         <div className="type-meta num-tabular" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>市场随机波动噪音（按 1 / √5 缩放）</span>
+                          <span>假设独立同分布，波动标准差按 1 / √5 缩放</span>
                           <strong style={{ color: 'var(--accent)' }}>仍保留约 45%</strong>
                         </div>
                         <div style={{ height: '7px', borderRadius: '4px', backgroundColor: 'var(--seg-track-bg)', overflow: 'hidden' }}>
@@ -1211,16 +1261,16 @@ export function DojoHubView({
                         </div>
                       </div>
                       <p className="type-meta" style={{ margin: 0, color: 'var(--ink-primary)', lineHeight: 1.65 }}>
-                        止损缩小的速度比噪音更快，导致 5 分钟结构本身没错，却被 1 分钟正常毛刺反复扫出局。
+                        在这个假设下，止损相对波动幅度变窄，触发可能更频繁。真实市场还会有跳空、时段差异和波动聚集。
                         <strong style={{ color: 'var(--ink-primary)', fontWeight: 700 }}>
-                          在哪个周期读结构，就必须承受哪个周期对应的止损宽度。
+                          先定义结构失效位置，再按可承受风险调整仓位。
                         </strong>
                       </p>
                     </div>
                   ) : (
                     <div className="type-body" style={{ color: 'var(--ink-secondary)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       <p style={{ margin: 0 }}>
-                        在 50% 胜率下每次亏损翻倍加仓（1 → 2 → 4 → 8 → … → 128）：单轮连亏 8 次的概率看似只有 <strong className="num-tabular">0.39%</strong>，但放进 1,000 轮样本中：
+                        假设每笔独立、胜率 50%，每轮从 1 开始，亏损后翻倍，赢一次或连亏 8 次就结束。单轮连亏 8 次的概率为 <strong className="num-tabular">0.39%</strong>。下面计算 1,000 个独立轮次，轮内交易笔数可以不同。
                       </p>
                       <div
                         style={{
@@ -1272,10 +1322,10 @@ export function DojoHubView({
                   <path d="M 118 74 L 133 64 L 132 80" fill="none" stroke="var(--ink-muted)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
 
                   {[
-                    { id: 'BREAKOUT' as const, label: '① 突破脉冲', sub: '60-70%', x: 220, y: 40, col: 'var(--bull)' },
-                    { id: 'TIGHT_CH' as const, label: '② 紧密通道', sub: '只顺不逆', x: 364, y: 144, col: 'var(--bull)' },
+                    { id: 'BREAKOUT' as const, label: '① 突破脉冲', sub: '看跟进', x: 220, y: 40, col: 'var(--bull)' },
+                    { id: 'TIGHT_CH' as const, label: '② 紧密通道', sub: '看深度', x: 364, y: 144, col: 'var(--bull)' },
                     { id: 'BROAD_CH' as const, label: '③ 宽幅通道', sub: '深回调', x: 220, y: 248, col: 'var(--accent)' },
-                    { id: 'TRADING_RANGE' as const, label: '④ 震荡区间', sub: '50/50', x: 76, y: 144, col: 'var(--ict)' },
+                    { id: 'TRADING_RANGE' as const, label: '④ 震荡区间', sub: '看边界', x: 76, y: 144, col: 'var(--ict)' },
                     { id: 'BARBWIRE' as const, label: '铁丝网停手', sub: '建议观望', x: 220, y: 144, col: 'var(--bear)' },
                   ].map((node) => {
                     const active = selectedPhaseId === node.id;
@@ -1335,7 +1385,8 @@ export function DojoHubView({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
                     <span className="type-body" style={{ color: 'var(--ink-primary)', fontWeight: 700 }}>
-                      {selectedPhase.name} · <span style={{ color: selectedPhase.colorVar }}>{selectedPhase.probRange}</span>
+                      {selectedPhase.name} · <span style={{ color: selectedPhase.colorVar }}>{selectedPhase.probRange}</span>{' '}
+                      <span className="type-meta" style={{ color: 'var(--ink-muted)', fontWeight: 500 }}>（{selectedPhase.focus}）</span>
                     </span>
                     <span className="type-meta" style={{ color: 'var(--ink-muted)' }}>{selectedPhase.orderType}</span>
                   </div>
@@ -1390,7 +1441,7 @@ export function DojoHubView({
                 }}
               >
                 <div className="type-meta" style={{ color: 'var(--bull)', fontWeight: 650 }}>
-                  5 维强势体检表 · 方向概率估测
+                  5 维强势体检表 · 逐项核对证据
                 </div>
 
                 <div
@@ -1410,7 +1461,7 @@ export function DojoHubView({
                       {strengthVerdict.title}
                     </span>
                     <span className="type-serif-heading num-tabular" style={{ color: strengthVerdict.color }}>
-                      {strengthScore}/5 · ~{estDirProb}%
+                      {strengthScore}/5 · 已勾选
                     </span>
                   </div>
                   <div style={{ height: '7px', borderRadius: '4px', backgroundColor: 'var(--seg-track-bg)', overflow: 'hidden' }}>
@@ -1454,7 +1505,7 @@ export function DojoHubView({
                             {ax.axis}
                           </span>
                           <span className="type-meta" style={{ color: checked ? 'var(--bull)' : 'var(--ink-muted)', fontWeight: 650 }}>
-                            {checked ? '✓ 符合' : '○ 未满足'}
+                            {checked ? '✓ 符合' : '○ 未勾选'}
                           </span>
                         </div>
                         <div className="type-meta" style={{ color: 'var(--ink-secondary)', lineHeight: 1.55 }}>

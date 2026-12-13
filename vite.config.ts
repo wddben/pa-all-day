@@ -15,26 +15,15 @@ export default defineConfig({
       workbox: {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,svg,webmanifest}'],
-        globIgnores: ['media/**', 'data/**'],
+        globIgnores: ['data/**'],
         runtimeCaching: [
           {
             urlPattern: /\/data\/.*\.json(\?.*)?$/i,
             handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'pa-all-day-data-v1',
+              cacheName: 'pa-all-day-data-v3',
               expiration: {
                 maxEntries: 120,
-                maxAgeSeconds: 60 * 60 * 24 * 30,
-              },
-            },
-          },
-          {
-            urlPattern: /\/media\/.*\.(webp|png|jpg)(\?.*)?$/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'pa-all-day-media-v1',
-              expiration: {
-                maxEntries: 400,
                 maxAgeSeconds: 60 * 60 * 24 * 30,
               },
             },
@@ -44,6 +33,7 @@ export default defineConfig({
     }),
   ],
   build: {
+    copyPublicDir: false,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -59,7 +49,7 @@ export default defineConfig({
     host: true,
   },
   preview: {
-    port: 4174,
+    port: 4188,
     host: true,
   },
 });

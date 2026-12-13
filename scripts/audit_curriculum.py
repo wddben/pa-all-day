@@ -43,6 +43,15 @@ FORBIDDEN_HYPE = re.compile(
     r"(?:闪电战|闪电特训|秒杀|一秒口诀|三秒条件反射|0\.5\s*秒|10\s*分钟速成|殿堂级|神级|必胜|稳赚|起爆|绞肉机|梦寐以求|暴富|轻松拿下|秒认|连击火焰|毫秒计时)"
 )
 
+FORBIDDEN_STALE_EXERCISE = re.compile(
+    r"(?:_kc_|动态图解|显微剧场|真图道场|盲盒模式|GBP|JPY|ETH|英镑|日元|以太坊|"
+    r"(?:SPX|标普\s*500)\s*[·]?\s*(?:15m|1H|4H)|"
+    r"(?:NDX|纳指\s*100)\s*[·]?\s*(?:15m|1H|4H)|"
+    r"(?:XAU|黄金)\s*[·]?\s*(?:5m|1H|4H)|"
+    r"(?:BTC|比特币)\s*[·]?\s*(?:5m|1H|4H)|"
+    r"(?:EUR|欧元/美元)\s*[·]?\s*(?:5m|4H))"
+)
+
 
 def count_zh_chars(text: str) -> int:
     return len(re.findall(r"[\u4e00-\u9fff0-9A-Za-z]", text))
@@ -69,7 +78,8 @@ def chapter_text_blob(ch: dict) -> str:
 def main() -> int:
     strict = "--strict" in sys.argv
     catalog = json.loads((VAULT_DIR / "catalog.json").read_text(encoding="utf-8"))
-    kcharts = json.loads((VAULT_DIR / "kcharts.json").read_text(encoding="utf-8"))
+    legacy_charts = VAULT_DIR / "kcharts.json"
+    kcharts = json.loads(legacy_charts.read_text(encoding="utf-8")) if legacy_charts.exists() else []
     valid_cores = {c["id"] for g in catalog["coreGroups"] for c in g["cores"]}
     valid_kcharts = {kc["id"] for kc in kcharts}
 
@@ -119,6 +129,10 @@ def main() -> int:
             m_hype = FORBIDDEN_HYPE.findall(blob)
             if m_hype:
                 errors.append(f"[{cid}] Forbidden acceleration/hype wording: {m_hype[:3]}")
+
+            m_stale_ex = FORBIDDEN_STALE_EXERCISE.findall(ch.get("practiceExercise", ""))
+            if m_stale_ex:
+                errors.append(f"[{cid}] Stale market/timeframe/kchart in practiceExercise: {m_stale_ex[:3]}")
 
             for core_id in ch.get("coreIds", []):
                 if core_id not in valid_cores:
@@ -204,6 +218,12 @@ def main() -> int:
         if missing_cores:
             errors.append(f"Uncovered coreIds ({len(missing_cores)}): {missing_cores}")
 
+    if strict and "--check" in sys.argv:
+        index = json.loads((CURR_DIR / "index.json").read_text(encoding="utf8"))
+        if (index["chapters"] != all_chapters_idx or index["volumes"] != volumes_meta
+                or index["totalChars"] != total_chars or index["totalChapters"] != len(all_chapters_idx)):
+            errors.append("Outdated curriculum index. Run audit_curriculum.py --strict")
+
     if total_q > 0:
         ratio = longest_correct_q / total_q
         print(f"Quiz anti-tell check: correct-is-longest = {longest_correct_q}/{total_q} ({ratio*100:.1f}%)")
@@ -217,7 +237,7 @@ def main() -> int:
     for w in warnings[:20]:
         print("  [WARN] ", w)
 
-    if len(all_chapters_idx) > 0 and not errors:
+    if len(all_chapters_idx) > 0 and not errors and "--check" not in sys.argv:
         CURR_DIR.mkdir(parents=True, exist_ok=True)
         index_obj = {
             "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

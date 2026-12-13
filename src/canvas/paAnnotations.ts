@@ -1,7 +1,7 @@
 import {
   mapMasterSetupToCoreId,
   type MasterSkippedNote,
-  type MasterTrade,
+  type OrderPlan,
   type PAEvent,
   type PAFvgZone,
   type PAMarketBundle,
@@ -11,9 +11,17 @@ import {
 } from '../types/schema';
 import { PA_EVENT_SCRIPTS } from '../content/paNarratives';
 import { formatPrice } from '../engine/commentaryComposer';
-import { resolveCausalMasterStopAndR } from '../engine/replayController';
+import { resolveCausalMasterStopAndR, type FrameTrade } from '../engine/replayController';
 
-export type PAHotspotKind = 'EVENT' | 'FVG' | 'TRENDLINE' | 'MM' | 'SWING' | 'MASTER_TRADE' | 'MASTER_SKIP';
+export type PAHotspotKind =
+  | 'EVENT'
+  | 'FVG'
+  | 'TRENDLINE'
+  | 'MM'
+  | 'SWING'
+  | 'MASTER_TRADE'
+  | 'MASTER_SKIP'
+  | 'MASTER_PLAN';
 
 export interface PAChartHotspot {
   id: string;
@@ -32,8 +40,9 @@ export interface PAChartHotspot {
   trendline?: PATrendline;
   mm?: PAMeasuredMove;
   swing?: PASwingEvent;
-  masterTrade?: MasterTrade;
+  masterTrade?: FrameTrade;
   masterSkip?: MasterSkippedNote;
+  masterPlanOrder?: OrderPlan;
 }
 
 export interface LiveBarAnatomy {
@@ -318,8 +327,8 @@ function buildLiveAnatomyAndChecks(
         label: '① 左侧摆动',
         detail:
           priorSwingAtr >= 1.8
-            ? `左侧已走出约 ${priorSwingAtr.toFixed(1)} 根 K 线空间，具备真实可博弈幅度`
-            : `左侧波幅仅约 ${priorSwingAtr.toFixed(1)} 根 K 线，空间有限需防区间拉锯`,
+            ? `左侧已走出约 ${priorSwingAtr.toFixed(1)} ATR 空间，具备真实可博弈幅度`
+            : `左侧波幅仅约 ${priorSwingAtr.toFixed(1)} ATR，空间有限需防区间拉锯`,
         status: priorSwingAtr >= 1.8 ? 'pass' : 'warn',
       },
       {
@@ -408,21 +417,72 @@ export function buildPATeachingCard(
   const digits = bundle.meta.digits;
   const cutoff = cursorIdx ?? bundle.meta.totalBars - 1;
 
+  if (hs.masterPlanOrder) {
+    const plan = hs.masterPlanOrder;
+    const isLong = plan.side > 0;
+    const risk = Math.max(1e-9, Math.abs(plan.plannedEntry - plan.stopPx));
+    const rr = (Math.abs(plan.targetPx - plan.plannedEntry) / risk).toFixed(2);
+    const waitPlanText =
+      plan.orderStyle === 'LIMIT'
+        ? `尚未成交：在关键结构位 ${formatPrice(plan.plannedEntry, digits)} 挂限价单等回踩（有效至 #${plan.validUntil}），若开盘跳过目标或破坏前提即撤销。`
+        : `尚未成交：在信号 K ${isLong ? '高点上方' : '低点下方'} ${formatPrice(plan.plannedEntry, digits)} 挂 Stop 突破单（有效至 #${plan.validUntil}），等待价格自己触发。`;
+    return {
+      id: hs.id,
+      kindLabel: '模拟计划 · 待触发挂单',
+      title: plan.setupLabel,
+      tone: isLong ? 'bull' : 'bear',
+      metrics: [
+        { label: '方向', value: isLong ? '拟做多' : '拟做空' },
+        { label: '挂单方式', value: `${plan.orderStyle === 'LIMIT' ? '限价' : '突破'} ${formatPrice(plan.plannedEntry, digits)}` },
+        { label: '结构止损', value: formatPrice(plan.stopPx, digits) },
+        { label: '预设目标', value: `${formatPrice(plan.targetPx, digits)} (${rr}R)` },
+        { label: '有效窗口', value: `至 #${plan.validUntil}` },
+      ],
+      contextVerdict: {
+        tone: 'caution',
+        text: plan.reasons?.length ? `信号依据 · ${plan.reasons.join(' · ')}` : waitPlanText,
+      },
+      masterPlan: {
+        directionLabel: isLong ? '做多' : '做空',
+        styleLabel: plan.orderStyle === 'LIMIT' ? '限价回测' : '突破触发',
+        isEntered: false,
+        isClosed: false,
+        isWin: false,
+        entryPx: formatPrice(plan.plannedEntry, digits),
+        stopLabel: '结构止损',
+        stopPx: formatPrice(plan.stopPx, digits),
+        targetPx: formatPrice(plan.targetPx, digits),
+        stalkNote: plan.stalkNote ?? waitPlanText,
+        waitPlanText,
+        entryBasis: plan.orderStyle === 'LIMIT' ? '计划 · 关键位限价挂单' : '计划 · Stop 单突破触发',
+        entryReason: plan.stalkNote ?? waitPlanText,
+        stopBasis: '计划 · 结构极值外止损',
+        stopReason: `结构止损设在 ${formatPrice(plan.stopPx, digits)}，守住此处说明前提尚在。`,
+        targetBasis: '计划 · 结构目标',
+        targetReason: `预设目标 ${formatPrice(plan.targetPx, digits)}（计划赔率约 ${rr}R）。`,
+      },
+      whyHere: plan.stalkNote ?? waitPlanText,
+      howToUse: waitPlanText,
+      pitfall: '信号出现后仍可能未触发而撤销，或跳空改变实际成交价。触发前不要把挂单当作必成交易。',
+      bookRef: `信号棒 #${plan.signalIdx} · 有效至 #${plan.validUntil}`,
+      coreId: mapMasterSetupToCoreId(plan.setup),
+      anchorX: hs.anchorX,
+      anchorY: hs.anchorY,
+    };
+  }
+
   if (hs.masterTrade) {
     const tr = hs.masterTrade;
-    const closed = cutoff >= tr.exitIdx;
-    const entered = cutoff >= tr.entryIdx;
+    const closed = tr.exitIdx !== undefined && cutoff >= tr.exitIdx;
     const refPx = closed ? tr.exitPx : bundle.bars.c[Math.min(bundle.bars.c.length - 1, cutoff)] ?? tr.entryPx;
     const pos = resolveCausalMasterStopAndR(tr, closed ? tr.exitIdx : cutoff, refPx);
     const trailed = pos.trailed;
     const scaledOut = pos.scaledOut;
     const addedOn = pos.addedOn;
     const liveStop = pos.liveStopPx;
-    const isWin = tr.rMult > 0.10;
+    const isWin = closed && tr.rMult > 0.10;
     const orderText =
-      tr.orderStyle === 'WAIT_CONFIRM'
-        ? `多看 ${tr.waitBars} 根确认后入场`
-        : tr.orderStyle === 'DIRECT_CLOSE'
+      tr.orderStyle === 'DIRECT_CLOSE'
         ? '强跟进直接顺势切入'
         : tr.orderStyle === 'LIMIT'
         ? `关键位限价单（${formatPrice(tr.entryPx, digits)}）候回踩成交`
@@ -430,40 +490,25 @@ export function buildPATeachingCard(
 
     const styleLabel =
       tr.tradeStyle === 'SCALP' ? '短波 Scalp' : tr.tp1Px !== undefined ? '分批波段' : '波段 Swing';
-    const stopLabel = addedOn ? '统一保护损' : scaledOut ? '保本保护损' : trailed ? '移损保护' : '结构止损';
+    const stopLabel = addedOn ? '统一止损' : scaledOut ? '保本止损' : trailed ? '移动止损' : '结构止损';
 
-    const metrics: { label: string; value: string }[] = entered
-      ? [
-          { label: '方向', value: tr.side > 0 ? '做多' : '做空' },
-          { label: '开单', value: formatPrice(tr.entryPx, digits) },
-          { label: stopLabel, value: formatPrice(liveStop, digits) },
-          { label: '盈利目标', value: formatPrice(tr.targetPx, digits) },
-          ...(closed
-            ? [
-                {
-                  label: '实际平仓',
-                  value: `${formatPrice(tr.exitPx, digits)} (${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R)`,
-                },
-              ]
-            : []),
-        ]
-      : [
-          { label: '关注方向', value: tr.side > 0 ? '偏多观察' : '偏空观察' },
-          {
-            label: '当前状态',
-            value:
-              tr.orderStyle === 'WAIT_CONFIRM'
-                ? '等待确认 K 线'
-                : tr.orderStyle === 'LIMIT'
-                ? `限价 ${formatPrice(tr.entryPx, digits)} 候回踩`
-                : '挂 Stop 单候触发',
-          },
-        ];
+    const metrics: { label: string; value: string }[] = [
+      { label: '方向', value: tr.side > 0 ? '做多' : '做空' },
+      { label: '开单', value: formatPrice(tr.entryPx, digits) },
+      { label: stopLabel, value: formatPrice(liveStop, digits) },
+      { label: '盈利目标', value: formatPrice(tr.targetPx, digits) },
+      ...(closed
+        ? [
+            {
+              label: '实际平仓',
+              value: `${formatPrice(tr.exitPx, digits)} (${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R)`,
+            },
+          ]
+        : []),
+    ];
 
     const defaultEntryBasis =
-      tr.orderStyle === 'WAIT_CONFIRM'
-        ? `观察 · 多等 ${tr.waitBars} 根确认`
-        : tr.orderStyle === 'DIRECT_CLOSE'
+      tr.orderStyle === 'DIRECT_CLOSE'
         ? '计划 · 强跟进收盘直进'
         : tr.orderStyle === 'LIMIT'
         ? '计划 · 关键位限价接回踩'
@@ -482,21 +527,21 @@ export function buildPATeachingCard(
     const defaultExitBasis =
       tr.outcome === 'TARGET_HIT'
         ? tr.targetReacted
-          ? '计划平仓 · 抵达磁力目标并兑现反应 ✓'
+          ? '计划平仓 · 触及目标价 · 出现反向影线'
           : '计划平仓 · 抵达预设目标'
         : tr.outcome === 'TRAIL_WIN'
-        ? '动态护利 · 触发移动保本损'
+        ? '移动止损 · 回撤触发止损'
         : tr.outcome === 'STOP_LOSS'
         ? '计划止损 · 触及预设结构线'
         : tr.outcome === 'PREMISE_EXIT'
-        ? '临场直觉认错 · 前提被两根强K打破，提前平仓'
-        : '临场凭盘感收尾 · 横盘磨蹭过久动能变懒，主动离场';
+        ? '交易逻辑失效 · 连续两根强反向 K 线，提前平仓'
+        : tr.outcome === 'BE' ? '触发止损 · 接近保本' : '持仓期或回放结束 · 收盘平仓';
     const exitIsDiscretionary = tr.outcome === 'PREMISE_EXIT' || tr.outcome === 'TIME_EXIT';
 
     const masterPlan: MasterTradePlanCard = {
       directionLabel: tr.side > 0 ? '做多' : '做空',
       styleLabel,
-      isEntered: entered,
+      isEntered: true,
       isClosed: closed,
       isWin,
       entryPx: formatPrice(tr.entryPx, digits),
@@ -506,12 +551,6 @@ export function buildPATeachingCard(
       exitPx: closed ? formatPrice(tr.exitPx, digits) : undefined,
       rText: closed ? `${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R` : undefined,
       stalkNote: tr.stalkNote,
-      waitPlanText:
-        tr.orderStyle === 'WAIT_CONFIRM'
-          ? `尚未进场：先多看 1–2 根确认实体跟进，确认有效才决定入场与止损目标。`
-          : tr.orderStyle === 'LIMIT'
-          ? `尚未进场：已在关键支撑/阻力位 ${formatPrice(tr.entryPx, digits)} 挂好限价单，耐心等待回踩触及，若前提先破坏则撤单。`
-          : `尚未进场：在信号 K ${tr.side > 0 ? '高点上方' : '低点下方'}挂 Stop 单，等市场自己触发再定仓位。`,
       entryBasis: tr.entryBasis ?? defaultEntryBasis,
       entryReason: tr.entryReason ?? tr.entryNote,
       stopBasis: tr.stopBasis ?? '计划 · 结构极值外止损',
@@ -549,13 +588,7 @@ export function buildPATeachingCard(
 
     return {
       id: hs.id,
-      kindLabel: closed
-        ? isWin
-          ? `大师实盘 · ${styleLabel}落袋`
-          : `大师实盘 · ${styleLabel}认错`
-        : entered
-        ? `大师实盘 · ${styleLabel}持仓中`
-        : '大师实盘 · 信号观察中',
+      kindLabel: closed ? `模拟交易 · ${styleLabel} 已平仓` : `模拟交易 · ${styleLabel} 持仓中`,
       title: tr.setupLabel,
       tone: closed ? (isWin ? 'bull' : 'bear') : tr.side > 0 ? 'bull' : 'bear',
       metrics,
@@ -565,9 +598,9 @@ export function buildPATeachingCard(
       },
       masterPlan,
       whyHere: tr.stalkNote,
-      howToUse: entered ? tr.entryNote : tr.stalkNote,
+      howToUse: tr.entryNote,
       pitfall: closed ? tr.reviewNote : '交易推进中，紧盯结构前提与价格真实反应。',
-      bookRef: `大师关注区：${tr.focusRange.label}（#${tr.focusRange.startIdx}–#${tr.focusRange.endIdx}）`,
+      bookRef: `模拟关注区：${tr.focusRange.label}（#${tr.focusRange.startIdx}–#${tr.focusRange.endIdx}）`,
       coreId: mapMasterSetupToCoreId(tr.setup),
       anchorX: hs.anchorX,
       anchorY: hs.anchorY,
@@ -579,7 +612,7 @@ export function buildPATeachingCard(
     const resolved = cutoff >= sk.resolvedIdx;
     return {
       id: hs.id,
-      kindLabel: '大师空仓足迹 · 耐心跳过',
+      kindLabel: '模拟空仓足迹 · 耐心跳过',
       title: `${sk.reasonTag}（${sk.setupLabel}）`,
       tone: 'accent',
       metrics: [
@@ -588,7 +621,7 @@ export function buildPATeachingCard(
       ],
       sectionLabels: ['为何先按住手', '后续盘面印证', '空仓心法'],
       whyHere: sk.hesitateNote,
-      howToUse: resolved ? sk.passNote : '大师正在观察接下来一两根是否给出真正扎实的跟进，没有就不伸手。',
+      howToUse: resolved ? sk.passNote : '观察后续一两根有没有扎实跟进。',
       pitfall: '高胜率并不是每根 K 线都猜对，而是在模棱两可的位置舍得空仓，只把子弹留给干净的共振结构。',
       bookRef: '空仓的艺术 · 宁可错过，不做含糊单',
       coreId: 'discipline',
@@ -609,6 +642,7 @@ export function buildPATeachingCard(
       { label: '相对均幅', value: `${live.anatomy.atrRatio.toFixed(1)}×` },
       { label: '实体占比', value: `${live.anatomy.bodyPct}%` },
     ];
+    if (ev.barIdx < ev.confirmIdx) metrics.push({ label: '结构 → 确认', value: `#${ev.barIdx} → #${ev.confirmIdx}` });
     if (ev.count !== undefined) metrics.push({ label: '计数', value: `#${ev.count}` });
 
     return {
@@ -644,10 +678,10 @@ export function buildPATeachingCard(
         { label: 'CE 中点', value: formatPrice(mid, digits) },
         { label: '下沿', value: formatPrice(z.bottom, digits) },
       ],
-      whyHere: '第 1 根与第 3 根 K 线影线互不重叠，说明中间位移 K 线动能极强，盘中出现了机构急迫扫单的价格真空。',
-      howToUse: '未回补的强位移缺口往往充当支撑/阻力与测量中点；价格回踩缺口内并守住外沿收出顺势信号 K 时，Brooks 与 ICT 达成共振。',
-      pitfall: '脱离强位移与背景去画震荡区间里的小缺口——历史样本实测显示随机小缺口同日回碰率本就很高，本身并无神秘吸力。',
-      ictBridge: 'ICT FVG = Brooks 实体缺口 / 微型测量缺口。',
+      whyHere: '连续 3 根 K 线在中间大实体推进下完全不重叠，属于单边紧迫失衡区（仅靠静态 OHLC 无法判断具体成交账户）。',
+      howToUse: '观察价格首次回踩该缺口（尤其 CE 中点或外沿）时收盘能否守住不破，并看是否重新打出同向跟进。',
+      pitfall: '回到缺口、守住缺口和从缺口出发到达测量目标，是三个需要逐步验证的判断；若直接实体收穿远端，缺口失效。',
+      ictBridge: '三根 K 线形成的 FVG 可以与测量缺口重叠，测量用途还需要趋势和位置依据。',
       bookRef: '卷五·透视 第 44 篇 · FVG 与测量缺口',
       coreId: 'gaps',
       anchorX: hs.anchorX,
@@ -664,13 +698,13 @@ export function buildPATeachingCard(
       tone: tl.side > 0 ? 'bull' : 'bear',
       metrics: [
         { label: '起点', value: formatPrice(tl.y1, digits) },
-        { label: '锚点2', value: formatPrice(tl.y2, digits) },
+        { label: '第二个端点', value: formatPrice(tl.y2, digits) },
         { label: '状态', value: tl.brokenIdx ? '已被有效破位' : '延续有效' },
       ],
       whyHere: '连接最近两个严格因果确认的抬高低点（或降低高点），客观刻画当前通道斜率。',
       howToUse: '趋势线未破前不急着逆势猜顶底；趋势线被有效收盘突破后，才是等待 MTR 二次测试的第一张门票。',
       pitfall: '把一次微弱的趋势线突破当成立刻反转信号直接重仓——大多数首次破线后原趋势还会再测一次旧极值。',
-      bookRef: '卷四·猎反 第 37 篇 · 趋势线与通道线',
+      bookRef: '卷四·猎反 第 31 篇 · 趋势线与通道线',
       coreId: 'lines',
       anchorX: hs.anchorX,
       anchorY: hs.anchorY,
@@ -692,7 +726,7 @@ export function buildPATeachingCard(
       whyHere: '价格经常走出幅度近似的两段推进：把第一段 A→B 的垂直高度从回调结束点 C 投射出去，形成高共识磁力位。',
       howToUse: '作为顺势波段的止盈参考磁力位，以及提前警惕“到位后获利盘集中兑现导致回调”的预警线。',
       pitfall: '机械认为到目标价必反手——强趋势中达到第一等距后常继续走扩展段，仍须看抵达处的反转 K 与二次测试。',
-      bookRef: '卷四·猎反 第 40 篇 · 等距运动与目标投影',
+      bookRef: '卷四·猎反 第 33 篇 · 等距运动与目标投影',
       coreId: 'measured-moves',
       anchorX: hs.anchorX,
       anchorY: hs.anchorY,
@@ -717,10 +751,10 @@ export function buildPATeachingCard(
       { label: '极值价', value: formatPrice(sw.price, digits) },
       { label: '标签', value: sw.tag },
     ],
-    whyHere: '严格等待右侧 4 根 K 线收盘后才确认标注，零未来函数泄漏。',
-    howToUse: '串联最近 3 个波段高/低点即可一眼判别通道方向、双顶双底与三推楔形；波段极值外也是最集中的保护止损池。',
+    whyHere: `极值位于 #${sw.barIdx}，等到 #${sw.confirmIdx} 收盘才确认。右侧共使用 ${sw.confirmIdx - sw.barIdx} 根。`,
+    howToUse: '串联最近 3 个波段高/低点即可一眼判别通道方向、双顶双底与三推楔形；波段极值外也是保护性止损单可能集中的区域。',
     pitfall: '用事后视角以为波段点在当根就能一眼认出——实盘里波段点天然滞后几根，必须结合实时 Always In 与回调计数。',
-    bookRef: '卷二·辨势 第 14 篇 · 波段结构与高低点序列',
+    bookRef: '卷四·猎反 第 32 篇 · 波段结构与高低点序列',
     coreId: 'channels',
     anchorX: hs.anchorX,
     anchorY: hs.anchorY,

@@ -2,6 +2,7 @@ import { Download, Music2, RotateCcw, Search, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { BgmMode, ReflexQuizKind, ThemeId, UserPreferences, UserProgressState } from '../types/schema';
 import { isSovereignUnlocked } from '../engine/progressionEngine';
+import { importProgressJson } from '../engine/progressStore';
 import { BGM_TRACKS, bgmEngine } from '../engine/bgmEngine';
 
 interface ProfileModalProps {
@@ -35,7 +36,7 @@ export function ProfileModal({
   onResetProgress,
 }: ProfileModalProps) {
   const [confirmReset, setConfirmReset] = useState(false);
-  const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState<{ text: string; ok: boolean } | null>(null);
   const [bgmSnap, setBgmSnap] = useState(() => bgmEngine.getSnapshot());
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -58,16 +59,19 @@ export function ProfileModal({
   const handleImportFile = (file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
+      const raw = String(reader.result ?? '');
       try {
-        const parsed = JSON.parse(String(reader.result)) as UserProgressState;
-        if (parsed && parsed.version === 1 && parsed.preferences) {
-          onImportProgress(parsed);
-          setImportMsg('备份已成功导入！');
-        } else {
-          setImportMsg('文件格式不匹配 PA All Day 备份。');
-        }
+        JSON.parse(raw);
       } catch {
-        setImportMsg('JSON 解析失败，请检查文件。');
+        setImportStatus({ text: 'JSON 解析失败，请检查文件。', ok: false });
+        return;
+      }
+      const imported = importProgressJson(raw);
+      if (imported) {
+        onImportProgress(imported);
+        setImportStatus({ text: '备份已通过校验并成功导入！', ok: true });
+      } else {
+        setImportStatus({ text: '文件格式不匹配 PA All Day 备份。', ok: false });
       }
     };
     reader.readAsText(file);
@@ -84,8 +88,8 @@ export function ProfileModal({
     { key: 'liveTickSim', label: '盘中多 Tick 呼吸生长', desc: '模拟真实盘口影线拉扯与收盘定型节奏' },
     { key: 'showEma20', label: '显示 20 EMA 均线', desc: 'Al Brooks 核心 20 周期指数均线，全境界随时开关' },
     { key: 'showEma200', label: '显示 200 EMA 均线', desc: '大周期多空分水岭参考，全境界随时开关' },
-    { key: 'pureNakedChart', label: '纯净裸K视角（默认）', desc: '仅保留 K 线、20 EMA、PDH/PDL、大师足迹、突破缺口与 MM 量尺；关闭则展开周期带与全量 PA 标注' },
-    { key: 'showOverlays', label: '显示大师足迹与 PA 图层', desc: '关闭后隐藏全部交易足迹与辅助标注，仅留纯 K 线与均线' },
+    { key: 'pureNakedChart', label: '纯净裸K视角（默认）', desc: '仅保留 K 线、20 EMA、PDH/PDL、模拟交易、突破缺口与 MM 量尺；关闭则展开周期带与全量 PA 标注' },
+    { key: 'showOverlays', label: '显示模拟交易与 PA 图层', desc: '关闭后隐藏全部交易足迹与辅助标注，仅留纯 K 线与均线' },
     { key: 'showBubbles', label: '近端结构速览气泡', desc: '在触发 K 线附近展示「看盘面 + 盯下步」双行要点' },
     { key: 'soundEnabled', label: '触觉微音效', desc: '步进 K 线与直觉校准时的轻声反馈' },
   ];
@@ -335,46 +339,123 @@ export function ProfileModal({
           })}
         </div>
 
-        {/* 6-Axis PA Intuition Calibration Stats */}
-        <div>
-          <div className="type-meta" style={{ color: 'var(--accent)', fontWeight: 700, marginBottom: '7px' }}>
-            六维盘感直觉共振统计（连共振纪录：{progress.bestReflexStreak}）
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '7px' }}>
-            {(Object.keys(REFLEX_LABELS) as ReflexQuizKind[]).map((k) => {
-              const st = progress.reflexByType[k] ?? { total: 0, correct: 0 };
-              const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : null;
-              return (
-                <div
-                  key={k}
-                  style={{
-                    padding: '8px 10px',
-                    borderRadius: '9px',
-                    backgroundColor: 'var(--bg-canvas)',
-                    border: '1px solid var(--border-hairline)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <span className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px' }}>
-                    {REFLEX_LABELS[k]}
-                  </span>
-                  <span
-                    className="type-meta num-tabular"
+        {/* Practice Calibration Archive (Forward Blind + Contrast Pairs, plus legacy reflex if present) */}
+        {(() => {
+          const forwardReadings = Array.isArray(progress.forwardReadings) ? progress.forwardReadings : [];
+          const forwardHits = forwardReadings.filter((x) => x.prediction === x.actual).length;
+          const forwardHigh = forwardReadings.filter((x) => x.confidence === 80);
+          const forwardHighHits = forwardHigh.filter((x) => x.prediction === x.actual).length;
+          const chopSamples = forwardReadings.filter((x) => x.actual === '小变动');
+          const chopPassHits = chopSamples.filter((x) => x.action === '先观望').length;
+          const contrastRounds = Array.isArray(progress.contrastRounds) ? progress.contrastRounds : [];
+          const contrastOriginals = contrastRounds.filter((r) => !r.retry);
+          const contrastRetries = contrastRounds.filter((r) => r.retry);
+          const totalReflex = Object.values(progress.reflexByType).reduce((s, r) => s + r.total, 0);
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div>
+                <div className="type-meta" style={{ color: 'var(--accent)', fontWeight: 700, marginBottom: '7px' }}>
+                  独立读图训练档案
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '7px' }}>
+                  <div
                     style={{
-                      fontWeight: 700,
-                      fontSize: '12px',
-                      color: pct === null ? 'var(--ink-muted)' : pct >= 70 ? 'var(--bull)' : 'var(--accent)',
+                      padding: '9px 11px',
+                      borderRadius: '9px',
+                      backgroundColor: 'var(--bg-canvas)',
+                      border: '1px solid var(--border-hairline)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '3px',
                     }}
                   >
-                    {pct === null ? '—' : `${pct}% (${st.correct}/${st.total})`}
-                  </span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', fontWeight: 600 }}>
+                        博弈盲读 · 单图快刷
+                      </span>
+                      <span className="type-meta num-tabular" style={{ color: 'var(--ink-primary)', fontWeight: 700, fontSize: '12px' }}>
+                        {forwardReadings.length} 题
+                      </span>
+                    </div>
+                    <div className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '11.5px' }}>
+                      {forwardReadings.length > 0
+                        ? `总命中 ${Math.round((forwardHits / forwardReadings.length) * 100)}% (${forwardHits}/${forwardReadings.length}) · 80% 档 ${forwardHigh.length > 0 ? `${Math.round((forwardHighHits / forwardHigh.length) * 100)}%` : '暂无'} · 拉锯空仓定力 ${chopSamples.length > 0 ? `${Math.round((chopPassHits / chopSamples.length) * 100)}% (${chopPassHits}/${chopSamples.length})` : '待积累'}`
+                        : '在「实战道场 → 博弈盲读」锁定判断后记录'}
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      padding: '9px 11px',
+                      borderRadius: '9px',
+                      backgroundColor: 'var(--bg-canvas)',
+                      border: '1px solid var(--border-hairline)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '3px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px', fontWeight: 600 }}>
+                        博弈盲读 · 双图对照
+                      </span>
+                      <span className="type-meta num-tabular" style={{ color: 'var(--ink-primary)', fontWeight: 700, fontSize: '12px' }}>
+                        {contrastOriginals.length} 组
+                      </span>
+                    </div>
+                    <div className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '11.5px' }}>
+                      {contrastOriginals.length > 0
+                        ? `已完成 ${contrastOriginals.reduce((s, r) => s + r.plans.length, 0)} 张读图 · 隔周复测 ${contrastRetries.length} 组`
+                        : '在「实战道场 → 双图对照」锁定计划后记录'}
+                    </div>
+                  </div>
                 </div>
-              );
-            })}
-          </div>
-        </div>
+              </div>
+
+              {totalReflex > 0 && (
+                <div>
+                  <div className="type-meta" style={{ color: 'var(--ink-muted)', fontWeight: 650, marginBottom: '7px' }}>
+                    历史随堂问答记录（连共振纪录：{progress.bestReflexStreak}）
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '7px' }}>
+                    {(Object.keys(REFLEX_LABELS) as ReflexQuizKind[]).map((k) => {
+                      const st = progress.reflexByType[k] ?? { total: 0, correct: 0 };
+                      const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : null;
+                      return (
+                        <div
+                          key={k}
+                          style={{
+                            padding: '8px 10px',
+                            borderRadius: '9px',
+                            backgroundColor: 'var(--bg-canvas)',
+                            border: '1px solid var(--border-hairline)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <span className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '12px' }}>
+                            {REFLEX_LABELS[k]}
+                          </span>
+                          <span
+                            className="type-meta num-tabular"
+                            style={{
+                              fontWeight: 700,
+                              fontSize: '12px',
+                              color: pct === null ? 'var(--ink-muted)' : pct >= 70 ? 'var(--bull)' : 'var(--accent)',
+                            }}
+                          >
+                            {pct === null ? '—' : `${pct}% (${st.correct}/${st.total})`}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Backup & Safe Reset */}
         <div
@@ -481,9 +562,9 @@ export function ProfileModal({
             </button>
           )}
         </div>
-        {importMsg && (
-          <div className="type-meta" style={{ color: 'var(--bull)' }}>
-            {importMsg}
+        {importStatus && (
+          <div className="type-meta" style={{ color: importStatus.ok ? 'var(--bull)' : 'var(--bear)' }}>
+            {importStatus.text}
           </div>
         )}
       </div>

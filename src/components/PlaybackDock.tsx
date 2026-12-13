@@ -170,7 +170,8 @@ export function PlaybackDock({
         <button
           type="button"
           onClick={onToggleQuiz}
-          title="师徒同频开关：默认安静陪大师看盘；开启后只在大师出手或放弃的节点轻停一下，听听你的直觉，不判对错"
+          aria-pressed={quizEnabled}
+          title="在模拟计划或观望节点暂停，先做自己的判断，再对照规则。不计对错。"
           className="dock-btn dock-btn-text ui-interactive type-meta"
           style={{
             backgroundColor: quizEnabled ? 'var(--bull-soft)' : 'transparent',
@@ -179,7 +180,7 @@ export function PlaybackDock({
           }}
         >
           <Compass size={14} />
-          <span>同频</span>
+          <span>先判断</span>
         </button>
 
         <button
@@ -188,7 +189,7 @@ export function PlaybackDock({
           aria-pressed={!pureNakedChart}
           title={
             pureNakedChart
-              ? '当前：纯净裸K（保留 K 线、20 EMA、PDH/PDL、大师足迹、突破缺口与 MM 量尺）。点击切换为「全标注解析」(N)'
+              ? '当前：纯净裸K（保留 K 线、20 EMA、PDH/PDL、模拟交易、突破缺口与 MM 量尺）。点击切换为「全标注解析」(N)'
               : '当前：全标注解析（展开市场周期背景带、视线区与全部 PA 标注）。点击切换回「纯净裸K」(N)'
           }
           className="dock-btn dock-btn-text ui-interactive type-meta"

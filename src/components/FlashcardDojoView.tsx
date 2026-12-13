@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type {
+  ContrastRound,
+  ForwardReading,
   PARealm,
   ThemeId,
   UserProgressState,
@@ -24,8 +26,9 @@ import { InteractivePAChart } from './InteractivePAChart';
 import { computeNextSrsIntervalDays } from '../engine/progressStore';
 import { soundEngine } from '../engine/soundEngine';
 import { RichInlineText } from './RichInlineText';
+import { OrderFlowPractice } from './OrderFlowPractice';
 
-export type DojoMode = 'BLIND' | 'HUNTER' | 'CARDS';
+export type DojoMode = 'GAME' | 'BLIND' | 'HUNTER' | 'CARDS';
 
 interface FlashcardDojoViewProps {
   blindDrills: V4BlindDrill[];
@@ -36,8 +39,12 @@ interface FlashcardDojoViewProps {
   initialCoreFilter?: string | null;
   initialRealmFilter?: PARealm | null;
   initialMode?: DojoMode;
+  initialGameSub?: 'SINGLE' | 'PAIR';
+  onModeChange?: (mode: DojoMode) => void;
+  onReading: (reading: ForwardReading) => void;
+  onContrast: (round: ContrastRound) => void;
   onRecordDrill: (drillId: string, coreId: string, isCorrect: boolean) => void;
-  onRateSrs: (kind: 'card' | 'case', itemId: string, rating: 0 | 1 | 2, coreId?: string) => void;
+  onRateSrs: (kind: 'card' | 'case', itemId: string, rating: 0 | 1 | 2) => void;
   onOpenChapter: (chapterId: string) => void;
   onTargetCoreInCinema: (coreId: string) => void;
 }
@@ -60,8 +67,12 @@ export function FlashcardDojoView({
   progress,
   initialCoreFilter,
   initialRealmFilter,
-  initialMode = 'BLIND',
+  initialMode = 'GAME',
+  initialGameSub = 'SINGLE',
+  onModeChange,
   onRecordDrill,
+  onReading,
+  onContrast,
   onRateSrs,
   onOpenChapter,
   onTargetCoreInCinema,
@@ -75,14 +86,16 @@ export function FlashcardDojoView({
 
   // Mode 1: Blind Replay state
   const [blindIdx, setBlindIdx] = useState<number>(0);
-  const [pickedOpt, setPickedOpt] = useState<number | null>(null);
-  const [confidence, setConfidence] = useState<'HIGH' | 'LOW'>('HIGH');
+  const [blindAnswer, setBlindAnswer] = useState<{ item: V4BlindDrill; choice: number } | null>(null);
+  const pickedOpt = blindAnswer?.choice ?? null;
+  const [confidence, setConfidence] = useState<'HIGH' | 'LOW' | null>(null);
   const [peekBlind, setPeekBlind] = useState<boolean>(false);
   const [replayNonce, setReplayNonce] = useState<number>(0);
 
   // Mode 2: Click-Hunter state
   const [hunterIdx, setHunterIdx] = useState<number>(0);
-  const [pickedBar, setPickedBar] = useState<number | null>(null);
+  const [hunterAnswer, setHunterAnswer] = useState<{ item: V4ClickHunterDrill; bar: number } | null>(null);
+  const pickedBar = hunterAnswer?.bar ?? null;
   const [showHint, setShowHint] = useState<boolean>(false);
 
   // Mode 3: Original Concept Cards state
@@ -108,8 +121,8 @@ export function FlashcardDojoView({
       setBlindIdx(0);
       setHunterIdx(0);
       setCardIdx(0);
-      setPickedOpt(null);
-      setPickedBar(null);
+      setBlindAnswer(null);
+      setHunterAnswer(null);
     }
   }, [initialCoreFilter]);
 
@@ -171,43 +184,43 @@ export function FlashcardDojoView({
     return list;
   }, [cards, realmFilter, coreFilter, onlyUnread, onlyDue, masteredSet, progress.srsCards, nowMs]);
 
-  const curBlind = filteredBlind[blindIdx % Math.max(1, filteredBlind.length)] ?? null;
-  const curHunter = filteredHunter[hunterIdx % Math.max(1, filteredHunter.length)] ?? null;
+  const curBlind = blindAnswer?.item ?? filteredBlind[blindIdx % Math.max(1, filteredBlind.length)] ?? null;
+  const curHunter = hunterAnswer?.item ?? filteredHunter[hunterIdx % Math.max(1, filteredHunter.length)] ?? null;
   const curCard = filteredCards[cardIdx % Math.max(1, filteredCards.length)] ?? null;
 
   const blindAnswered = pickedOpt !== null;
   const hunterAnswered = pickedBar !== null;
   const hunterHit = curHunter && pickedBar !== null ? curHunter.targetBars.includes(pickedBar) : false;
 
-  const nextBlind = () => {
-    setPickedOpt(null);
+  const nextBlind = (reschedule = false) => {
+    setBlindAnswer(null);
     setPeekBlind(false);
-    setConfidence('HIGH');
-    setBlindIdx((i) => (i + 1) % Math.max(1, filteredBlind.length));
+    setConfidence(null);
+    setBlindIdx(i => onlyUnread || (onlyDue && reschedule) ? i : (i + 1) % Math.max(1, filteredBlind.length));
   };
 
   const randomBlind = () => {
-    setPickedOpt(null);
+    setBlindAnswer(null);
     setPeekBlind(false);
-    setConfidence('HIGH');
+    setConfidence(null);
     setBlindIdx(Math.floor(Math.random() * Math.max(1, filteredBlind.length)));
   };
 
   const nextHunter = () => {
-    setPickedBar(null);
+    setHunterAnswer(null);
     setShowHint(false);
-    setHunterIdx((i) => (i + 1) % Math.max(1, filteredHunter.length));
+    setHunterIdx(i => onlyUnread ? i : (i + 1) % Math.max(1, filteredHunter.length));
   };
 
   const randomHunter = () => {
-    setPickedBar(null);
+    setHunterAnswer(null);
     setShowHint(false);
     setHunterIdx(Math.floor(Math.random() * Math.max(1, filteredHunter.length)));
   };
 
   const pickBlindOption = (idx: number) => {
     if (!curBlind || blindAnswered) return;
-    setPickedOpt(idx);
+    setBlindAnswer({ item: curBlind, choice: idx });
     setPeekBlind(false);
     const ok = idx === curBlind.correctIdx;
     onRecordDrill(curBlind.id, curBlind.coreId, ok);
@@ -217,17 +230,37 @@ export function FlashcardDojoView({
 
   const pickHunterBar = (bar1: number) => {
     if (!curHunter || hunterAnswered) return;
-    setPickedBar(bar1);
+    setHunterAnswer({ item: curHunter, bar: bar1 });
     const hit = curHunter.targetBars.includes(bar1);
     onRecordDrill(curHunter.id, curHunter.coreId, hit);
     if (hit) soundEngine.playCorrect();
     else soundEngine.playTick();
   };
 
+  const coreFilterLabel = useMemo(() => {
+    if (coreFilter === 'ALL') return '';
+    return (
+      cards.find((c) => c.coreId === coreFilter)?.coreName ??
+      blindDrills.find((d) => d.coreId === coreFilter)?.coreName ??
+      hunterDrills.find((d) => d.coreId === coreFilter)?.coreName ??
+      coreFilter
+    );
+  }, [coreFilter, cards, blindDrills, hunterDrills]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        (typeof document !== 'undefined' && document.querySelector('[role="dialog"][aria-modal="true"]'))
+      ) {
+        return;
+      }
       if (mode === 'BLIND' && curBlind) {
         if (!blindAnswered && ['1', '2', '3'].includes(e.key)) {
           const idx = Number(e.key) - 1;
@@ -251,11 +284,11 @@ export function FlashcardDojoView({
         } else if (cardFlipped && ['1', '2', '3'].includes(e.key)) {
           e.preventDefault();
           const rating = (Number(e.key) - 1) as 0 | 1 | 2;
-          onRateSrs('card', curCard.id, rating, curCard.coreId);
+          onRateSrs('card', curCard.id, rating);
           if (rating === 2) soundEngine.playCorrect();
           else soundEngine.playTick();
           setCardFlipped(false);
-          setCardIdx((i) => (i + 1) % Math.max(1, filteredCards.length));
+          if (!onlyDue && !(onlyUnread && rating === 2)) setCardIdx((i) => (i + 1) % Math.max(1, filteredCards.length));
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
           setCardFlipped(false);
@@ -266,7 +299,7 @@ export function FlashcardDojoView({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, curBlind, blindAnswered, curHunter, hunterAnswered, curCard, cardFlipped, filteredCards.length]);
+  }, [mode, curBlind, blindAnswered, curHunter, hunterAnswered, curCard, cardFlipped, filteredCards.length, onlyUnread, onlyDue, confidence]);
 
   const doneBlindCount = blindDrills.filter((d) => completedSet.has(d.id)).length;
   const doneHunterCount = hunterDrills.filter((d) => completedSet.has(d.id)).length;
@@ -287,11 +320,12 @@ export function FlashcardDojoView({
           flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          {/* 3 Interactive Modes — crisp 3-col grid on mobile, inline pill bar on >=640px */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {/* Group 1: Independent Real-Market Blind Practice */}
           <div
-            className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto"
             style={{
+              display: 'inline-flex',
+              alignItems: 'center',
               padding: '3px',
               borderRadius: '10px',
               backgroundColor: 'var(--seg-track-bg)',
@@ -300,9 +334,7 @@ export function FlashcardDojoView({
             }}
           >
             {[
-              { id: 'BLIND' as const, short: `盲图 (${blindDrills.length})`, label: `盲图推演 (${blindDrills.length})`, icon: <Play size={13} /> },
-              { id: 'HUNTER' as const, short: `点图 (${hunterDrills.length})`, label: `点图猎手 (${hunterDrills.length})`, icon: <Crosshair size={13} /> },
-              { id: 'CARDS' as const, short: `思辨卡 (${cards.length})`, label: `原创思辨卡 (${cards.length})`, icon: <Sparkles size={13} /> },
+              { id: 'GAME' as const, short: '博弈', label: '博弈盲读', icon: <Target size={13} /> },
             ].map((tab) => {
               const active = mode === tab.id;
               return (
@@ -310,7 +342,15 @@ export function FlashcardDojoView({
                   key={tab.id}
                   type="button"
                   onClick={() => {
+                    if (tab.id === mode) return;
                     setMode(tab.id);
+                    onModeChange?.(tab.id);
+                    setBlindAnswer(null);
+                    setConfidence(null);
+                    setHunterAnswer(null);
+                    setPeekBlind(false);
+                    setShowHint(false);
+                    setCardFlipped(false);
                     setOnlyDue(false);
                   }}
                   className="ui-interactive type-meta"
@@ -319,7 +359,7 @@ export function FlashcardDojoView({
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '4px',
-                    padding: '5px 8px',
+                    padding: '5px 9px',
                     borderRadius: '7px',
                     border: 'none',
                     backgroundColor: active ? 'var(--seg-active-bg)' : 'transparent',
@@ -337,6 +377,65 @@ export function FlashcardDojoView({
             })}
           </div>
 
+          {/* Group 2: Curated Drills & Concept Cards */}
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              padding: '3px',
+              borderRadius: '10px',
+              backgroundColor: 'var(--seg-track-bg)',
+              border: '1px solid var(--border-hairline)',
+              gap: '2px',
+            }}
+          >
+            {[
+              { id: 'BLIND' as const, short: '精选', label: `精选盲图 (${blindDrills.length})`, icon: <Play size={13} /> },
+              { id: 'HUNTER' as const, short: '点图', label: `点图猎手 (${hunterDrills.length})`, icon: <Crosshair size={13} /> },
+              { id: 'CARDS' as const, short: '思辨卡', label: `思辨卡 (${cards.length})`, icon: <Sparkles size={13} /> },
+            ].map((tab) => {
+              const active = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    if (tab.id === mode) return;
+                    setMode(tab.id);
+                    onModeChange?.(tab.id);
+                    setBlindAnswer(null);
+                    setConfidence(null);
+                    setHunterAnswer(null);
+                    setPeekBlind(false);
+                    setShowHint(false);
+                    setCardFlipped(false);
+                    setOnlyDue(false);
+                  }}
+                  className="ui-interactive type-meta"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '4px',
+                    padding: '5px 9px',
+                    borderRadius: '7px',
+                    border: 'none',
+                    backgroundColor: active ? 'var(--seg-active-bg)' : 'transparent',
+                    color: active ? 'var(--ink-primary)' : 'var(--ink-muted)',
+                    fontWeight: active ? 650 : 500,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {tab.icon}
+                  <span className="sm:hidden" style={{ fontSize: '12px' }}>{tab.short}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {mode !== 'GAME' && <>
           <select
             aria-label="按六境筛选"
             value={String(realmFilter)}
@@ -347,8 +446,8 @@ export function FlashcardDojoView({
               setBlindIdx(0);
               setHunterIdx(0);
               setCardIdx(0);
-              setPickedOpt(null);
-              setPickedBar(null);
+              setBlindAnswer(null);
+              setHunterAnswer(null);
             }}
             className="type-meta ui-interactive"
             style={{
@@ -373,8 +472,9 @@ export function FlashcardDojoView({
               type="button"
               onClick={() => {
                 setCoreFilter('ALL');
-                setPickedOpt(null);
-                setPickedBar(null);
+                setBlindAnswer(null);
+                setConfidence(null);
+                setHunterAnswer(null);
                 setCardFlipped(false);
               }}
               className="ui-interactive type-meta"
@@ -388,7 +488,7 @@ export function FlashcardDojoView({
                 fontSize: '12px',
               }}
             >
-              专项筛选：{coreFilter} ×
+              专项筛选：{coreFilterLabel} ×
             </button>
           )}
 
@@ -398,11 +498,13 @@ export function FlashcardDojoView({
               checked={onlyUnread}
               onChange={(e) => {
                 setOnlyUnread(e.target.checked);
+                setOnlyDue(false);
                 setBlindIdx(0);
                 setHunterIdx(0);
                 setCardIdx(0);
-                setPickedOpt(null);
-                setPickedBar(null);
+                setBlindAnswer(null);
+                setConfidence(null);
+                setHunterAnswer(null);
                 setPeekBlind(false);
                 setShowHint(false);
                 setCardFlipped(false);
@@ -416,9 +518,10 @@ export function FlashcardDojoView({
               type="button"
               onClick={() => {
                 setOnlyDue((v) => !v);
+                setOnlyUnread(false);
                 setBlindIdx(0);
                 setCardIdx(0);
-                setPickedOpt(null);
+                setBlindAnswer(null);
                 setPeekBlind(false);
                 setCardFlipped(false);
               }}
@@ -437,6 +540,7 @@ export function FlashcardDojoView({
             </button>
           )}
 
+          </>}
           {mode !== 'CARDS' && (
             <button
               type="button"
@@ -460,8 +564,10 @@ export function FlashcardDojoView({
           )}
         </div>
 
-        <div className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '12px' }}>
-          {mode === 'BLIND'
+        <div className="hidden sm:block type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '12px' }}>
+          {mode === 'GAME'
+            ? `单图 ${progress.forwardReadings?.length ?? 0} · 对照 ${progress.contrastRounds?.filter((r) => !r.retry).length ?? 0}`
+            : mode === 'BLIND'
             ? `已完成盲图 ${doneBlindCount} / ${blindDrills.length}`
             : mode === 'HUNTER'
             ? `已完成点图 ${doneHunterCount} / ${hunterDrills.length}`
@@ -470,6 +576,19 @@ export function FlashcardDojoView({
       </div>
 
       {/* ===================================================================== */}
+      {mode === 'GAME' && (
+        <OrderFlowPractice
+          theme={theme}
+          showEma={showEma20}
+          market={progress.lastBundleId}
+          initialSubMode={initialGameSub}
+          forwardHistory={progress.forwardReadings ?? []}
+          contrastHistory={progress.contrastRounds ?? []}
+          onReading={onReading}
+          onContrast={onContrast}
+        />
+      )}
+
       {/* MODE 1: 100% Pure-Chinese Real-Market Blind Replay Drill              */}
       {/* ===================================================================== */}
       {mode === 'BLIND' && (
@@ -504,11 +623,11 @@ export function FlashcardDojoView({
                         fontWeight: 700,
                         padding: '2px 8px',
                         borderRadius: '6px',
-                        backgroundColor: curBlind.realm === 5 ? 'var(--ict-soft)' : 'var(--accent-soft)',
-                        color: curBlind.realm === 5 ? 'var(--ict)' : 'var(--accent)',
+                        backgroundColor: blindAnswered && curBlind.realm === 5 ? 'var(--ict-soft)' : 'var(--accent-soft)',
+                        color: blindAnswered && curBlind.realm === 5 ? 'var(--ict)' : 'var(--accent)',
                       }}
                     >
-                      第 {curBlind.realm} 境 · {curBlind.coreName}
+                      {blindAnswered ? curBlind.coreName : '精选案例 · 已按后续走势筛选'}
                     </span>
                   </div>
 
@@ -598,7 +717,7 @@ export function FlashcardDojoView({
               <aside className="mentor-pane editorial-scroll" style={{ padding: '16px 16px', gap: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                   <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '12px' }}>
-                    第 {(blindIdx % filteredBlind.length) + 1} / {filteredBlind.length} 题
+                    {blindAnswered ? '本题复盘 · ' + curBlind.id : '第 ' + (blindIdx % filteredBlind.length + 1) + ' / ' + filteredBlind.length + ' 题'}
                   </span>
                   <button
                     type="button"
@@ -629,7 +748,7 @@ export function FlashcardDojoView({
                 {!blindAnswered && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span className="type-meta" style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                      把握度：
+                      把握度（可选）
                     </span>
                     {(['HIGH', 'LOW'] as const).map((cf) => {
                       const on = confidence === cf;
@@ -731,10 +850,10 @@ export function FlashcardDojoView({
                       <div className="type-meta" style={{ fontWeight: 700, color: pickedOpt === curBlind.correctIdx ? 'var(--bull)' : 'var(--accent)', marginBottom: '4px' }}>
                         {pickedOpt === curBlind.correctIdx
                           ? confidence === 'HIGH'
-                            ? '与真实盘面共振 · 判断清晰'
-                            : '与真实盘面共振 · 可留心此结构'
+                            ? '符合参考解释 · 你报了高把握'
+                            : '符合参考解释 · 回看支持证据'
                           : confidence === 'HIGH'
-                          ? '高把握校准样本 · 真实行情走出了另一侧概率'
+                          ? '高把握但与参考解释不同 · 复查前提'
                           : '盘面视角对照 · 结合左侧真实后续复盘'}
                       </div>
                       <p className="type-meta" style={{ margin: 0, color: 'var(--ink-primary)', lineHeight: 1.65 }}>
@@ -759,8 +878,8 @@ export function FlashcardDojoView({
                               key={b.r}
                               type="button"
                               onClick={() => {
-                                onRateSrs('case', curBlind.id, b.r, curBlind.coreId);
-                                nextBlind();
+                                onRateSrs('case', curBlind.id, b.r);
+                                nextBlind(true);
                               }}
                               className="ui-interactive type-meta"
                               style={{
@@ -776,7 +895,7 @@ export function FlashcardDojoView({
                             >
                               {b.label}
                               <div style={{ fontSize: '10.5px', color: 'var(--ink-muted)', fontWeight: 400 }}>
-                                {days === 0 ? '已毕业' : `${days}天后`}
+                                {days === null ? '已毕业' : `${days}天后`}
                               </div>
                             </button>
                           );
@@ -786,7 +905,7 @@ export function FlashcardDojoView({
                     <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
                       <button
                         type="button"
-                        onClick={nextBlind}
+                        onClick={() => nextBlind()}
                         className="ui-interactive type-meta"
                         style={{
                           flex: 1,
@@ -936,7 +1055,7 @@ export function FlashcardDojoView({
               <aside className="mentor-pane editorial-scroll" style={{ padding: '16px 16px', gap: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                   <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '12px' }}>
-                    第 {(hunterIdx % filteredHunter.length) + 1} / {filteredHunter.length} 关
+                    {hunterAnswered ? '本题复盘 · ' + curHunter.id : '第 ' + (hunterIdx % filteredHunter.length + 1) + ' / ' + filteredHunter.length + ' 关'}
                   </span>
                   <button
                     type="button"
@@ -1028,8 +1147,8 @@ export function FlashcardDojoView({
                         {hunterHit ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
                         <span>
                           {hunterHit
-                            ? `精准命中！你点中了第 ${pickedBar} 根关键 K 线`
-                            : `你点的是第 ${pickedBar} 根，真正的关键位置在第 ${curHunter.primaryBar} 根（绿底高亮区）`}
+                            ? `命中参考区 · 你点了第 ${pickedBar} 根，中心在第 ${curHunter.primaryBar} 根`
+                            : `你点的是第 ${pickedBar} 根，参考位置在第 ${curHunter.primaryBar} 根（绿底高亮区）`}
                         </span>
                       </div>
                       <p className="type-meta" style={{ margin: 0, color: 'var(--ink-primary)', lineHeight: 1.62 }}>
@@ -1217,11 +1336,11 @@ export function FlashcardDojoView({
                           key={b.r}
                           type="button"
                           onClick={() => {
-                            onRateSrs('card', curCard.id, b.r, curCard.coreId);
+                            onRateSrs('card', curCard.id, b.r);
                             if (b.r === 2) soundEngine.playCorrect();
                             else soundEngine.playTick();
                             setCardFlipped(false);
-                            setCardIdx((i) => (i + 1) % filteredCards.length);
+                            if (!onlyDue && !(onlyUnread && b.r === 2)) setCardIdx((i) => (i + 1) % filteredCards.length);
                           }}
                           className="ui-interactive type-meta"
                           style={{
@@ -1236,7 +1355,7 @@ export function FlashcardDojoView({
                         >
                           {b.label}
                           <div style={{ fontSize: '11px', color: 'var(--ink-muted)', fontWeight: 400, marginTop: '2px' }}>
-                            {days === 0 ? '已毕业' : `${days} 天后复现`}
+                            {days === null ? '已毕业' : `${days} 天后复现`}
                           </div>
                         </button>
                       );

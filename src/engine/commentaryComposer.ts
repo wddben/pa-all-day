@@ -1,7 +1,24 @@
-import type { OriginalCurriculumIndex, PAEvent, PAMarketBundle } from '../types/schema';
+import type { ForwardOutcome, OriginalCurriculumIndex, PAEvent, PAMarketBundle } from '../types/schema';
 import type { CausalPAFrameSnapshot } from './replayController';
+import { earlierOutcomes } from './forwardPractice';
 import { PA_EVENT_SCRIPTS, REGIME_META } from '../content/paNarratives';
 import { PA_EVENT_DEEP_ANATOMY } from '../content/paMasterclassNotes';
+
+const outcomeCache = new WeakMap<PAMarketBundle, Map<number, { n: number; counts: Record<ForwardOutcome, number> }>>();
+
+function getCachedEarlierOutcomes(bundle: PAMarketBundle, anchor: number, event: PAEvent) {
+  let byEvent = outcomeCache.get(bundle);
+  if (!byEvent) {
+    byEvent = new Map();
+    outcomeCache.set(bundle, byEvent);
+  }
+  const hit = byEvent.get(event.id);
+  if (hit) return hit;
+  const res = earlierOutcomes(bundle, anchor, event);
+  const entry = { n: res.n, counts: res.counts };
+  byEvent.set(event.id, entry);
+  return entry;
+}
 
 export interface RecommendedOriginalChapter {
   id: string;
@@ -18,7 +35,9 @@ export interface ComposedPACommentary {
   deepParagraphs: string[];
   /** 4D Masterclass Deep Anatomy (v2) */
   whoIsTrapped?: string;
+  evidence?: string;
   probabilityNote?: string;
+  empiricalSampleNote?: string;
   nextBarWatch?: string;
   muscleCue?: string;
   bookRef: string;
@@ -155,7 +174,7 @@ export function composeBubbleInsight(ev: PAEvent): BubbleInsightPair {
     case 'MEASURING_GAP':
       return {
         title: `${ev.shortLabel} · 强势位移失衡区`,
-        lookAt: `大实体拉出三 K 不重叠缺口，表明机构买/卖紧迫感远超对手盘。`,
+        lookAt: `第 1 根与第 3 根之间留出真空，大实体反映单边紧迫推进（先核对前两根是否重叠）。`,
         watchNext: `缺口不回补则作为中继路标，回踩守住外沿往往对应顺势支撑/阻力。`,
       };
     case 'FAILED_BREAKOUT_TRAP':
@@ -264,6 +283,8 @@ export function composeLivePACommentary(
   const focusEv = snap.currentEvent ?? (snap.latestEvent && snap.cursorIdx - snap.latestEvent.confirmIdx <= 8 ? snap.latestEvent : null);
 
   const pickChapterForCore = (coreId: string): RecommendedOriginalChapter | null => {
+    const direct = focusEv && chaptersIndex.find(c => c.id === PA_EVENT_SCRIPTS[focusEv.kind].chapterId);
+    if (direct) return { id: direct.id, title: direct.title, keyLead: direct.coreAnchor };
     const matching = chaptersIndex.filter((c) => c.coreIds.includes(coreId));
     if (matching.length === 0) return null;
     const unread = matching.filter((c) => !readUnitIds.includes(c.id));
@@ -291,6 +312,21 @@ export function composeLivePACommentary(
         : 'accent';
 
     const anatomy = PA_EVENT_DEEP_ANATOMY[focusEv.kind];
+    const { n, counts } = getCachedEarlierOutcomes(bundle, focusEv.confirmIdx, focusEv);
+    const j = focusEv.barIdx;
+    const { h, l, o, c } = bundle.bars;
+    const width = h[j] - l[j];
+    const timing =
+      focusEv.confirmIdx === j
+        ? `#${j} 收盘即确认。`
+        : `结构位于 #${j}，到 #${focusEv.confirmIdx} 收盘才确认（滞后 ${focusEv.confirmIdx - j} 根）。`;
+    const evidence =
+      width > 0
+        ? `实体占振幅 ${Math.round((100 * Math.abs(c[j] - o[j])) / width)}%，收盘位于全幅 ${Math.round((100 * (c[j] - l[j])) / width)}%。`
+        : '该根 K 线振幅为零。';
+    const empiricalSampleNote = n
+      ? `本行情此前已有 ${n} 个同类同向且走完 5 根的样本：+0.5 ATR 以上 ${counts.上移} 次、区间内 ${counts.小变动} 次、-0.5 ATR 以下 ${counts.下移} 次（未控时段与位置，仅作对照非胜率）。`
+      : '截至此处，本行情尚无已走完 5 根的同类同向先行样本。';
     const ictCombined =
       ictLensEnabled || focusEv.realm === 5
         ? anatomy?.ictDeepNote ?? script.ictBridge ?? focusEv.ictEquiv
@@ -304,7 +340,9 @@ export function composeLivePACommentary(
       leadParagraph,
       deepParagraphs,
       whoIsTrapped: anatomy?.whoIsTrapped,
+      evidence: timing + evidence,
       probabilityNote: anatomy?.probabilityNote,
+      empiricalSampleNote,
       nextBarWatch: anatomy?.nextBarWatch,
       muscleCue: anatomy?.muscleCue,
       bookRef: script.bookRef,
@@ -322,7 +360,8 @@ export function composeLivePACommentary(
   const regMeta = REGIME_META[snap.regime] ?? REGIME_META[0];
   const aiLabel = snap.alwaysIn > 0 ? 'Always In 多头' : snap.alwaysIn < 0 ? 'Always In 空头' : 'Always In 双向未明';
   const countPart =
-    snap.hCount > 0 ? ` · 当前多头回调计数 H${snap.hCount}` : snap.lCount > 0 ? ` · 当前空头反弹计数 L${snap.lCount}` : '';
+    [snap.hCount ? ' · 多头回调 H' + snap.hCount : '', snap.lCount ? ' · 空头反弹 L' + snap.lCount : '']
+      .join('').replace(/4/g, '4+');
   const headline = `${regMeta.name}（${aiLabel}）`;
   const leadParagraph = `${regMeta.lead}${countPart}`;
 

@@ -1,4 +1,4 @@
-import type { PAMarketBundle, PAMeasuredMove, PARealm, ThemeId, TimeframeCode } from '../types/schema';
+import type { OrderPlan, PAMarketBundle, PAMeasuredMove, PARealm, ThemeId, TimeframeCode } from '../types/schema';
 import { resolveCausalMasterStopAndR, type CausalPAFrameSnapshot } from '../engine/replayController';
 import { formatPrice } from '../engine/commentaryComposer';
 import { simulateLiveBarAtProgress, type LiveBarSnapshot } from './liveBarSim';
@@ -59,17 +59,6 @@ export type UserSketchShape =
   | { id: string; kind: 'trendline'; bar1: number; price1: number; bar2: number; price2: number }
   | { id: string; kind: 'mm'; bar1: number; price1: number; bar2: number; price2: number };
 
-export interface IntuitionPin {
-  id: string;
-  bundleId: string;
-  anchorBarIdx: number;
-  targetBarIdx: number;
-  anchorPrice: number;
-  vote: 'LONG' | 'RANGE' | 'SHORT';
-  status: 'PENDING' | 'ALIGNED' | 'MISALIGNED';
-  summary?: string;
-}
-
 export interface HoveredBarXRay {
   barIdx: number;
   o: number;
@@ -105,7 +94,7 @@ export interface PAChartRenderOptions {
   highlightedHotspotId?: string | null;
   sketches?: UserSketchShape[];
   draftSketch?: UserSketchShape | null;
-  intuitionPin?: IntuitionPin | null;
+  externalSyncPrice?: number | null;
 }
 
 export interface PAChartRenderResult {
@@ -114,6 +103,7 @@ export interface PAChartRenderResult {
   bubbleObstacles: { x: number; y: number; w: number; h: number }[];
   liveBar: LiveBarSnapshot;
   hoveredBar: HoveredBarXRay | null;
+  hoveredPrice: number | null;
 }
 
 const THEME_PALETTES: Record<ThemeId, PAChartPalette> = {
@@ -248,7 +238,7 @@ class LabelPlacer {
   }
 }
 
-function drawRoundedRect(
+export function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -270,7 +260,7 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function computeNicePriceStep(range: number, targetTicks: number): number {
+export function computeNicePriceStep(range: number, targetTicks: number): number {
   if (range <= 0) return 1;
   const rough = range / Math.max(2, targetTicks);
   const pow10 = Math.pow(10, Math.floor(Math.log10(rough)));
@@ -320,7 +310,7 @@ export function renderPACandlestickFrame(
   const priceAxisWidth = isCompact ? 64 : 74;
   const timeAxisHeight = 24;
   const plotLeft = 8;
-  const plotTop = isCompact ? 38 : 42;
+  const plotTop = isCompact ? 28 : 32;
   const plotWidth = Math.max(60, W - plotLeft - priceAxisWidth);
   const plotHeight = Math.max(60, H - plotTop - timeAxisHeight);
 
@@ -348,6 +338,7 @@ export function renderPACandlestickFrame(
         isDeveloping: false,
       };
 
+  const closedIdx = snap.barSettled ? snap.cursorIdx : Math.max(0, snap.cursorIdx - 1);
   // Price bounds over visible slice (strictly <= endIdx!)
   let lo = Infinity;
   let hi = -Infinity;
@@ -357,7 +348,7 @@ export function renderPACandlestickFrame(
     if (bh > hi) hi = bh;
     if (bl < lo) lo = bl;
     if (opts.showEma20) {
-      const e20 = bars.ema20[i];
+      const e20 = bars.ema20[Math.min(i, closedIdx)];
       if (Number.isFinite(e20) && e20 > 0) {
         if (e20 > hi) hi = e20;
         if (e20 < lo) lo = e20;
@@ -368,10 +359,11 @@ export function renderPACandlestickFrame(
     lo = bars.c[endIdx] * 0.99;
     hi = bars.c[endIdx] * 1.01;
   }
-  // Strictly causal Y-axis auto-framing: include active trade Stop, Target, and 0%-50%-100% MM Caliper
+  // Strictly causal Y-axis auto-framing: include active trade or pending plan Stop, Target, and 0%-50%-100% MM Caliper
   // so vertical 1:1 caliper symmetry & target line stay clearly inside the viewport (never clipped/compressed)!
-  const activeFramingTrade = snap.masterState.activeTrade;
-  if (activeFramingTrade && activeFramingTrade.stage !== 'STALKING') {
+  const activeFramingTrade = opts.showOverlays && !opts.quizMaskActive && !opts.blindMode ? snap.masterState.activeTrade : null;
+  const activeFramingPlan = opts.showOverlays && !opts.quizMaskActive && !opts.blindMode ? snap.masterState.pendingPlan : null;
+  if (activeFramingTrade || activeFramingPlan) {
     const candleSpan = Math.max(1e-9, hi - lo);
     const maxExtend = candleSpan * 1.35;
     const includePx = (px: number) => {
@@ -379,25 +371,19 @@ export function renderPACandlestickFrame(
       if (px > hi && px - hi <= maxExtend) hi = px;
       if (px < lo && lo - px <= maxExtend) lo = px;
     };
-    includePx(activeFramingTrade.liveStopPx);
-    includePx(activeFramingTrade.trade.targetPx);
-    if (activeFramingTrade.trade.mmGuide) {
-      includePx(activeFramingTrade.trade.mmGuide.aPx);
-      includePx(activeFramingTrade.trade.mmGuide.bPx);
-      includePx(activeFramingTrade.trade.mmGuide.cPx);
-      includePx(activeFramingTrade.trade.mmGuide.dPx);
-    }
-  } else if (
-    activeFramingTrade &&
-    activeFramingTrade.stage === 'STALKING' &&
-    activeFramingTrade.trade.orderStyle === 'LIMIT'
-  ) {
-    const candleSpan = Math.max(1e-9, hi - lo);
-    const maxExtend = candleSpan * 0.85;
-    const px = activeFramingTrade.trade.entryPx;
-    if (Number.isFinite(px)) {
-      if (px > hi && px - hi <= maxExtend) hi = px;
-      if (px < lo && lo - px <= maxExtend) lo = px;
+    if (activeFramingTrade) {
+      includePx(activeFramingTrade.liveStopPx);
+      includePx(activeFramingTrade.trade.targetPx);
+      if (activeFramingTrade.trade.mmGuide) {
+        includePx(activeFramingTrade.trade.mmGuide.aPx);
+        includePx(activeFramingTrade.trade.mmGuide.bPx);
+        includePx(activeFramingTrade.trade.mmGuide.cPx);
+        includePx(activeFramingTrade.trade.mmGuide.dPx);
+      }
+    } else if (activeFramingPlan) {
+      includePx(activeFramingPlan.plannedEntry);
+      includePx(activeFramingPlan.stopPx);
+      includePx(activeFramingPlan.targetPx);
     }
   }
   const rawPad = (hi - lo) * 0.14;
@@ -477,7 +463,7 @@ export function renderPACandlestickFrame(
   // 2. Subtle Market Cycle background strips (Full Overlay mode only, hidden in Pure Naked-K or during quiz mask!)
   if (opts.showOverlays && !isPureNaked && !opts.quizMaskActive && effectiveRealm >= 2) {
     for (let i = startIdx; i <= endIdx; i++) {
-      const r = bars.regime[i];
+      const r = bars.regime[Math.min(i, closedIdx)];
       if (r === 0 || Math.abs(r) === 1) continue;
       const x = indexToX(i) - barSpacing * 0.5;
       if (x + barSpacing < plotLeft || x > plotLeft + plotWidth) continue;
@@ -543,12 +529,11 @@ export function renderPACandlestickFrame(
 
   if (opts.showOverlays && !opts.blindMode) {
     // 4.0a Live Dynamic Left-Side Focus Zone ("What exact range is the Master looking at right now?")
-    // During STALKING or the first 6 bars of OPEN, anchor to the trade's setup focusRange;
+    // During the first 6 bars of OPEN, anchor to the trade's setup focusRange;
     // otherwise glide smoothly with the live dynamic Focus Zone right up to the current bar!
     const useTradeFocus =
       ms.activeTrade &&
-      (ms.activeTrade.stage === 'STALKING' ||
-        (ms.activeTrade.stage === 'OPEN' && snap.cursorIdx - ms.activeTrade.trade.signalIdx <= 6));
+      ms.activeTrade.stage === 'OPEN' && snap.cursorIdx - ms.activeTrade.trade.signalIdx <= 6;
     const activeZone = useTradeFocus && ms.activeTrade
       ? {
           startIdx: ms.activeTrade.trade.focusRange.startIdx,
@@ -640,10 +625,10 @@ export function renderPACandlestickFrame(
 
         if (!isPureNaked && zw > 80) {
           const capText = opts.quizMaskActive
-            ? '大师关注参考区间'
+            ? '模拟关注参考区间'
             : isCompact
-            ? '大师视线'
-            : `大师视线 · ${activeZone.label}`;
+            ? '观察区'
+            : `观察区 · ${activeZone.label}`;
           ctx.font = '600 10px Inter, "PingFang SC", sans-serif';
           const capW = Math.ceil(ctx.measureText(capText).width) + 12;
           const capH = 16;
@@ -806,8 +791,34 @@ export function renderPACandlestickFrame(
       }
     }
 
+    // 4a-bis. Causal intraday trading-day open dividers
+    if (bundle.magnets.length > 0 && opts.showOverlays) {
+      ctx.save();
+      ctx.strokeStyle = pal.borderHairline;
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 4]);
+      ctx.font = '500 9.5px Inter, -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (let mi = 0; mi < bundle.magnets.length; mi++) {
+        const m = bundle.magnets[mi];
+        if (m.startIdx > snap.cursorIdx) break;
+        if (m.startIdx < startIdx || m.startIdx > endIdx) continue;
+        const sx = Math.floor(indexToX(m.startIdx) - barSpacing * 0.5) + 0.5;
+        if (sx <= plotLeft + 2 || sx >= plotLeft + plotWidth - 2) continue;
+        ctx.beginPath();
+        ctx.moveTo(sx, plotTop);
+        ctx.lineTo(sx, plotTop + plotHeight);
+        ctx.stroke();
+        ctx.fillStyle = pal.inkMuted;
+        ctx.fillText(opts.blindMode ? '新日' : '开盘', sx + 4, plotTop + 8);
+      }
+      ctx.restore();
+    }
+
     // 4b. Day Magnets (PDH / PDL / Day Open) — clean subtle PDH/PDL dashed lines when near price in Pure Naked-K
-    if (snap.todayMagnet && effectiveRealm >= 4) {
+    if (snap.todayMagnet) {
       const isLight = theme === 'gallery' || theme === 'paper';
       const openCol = isLight ? '#8C5A08' : pal.accent;
       const mLines: [number, string, string][] = isPureNaked
@@ -820,7 +831,7 @@ export function renderPACandlestickFrame(
             [snap.todayMagnet.pdl, 'PDL 昨低', pal.bull],
             [snap.todayMagnet.dayOpen, '今开', openCol],
           ];
-      const curAtr = Math.max(1e-9, bars.atr[snap.cursorIdx] || priceSpan * 0.08);
+      const curAtr = Math.max(1e-9, bars.atr[closedIdx] || priceSpan * 0.08);
       const nearPriceThreshold = Math.max(priceSpan * 0.45, curAtr * 5.0);
       ctx.save();
       for (const [px, lbl, col] of mLines) {
@@ -887,7 +898,6 @@ export function renderPACandlestickFrame(
       // 4d. Measured Move Projections — Full Overlay mode only (Realm >= 4)
       const activeTradeHasOwnMm = Boolean(
         snap.masterState.activeTrade &&
-          snap.masterState.activeTrade.stage !== 'STALKING' &&
           snap.masterState.activeTrade.trade.mmGuide,
       );
       for (const mm of snap.activeMeasuredMoves) {
@@ -936,6 +946,7 @@ export function renderPACandlestickFrame(
     let lastX = 0;
     let lastY = 0;
     for (let i = startIdx; i <= endIdx; i++) {
+      if (i > closedIdx) break;
       const val = arr[i];
       if (!Number.isFinite(val) || val <= 0) continue;
       const x = indexToX(i);
@@ -967,9 +978,9 @@ export function renderPACandlestickFrame(
           ctx.textBaseline = 'middle';
           ctx.fillText(endLabel, ePos.x + ew * 0.5, ePos.y + 7);
         }
-      } else if (endLabel === '200' && Number.isFinite(arr[endIdx]) && arr[endIdx] > 0) {
+      } else if (endLabel === '200' && Number.isFinite(arr[Math.min(endIdx, closedIdx)]) && arr[Math.min(endIdx, closedIdx)] > 0) {
         // When 200 EMA is toggled ON but outside current Y-zoom, show a subtle edge compass indicator
-        const isAbove = arr[endIdx] > targetMax;
+        const isAbove = arr[Math.min(endIdx, closedIdx)] > targetMax;
         const edgeY = isAbove ? plotTop + 14 : plotTop + plotHeight - 14;
         ctx.font = '600 10px Inter, -apple-system, sans-serif';
         ctx.fillStyle = color;
@@ -977,7 +988,7 @@ export function renderPACandlestickFrame(
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         ctx.fillText(
-          `200 EMA ${isAbove ? '↑' : '↓'} ${formatPrice(arr[endIdx], meta.digits)}`,
+          `200 EMA ${isAbove ? '↑' : '↓'} ${formatPrice(arr[Math.min(endIdx, closedIdx)], meta.digits)}`,
           plotLeft + plotWidth - 8,
           edgeY,
         );
@@ -1039,12 +1050,102 @@ export function renderPACandlestickFrame(
     const msFore = snap.masterState;
     const confirmedCutoffFore = snap.barSettled ? snap.cursorIdx : Math.max(0, snap.cursorIdx - 1);
     if (!opts.blindMode) {
-      // 7.0a Master Trades (Stalking / Open / Closed)
+      const plan: OrderPlan | null = msFore.pendingPlan;
+      if (plan && plan.validUntil >= startIdx && plan.signalIdx <= endIdx) {
+        const isPlanLong = plan.side > 0;
+        const planCol = isPlanLong ? pal.bull : pal.bear;
+        const sx = Math.max(plotLeft + 4, indexToX(plan.signalIdx));
+        const ex = Math.min(
+          plotLeft + plotWidth - 4,
+          Math.max(sx + barSpacing * 1.5, indexToX(snap.cursorIdx) + barSpacing * 1.2),
+        );
+        const yEntry = Math.floor(priceToY(plan.plannedEntry)) + 0.5;
+        const yStop = Math.floor(priceToY(plan.stopPx)) + 0.5;
+        const yTgt = Math.floor(priceToY(plan.targetPx)) + 0.5;
+        const lblShort = `${plan.orderStyle === 'LIMIT' ? '限价' : '突破'}挂${isPlanLong ? '多' : '空'}`;
+        const lbl = `${lblShort} · ${formatPrice(plan.plannedEntry, meta.digits)}`;
+
+        ctx.save();
+        if (yStop >= plotTop + 4 && yStop <= plotTop + plotHeight - 4) {
+          ctx.strokeStyle = pal.bear;
+          ctx.globalAlpha = 0.36;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(sx, yStop);
+          ctx.lineTo(ex, yStop);
+          ctx.stroke();
+        }
+        if (yTgt >= plotTop + 4 && yTgt <= plotTop + plotHeight - 4) {
+          ctx.strokeStyle = pal.bull;
+          ctx.globalAlpha = 0.36;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(sx, yTgt);
+          ctx.lineTo(ex, yTgt);
+          ctx.stroke();
+        }
+        if (yEntry >= plotTop + 6 && yEntry <= plotTop + plotHeight - 6) {
+          ctx.strokeStyle = planCol;
+          ctx.globalAlpha = 0.9;
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([5, 3]);
+          ctx.beginPath();
+          ctx.moveTo(sx, yEntry);
+          ctx.lineTo(ex, yEntry);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (plan.signalIdx >= startIdx - 1) {
+            ctx.fillStyle = planCol;
+            ctx.globalAlpha = 0.95;
+            ctx.beginPath();
+            ctx.arc(indexToX(plan.signalIdx), yEntry, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        const clampedY = Math.max(plotTop + 12, Math.min(plotTop + plotHeight - 36, yEntry));
+        ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
+        const tw = Math.ceil(ctx.measureText(lbl).width) + 12;
+        const rawPx = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, ex - tw));
+        const rawPy = isPlanLong ? clampedY + 5 : clampedY - 24;
+        const pos = placer.place(rawPx, rawPy, tw, 19, plotTop + 10, plotTop + plotHeight - 54, isPlanLong ? 'down' : 'up');
+        placer.reserve(pos.x - 2, pos.y - 2, tw + 4, 23);
+        bubbleObstacles.push({ x: pos.x - 4, y: pos.y - 4, w: tw + 8, h: 27 });
+        ctx.fillStyle = pal.bgSurface;
+        ctx.globalAlpha = 0.95;
+        drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
+        ctx.fill();
+        ctx.strokeStyle = planCol;
+        ctx.globalAlpha = 0.9;
+        ctx.lineWidth = 1.15;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = planCol;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, pos.x + tw * 0.5, pos.y + 9.5);
+        ctx.restore();
+        hotspots.push({
+          id: `mplan_${plan.signalIdx}`,
+          kind: 'MASTER_PLAN',
+          priority: 12,
+          x: pos.x,
+          y: pos.y,
+          w: tw,
+          h: 19,
+          anchorX: Math.min(plotLeft + plotWidth - 10, ex),
+          anchorY: clampedY,
+          tone: isPlanLong ? 'bull' : 'bear',
+          shortTitle: lbl,
+          masterPlanOrder: plan,
+        });
+      }
+      // 7.0a Master Trades (Open / Closed — strictly entered!)
       for (const tr of msFore.visibleTrades) {
         const hsId = `mtrade_${tr.id}`;
         const isHi = opts.highlightedHotspotId === hsId;
-        const entered = confirmedCutoffFore >= tr.entryIdx;
-        const closed = confirmedCutoffFore >= tr.exitIdx;
+        const closed = tr.exitIdx !== undefined && confirmedCutoffFore >= tr.exitIdx;
         const posNow = resolveCausalMasterStopAndR(tr, closed ? tr.exitIdx : confirmedCutoffFore, liveBar.c);
         const trailed = posNow.trailed;
         const scaledOut = posNow.scaledOut;
@@ -1052,85 +1153,10 @@ export function renderPACandlestickFrame(
         const liveStop = posNow.liveStopPx;
         const isLong = tr.side > 0;
         const tradeCol = isLong ? pal.bull : pal.bear;
-        const isWin = tr.rMult > 0.10;
+        const isWin = closed && tr.rMult > 0.10;
         const resCol = isWin ? pal.bull : pal.bear;
 
-        // Order Stalking Visuals: LIMIT (horizontal limit line + pill), WAIT_CONFIRM (1-2 bar arc), or pending STOP
-        if (!entered && tr.orderStyle === 'LIMIT' && tr.signalIdx <= endIdx) {
-          const sx = Math.max(plotLeft + 2, indexToX(tr.signalIdx));
-          const ex = Math.min(
-            plotLeft + plotWidth - 4,
-            Math.max(sx + barSpacing * 1.4, indexToX(snap.cursorIdx) + barSpacing * 1.2),
-          );
-          const yLim = Math.floor(priceToY(tr.entryPx)) + 0.5;
-          const lbl = isLong ? '限价挂多' : '限价挂空';
-          ctx.save();
-          if (yLim >= plotTop + 8 && yLim <= plotTop + plotHeight - 10) {
-            ctx.strokeStyle = tradeCol;
-            ctx.globalAlpha = 0.88;
-            ctx.lineWidth = 1.35;
-            ctx.setLineDash([5, 3]);
-            ctx.beginPath();
-            ctx.moveTo(sx, yLim);
-            ctx.lineTo(ex, yLim);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            if (tr.signalIdx >= startIdx - 1) {
-              ctx.fillStyle = tradeCol;
-              ctx.globalAlpha = 0.95;
-              ctx.beginPath();
-              ctx.arc(indexToX(tr.signalIdx), yLim, 2.8, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-          const clampedY = Math.max(plotTop + 12, Math.min(plotTop + plotHeight - 36, yLim));
-          ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
-          const tw = Math.ceil(ctx.measureText(lbl).width) + 12;
-          const rawPx = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, ex - tw));
-          const rawPy = isLong ? clampedY + 5 : clampedY - 24;
-          let pos = placer.place(rawPx, rawPy, tw, 19, plotTop + 10, plotTop + plotHeight - 54, isLong ? 'down' : 'up');
-          if (!pos.clean) {
-            pos = placer.place(
-              Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, sx - tw * 0.5)),
-              rawPy,
-              tw,
-              19,
-              plotTop + 10,
-              plotTop + plotHeight - 54,
-              isLong ? 'down' : 'up',
-            );
-          }
-          placer.reserve(pos.x - 2, pos.y - 2, tw + 4, 23);
-          bubbleObstacles.push({ x: pos.x - 4, y: pos.y - 4, w: tw + 8, h: 27 });
-          ctx.fillStyle = pal.bgSurface;
-          ctx.globalAlpha = 0.95;
-          drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
-          ctx.fill();
-          ctx.strokeStyle = tradeCol;
-          ctx.globalAlpha = 0.9;
-          ctx.lineWidth = 1.15;
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = tradeCol;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(lbl, pos.x + tw * 0.5, pos.y + 9.5);
-          ctx.restore();
-          hotspots.push({
-            id: hsId,
-            kind: 'MASTER_TRADE',
-            priority: 12,
-            x: pos.x,
-            y: pos.y,
-            w: tw,
-            h: 19,
-            anchorX: Math.min(plotLeft + plotWidth - 10, ex),
-            anchorY: clampedY,
-            tone: isLong ? 'bull' : 'bear',
-            shortTitle: `${lbl} · ${formatPrice(tr.entryPx, meta.digits)}`,
-            masterTrade: tr,
-          });
-        } else if (tr.orderStyle !== 'LIMIT' && tr.waitBars > 0 && tr.signalIdx >= startIdx - 2 && tr.signalIdx <= endIdx) {
+        if (tr.orderStyle !== 'LIMIT' && tr.waitBars > 0 && tr.signalIdx >= startIdx - 2 && tr.signalIdx <= endIdx) {
           const sx = indexToX(tr.signalIdx);
           const sy = isLong ? priceToY(bars.l[tr.signalIdx]) + 11 : priceToY(bars.h[tr.signalIdx]) - 11;
           ctx.save();
@@ -1142,7 +1168,7 @@ export function renderPACandlestickFrame(
           ctx.fill();
           ctx.stroke();
 
-          if (entered && tr.entryIdx <= endIdx + 2) {
+          if (tr.entryIdx <= endIdx + 2) {
             const ex = indexToX(tr.entryIdx);
             const ey = isLong ? priceToY(bars.l[tr.entryIdx]) + 11 : priceToY(bars.h[tr.entryIdx]) - 11;
             const cpx = (sx + ex) * 0.5;
@@ -1156,93 +1182,9 @@ export function renderPACandlestickFrame(
             ctx.quadraticCurveTo(cpx, cpy, ex, ey);
             ctx.stroke();
             ctx.setLineDash([]);
-          } else if (!entered) {
-            // Currently stalking — show crisp "多看 1-2 根确认" pill
-            const lbl = `大师观察 · 等确认`;
-            ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
-            const tw = Math.ceil(ctx.measureText(lbl).width) + 12;
-            const pos = placer.place(
-              Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, sx - tw * 0.5)),
-              isLong ? sy + 8 : sy - 26,
-              tw,
-              19,
-              plotTop + 10,
-              plotTop + plotHeight - 54,
-              isLong ? 'down' : 'up',
-            );
-            ctx.fillStyle = pal.bgSurface;
-            ctx.globalAlpha = 0.94;
-            drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
-            ctx.fill();
-            ctx.strokeStyle = pal.accent;
-            ctx.lineWidth = 1.1;
-            ctx.stroke();
-            ctx.fillStyle = pal.accent;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(lbl, pos.x + tw * 0.5, pos.y + 9.5);
-            hotspots.push({
-              id: hsId,
-              kind: 'MASTER_TRADE',
-              priority: 12,
-              x: pos.x,
-              y: pos.y,
-              w: tw,
-              h: 19,
-              anchorX: sx,
-              anchorY: sy,
-              tone: 'accent',
-              shortTitle: lbl,
-              masterTrade: tr,
-            });
           }
           ctx.restore();
-        } else if (!entered && tr.signalIdx >= startIdx && tr.signalIdx <= endIdx) {
-          // Pending STOP order on signal bar
-          const sx = indexToX(tr.signalIdx);
-          const sy = isLong ? priceToY(bars.l[tr.signalIdx]) + 14 : priceToY(bars.h[tr.signalIdx]) - 14;
-          const lbl = isLong ? '挂多单待触发' : '挂空单待触发';
-          ctx.save();
-          ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
-          const tw = Math.ceil(ctx.measureText(lbl).width) + 12;
-          const pos = placer.place(
-            Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, sx - tw * 0.5)),
-            isLong ? sy + 4 : sy - 22,
-            tw,
-            19,
-            plotTop + 10,
-            plotTop + plotHeight - 54,
-            isLong ? 'down' : 'up',
-          );
-          ctx.fillStyle = pal.bgSurface;
-          ctx.globalAlpha = 0.94;
-          drawRoundedRect(ctx, pos.x, pos.y, tw, 19, 6);
-          ctx.fill();
-          ctx.strokeStyle = tradeCol;
-          ctx.lineWidth = 1.1;
-          ctx.stroke();
-          ctx.fillStyle = tradeCol;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(lbl, pos.x + tw * 0.5, pos.y + 9.5);
-          ctx.restore();
-          hotspots.push({
-            id: hsId,
-            kind: 'MASTER_TRADE',
-            priority: 12,
-            x: pos.x,
-            y: pos.y,
-            w: tw,
-            h: 19,
-            anchorX: sx,
-            anchorY: sy,
-            tone: isLong ? 'bull' : 'bear',
-            shortTitle: lbl,
-            masterTrade: tr,
-          });
         }
-
-        if (!entered) continue;
 
         // True Dual-Mode Measured Move Caliper (`LEG1_LEG2` vs `SYMMETRY_50_100`) in Clean Right-Edge Ruler Lane!
         const showMmGuide =
@@ -1570,7 +1512,7 @@ export function renderPACandlestickFrame(
             anchorX: enX,
             anchorY: triY,
             tone: isLong ? 'bull' : 'bear',
-            shortTitle: isLong ? '大师入场做多' : '大师入场做空',
+            shortTitle: isLong ? '模拟入场做多' : '模拟入场做空',
             masterTrade: tr,
           });
         }
@@ -1591,7 +1533,7 @@ export function renderPACandlestickFrame(
           const livePrefix = scaledOut
             ? '余仓'
             : addedOn
-            ? '滚仓'
+            ? '加仓'
             : isLong
             ? '持多'
             : '持空';
@@ -1650,7 +1592,7 @@ export function renderPACandlestickFrame(
             ctx.stroke();
             ctx.setLineDash([]);
             const stText = `${
-              addedOn ? '统一保护损' : scaledOut ? '保本保护损' : trailed ? '移损保护' : '结构止损'
+              addedOn ? '统一止损' : scaledOut ? '保本止损' : trailed ? '移动止损' : '结构止损'
             } ${formatPrice(liveStop, meta.digits)}`;
             const stW = Math.ceil(ctx.measureText(stText).width) + 10;
             const clampStX = (cx: number) => Math.min(plotLeft + plotWidth - stW - 6, Math.max(plotLeft + 4, cx));
@@ -1875,9 +1817,9 @@ export function renderPACandlestickFrame(
 
             const outLbl =
               tr.outcome === 'PREMISE_EXIT'
-                ? `认错 ${tr.rMult.toFixed(2)}R`
+                ? `提前离场 ${tr.rMult.toFixed(2)}R`
                 : tr.outcome === 'STOP_LOSS'
-                ? `损 ${tr.rMult.toFixed(2)}R`
+                ? `止损 ${tr.rMult.toFixed(2)}R`
                 : tr.outcome === 'TARGET_HIT' && tr.targetReacted
                 ? `${isLong ? '多' : '空'} ${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R ✓`
                 : `${isLong ? '多' : '空'} ${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R`;
@@ -1951,7 +1893,7 @@ export function renderPACandlestickFrame(
           ctx.stroke();
 
           ctx.font = '600 10px Inter, "PingFang SC", sans-serif';
-          const aoLbl = '滚仓 +0.5';
+          const aoLbl = '加仓 +0.5';
           const aow = Math.ceil(ctx.measureText(aoLbl).width) + 10;
           const aopos = placer.place(
             Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - aow - 6, ax - aow * 0.5)),
@@ -1988,7 +1930,7 @@ export function renderPACandlestickFrame(
               anchorX: ax,
               anchorY: ay,
               tone: isLong ? 'bull' : 'bear',
-              shortTitle: `顺势滚仓 (${formatPrice(tr.addOnEvent.price, meta.digits)})`,
+              shortTitle: `顺势加仓 (${formatPrice(tr.addOnEvent.price, meta.digits)})`,
               masterTrade: tr,
             });
           }
@@ -2112,7 +2054,7 @@ export function renderPACandlestickFrame(
           anchorX: sx,
           anchorY: sy,
           tone: 'accent',
-          shortTitle: `大师观望 · ${sk.reasonTag}`,
+          shortTitle: `模拟观望 · ${sk.reasonTag}`,
           masterSkip: sk,
         });
       }
@@ -2235,7 +2177,7 @@ export function renderPACandlestickFrame(
         if (confirmedCutoffFore >= tr.entryIdx && Math.abs(bIdx - tr.entryIdx) <= 2) {
           return true;
         }
-        if (confirmedCutoffFore >= tr.exitIdx && Math.abs(bIdx - tr.exitIdx) <= 2) {
+        if (tr.exitIdx !== undefined && confirmedCutoffFore >= tr.exitIdx && Math.abs(bIdx - tr.exitIdx) <= 2) {
           return true;
         }
       }
@@ -2436,82 +2378,6 @@ export function renderPACandlestickFrame(
     ctx.restore();
   }
 
-  // 7d. Real-Time 5-Bar Intuition Pulse Pin (pure probability calibration, zero PnL!)
-  if (opts.intuitionPin && opts.intuitionPin.bundleId === meta.id) {
-    const pin = opts.intuitionPin;
-    if (pin.anchorBarIdx >= startIdx - 5 && pin.anchorBarIdx <= endIdx) {
-      const ax = indexToX(pin.anchorBarIdx);
-      const ay = priceToY(pin.anchorPrice);
-      const tx = indexToX(Math.min(snap.cursorIdx, pin.targetBarIdx));
-      const pinCol =
-        pin.status === 'ALIGNED'
-          ? pal.bull
-          : pin.status === 'MISALIGNED'
-          ? pal.bear
-          : pin.vote === 'LONG'
-          ? pal.bull
-          : pin.vote === 'SHORT'
-          ? pal.bear
-          : pal.accent;
-      ctx.save();
-      ctx.strokeStyle = pinCol;
-      ctx.globalAlpha = 0.45;
-      ctx.setLineDash([3, 3]);
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(ax, plotTop + 8);
-      ctx.lineTo(ax, plotTop + plotHeight - 10);
-      ctx.stroke();
-      if (tx > ax + 2) {
-        ctx.globalAlpha = 0.72;
-        ctx.setLineDash([5, 3]);
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(tx, ay);
-        ctx.stroke();
-      }
-      ctx.setLineDash([]);
-      ctx.globalAlpha = 0.98;
-      ctx.fillStyle = pinCol;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay - 6);
-      ctx.lineTo(ax + 6, ay);
-      ctx.lineTo(ax, ay + 6);
-      ctx.lineTo(ax - 6, ay);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = pal.bgCanvas;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      const voteLbl =
-        pin.status === 'ALIGNED'
-          ? '直觉同频 ✓'
-          : pin.status === 'MISALIGNED'
-          ? '盘面校准'
-          : pin.vote === 'LONG'
-          ? '直觉·多 → 验证中'
-          : pin.vote === 'SHORT'
-          ? '直觉·空 → 验证中'
-          : '直觉·观望 → 验证中';
-      ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
-      const tw = ctx.measureText(voteLbl).width + 12;
-      const bx = Math.max(plotLeft + 4, Math.min(plotLeft + plotWidth - tw - 4, ax - tw * 0.5));
-      const by = plotTop + 6;
-      ctx.fillStyle = pal.bgSurface;
-      drawRoundedRect(ctx, bx, by, tw, 20, 6);
-      ctx.fill();
-      ctx.strokeStyle = pinCol;
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
-      ctx.fillStyle = pinCol;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(voteLbl, bx + tw * 0.5, by + 10.5);
-      ctx.restore();
-    }
-  }
-
   ctx.restore(); // end plot clip
 
   // 8. Current Live Price Line + Right Axis Pill
@@ -2542,6 +2408,44 @@ export function renderPACandlestickFrame(
     ctx.restore();
   }
 
+  // 8b. External HTF Crosshair Sync Price Line
+  if (
+    opts.externalSyncPrice !== undefined &&
+    opts.externalSyncPrice !== null &&
+    Number.isFinite(opts.externalSyncPrice) &&
+    !opts.crosshair.active
+  ) {
+    const syncY = priceToY(opts.externalSyncPrice);
+    if (syncY >= plotTop + 2 && syncY <= plotTop + plotHeight - 2) {
+      ctx.save();
+      ctx.strokeStyle = pal.accent;
+      ctx.globalAlpha = 0.52;
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plotLeft, Math.floor(syncY) + 0.5);
+      ctx.lineTo(plotLeft + plotWidth, Math.floor(syncY) + 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (Math.abs(syncY - liveY) >= 18) {
+        ctx.globalAlpha = 0.94;
+        ctx.fillStyle = pal.accent;
+        drawRoundedRect(ctx, plotLeft + plotWidth + 3, syncY - 10, priceAxisWidth - 6, 20, 5);
+        ctx.fill();
+        ctx.fillStyle = pal.bgCanvas;
+        ctx.font = '600 11px Inter, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          formatPrice(opts.externalSyncPrice, meta.digits),
+          plotLeft + plotWidth + priceAxisWidth * 0.5,
+          syncY + 0.5,
+        );
+      }
+      ctx.restore();
+    }
+  }
+
   // 9. Bottom Time Axis
   ctx.font = '500 11px Inter, -apple-system, sans-serif';
   ctx.fillStyle = pal.inkMuted;
@@ -2558,6 +2462,7 @@ export function renderPACandlestickFrame(
 
   // 10. Crisp Interactive Crosshair + Bar X-Ray Microscope Computation
   let hoveredBar: HoveredBarXRay | null = null;
+  let hoveredPrice: number | null = null;
   if (opts.crosshair.active) {
     const cx = opts.crosshair.x;
     const cy = opts.crosshair.y;
@@ -2565,6 +2470,7 @@ export function renderPACandlestickFrame(
       const rawIdx = Math.round(endFloat - (rightAnchorX - cx) / barSpacing);
       if (rawIdx >= startIdx && rawIdx <= endIdx) {
         const isLiveHovered = rawIdx === snap.cursorIdx;
+        const isFormingHovered = isLiveHovered && !snap.barSettled;
         const bo = isLiveHovered ? liveBar.o : bars.o[rawIdx];
         const bh = isLiveHovered ? liveBar.h : bars.h[rawIdx];
         const bl = isLiveHovered ? liveBar.l : bars.l[rawIdx];
@@ -2573,32 +2479,37 @@ export function renderPACandlestickFrame(
         const body = Math.abs(bc - bo);
         const bodyPct = Math.round((body / rng) * 100);
         const closePosPct = Math.round(((bc - bl) / rng) * 100);
-        const atr = Math.max(1e-9, bars.atr[rawIdx] || rng);
+        const causalIdx = Math.min(rawIdx, closedIdx);
+        const atr = Math.max(1e-9, bars.atr[causalIdx] || rng);
         const rangeAtr = Number((rng / atr).toFixed(2));
-        const e20 = bars.ema20[rawIdx];
+        const e20 = bars.ema20[causalIdx];
         const emaRel: HoveredBarXRay['emaRel'] =
           bl > e20 ? 'EMA上方' : bh < e20 ? 'EMA下方' : '贴近EMA';
         const isBull = bc >= bo;
-        const bk = bars.barKind[rawIdx];
         let verdict = '';
-        if (bk === 4) verdict = '连续内包 (ii) · 突破蓄势模式';
-        else if (bk === 5) verdict = '内-外-内 (ioi) · 压缩突破口';
-        else if (bk === 6 && isBull && bodyPct >= 55 && closePosPct >= 75)
-          verdict = `外包强阳趋势 K · 单根洗盘后多方控盘（约 ${rangeAtr} 倍均幅）`;
-        else if (bk === 6 && !isBull && bodyPct >= 55 && closePosPct <= 25)
-          verdict = `外包强阴趋势 K · 单根洗盘后空方主导（约 ${rangeAtr} 倍均幅）`;
-        else if (bk === 6) verdict = `双边外包 K 线 · 单根双边洗盘（约 ${rangeAtr} 倍均幅）`;
-        else if (bodyPct <= 25 || bk === 2) verdict = '十字星 · 单根微型震荡平衡';
-        else if (isBull && closePosPct >= 75 && bodyPct >= 55)
-          verdict = bk === 3 ? '内包强阳 K · 买盘蓄力推高' : '强多头趋势 K · 买方急迫控盘';
-        else if (!isBull && closePosPct <= 25 && bodyPct >= 55)
-          verdict = bk === 3 ? '内包强阴 K · 卖盘蓄力压低' : '强空头趋势 K · 卖方压制主导';
-        else if (bk === 3) verdict = '内包 K 线 (i) · 短期平衡停顿';
-        else if (isBull && closePosPct >= 62 && (Math.min(bo, bc) - bl) / rng >= 0.35)
-          verdict = '长下影多头拒斥 · 下方买盘托举';
-        else if (!isBull && closePosPct <= 38 && (bh - Math.max(bo, bc)) / rng >= 0.35)
-          verdict = '长上影空头拒斥 · 上方抛压显露';
-        else verdict = isBull ? '温和阳线 · 偏多但伴随双边博弈' : '温和阴线 · 偏空但仍有买盘抵抗';
+        if (isFormingHovered) {
+          verdict = 'K 线正在形成中 · 收盘前结构尚未定型';
+        } else {
+          const bk = bars.barKind[rawIdx];
+          if (bk === 4) verdict = '连续内包 (ii) · 突破蓄势模式';
+          else if (bk === 5) verdict = '内-外-内 (ioi) · 压缩突破口';
+          else if (bk === 6 && isBull && bodyPct >= 55 && closePosPct >= 75)
+            verdict = `外包强阳趋势 K · 单根洗盘后多方控盘（约 ${rangeAtr} 倍均幅）`;
+          else if (bk === 6 && !isBull && bodyPct >= 55 && closePosPct <= 25)
+            verdict = `外包强阴趋势 K · 单根洗盘后空方主导（约 ${rangeAtr} 倍均幅）`;
+          else if (bk === 6) verdict = `双边外包 K 线 · 单根双边洗盘（约 ${rangeAtr} 倍均幅）`;
+          else if (bodyPct <= 25 || bk === 2) verdict = '十字星 · 单根微型震荡平衡';
+          else if (isBull && closePosPct >= 75 && bodyPct >= 55)
+            verdict = bk === 3 ? '内包强阳 K · 买盘蓄力推高' : '强多头趋势 K · 买方急迫控盘';
+          else if (!isBull && closePosPct <= 25 && bodyPct >= 55)
+            verdict = bk === 3 ? '内包强阴 K · 卖盘蓄力压低' : '强空头趋势 K · 卖方压制主导';
+          else if (bk === 3) verdict = '内包 K 线 (i) · 短期平衡停顿';
+          else if (isBull && closePosPct >= 62 && (Math.min(bo, bc) - bl) / rng >= 0.35)
+            verdict = '长下影多头拒斥 · 下方买盘托举';
+          else if (!isBull && closePosPct <= 38 && (bh - Math.max(bo, bc)) / rng >= 0.35)
+            verdict = '长上影空头拒斥 · 上方抛压显露';
+          else verdict = isBull ? '温和阳线 · 偏多但伴随双边博弈' : '温和阴线 · 偏空但仍有买盘抵抗';
+        }
 
         hoveredBar = {
           barIdx: rawIdx,
@@ -2632,6 +2543,7 @@ export function renderPACandlestickFrame(
 
       // Right-axis price pill
       const hoverPrice = targetMax - ((cy - plotTop) / plotHeight) * priceSpan;
+      hoveredPrice = hoverPrice;
       ctx.fillStyle = pal.inkPrimary;
       drawRoundedRect(ctx, plotLeft + plotWidth + 3, cy - 10, priceAxisWidth - 6, 20, 5);
       ctx.fill();
@@ -2665,5 +2577,5 @@ export function renderPACandlestickFrame(
 
   ctx.restore();
 
-  return { viewport: vp, hotspots, bubbleObstacles, liveBar, hoveredBar };
+  return { viewport: vp, hotspots, bubbleObstacles, liveBar, hoveredBar, hoveredPrice };
 }

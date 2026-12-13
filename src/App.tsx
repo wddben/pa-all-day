@@ -33,8 +33,9 @@ import {
   recordBankQuizAnswer,
   recordBlindBoxRun,
   recordCaseFlashcard,
+  recordReading,
+  recordContrast,
   recordEventStudied,
-  recordIntuitionPulse,
   recordKChartCompleted,
   recordReflexAnswer,
   resetProgress,
@@ -51,7 +52,7 @@ import {
   getPastHistoricalNews,
   type HistoricalNewsEvent,
 } from './data/historicalNews';
-import type { IntuitionPin, SketchTool } from './canvas/paChartRenderer';
+import type { SketchTool } from './canvas/paChartRenderer';
 import {
   computeEarnedRealm,
   getEffectiveRealm,
@@ -60,6 +61,13 @@ import {
   isMarketUnlocked,
   isSovereignUnlocked,
 } from './engine/progressionEngine';
+import {
+  analyzeHtfContext,
+  extractTradingSessions,
+  getCausalSessionContext,
+  resolveHtfTarget,
+  type HtfLensPreference,
+} from './engine/multiTimeframe';
 import {
   computeDirectorPacing,
   getCausalFrameSnapshot,
@@ -119,15 +127,19 @@ export default function App() {
   const [targetTheaterId, setTargetTheaterId] = useState<string | null>(null);
   const [targetUnitId, setTargetUnitId] = useState<string | null>(null);
   const [targetCoreVaultId, setTargetCoreVaultId] = useState<string | null>(null);
+  const [targetGlossaryReq, setTargetGlossaryReq] = useState<{ term: string; tick: number } | null>(null);
   const [targetDojoCoreId, setTargetDojoCoreId] = useState<string | null>(null);
   const [targetDojoRealm, setTargetDojoRealm] = useState<PARealm | null>(null);
-  const [targetDojoMode, setTargetDojoMode] = useState<DojoMode>('BLIND');
+  const [targetDojoMode, setTargetDojoMode] = useState<DojoMode>('GAME');
+  const [targetDojoSub, setTargetDojoSub] = useState<'SINGLE' | 'PAIR'>('SINGLE');
   const [targetLabsTab, setTargetLabsTab] = useState<DojoSubTab>('PRESCRIPTION');
+  const [practiceNotice, setPracticeNotice] = useState<string | null>(null);
   const [targetedReplayCoreId, setTargetedReplayCoreId] = useState<string | null>(null);
+  const pendingTargetCoreRef = useRef<string | null>(null);
 
   // Historical Financial News Telegraph state (strictly causal!)
   const [activeNewsEvent, setActiveNewsEvent] = useState<HistoricalNewsEvent | null>(null);
-  const [newsArchiveTick, setNewsArchiveTick] = useState<number>(0);
+  const [newsArchiveOpen, setNewsArchiveOpen] = useState<boolean>(false);
   const shownNewsIdsRef = useRef<Set<string>>(new Set());
   const lastNewsTrackRef = useRef<{ bundleId: string; ts: number } | null>(null);
 
@@ -138,9 +150,8 @@ export default function App() {
   const [lockedHint, setLockedHint] = useState<string | null>(null);
   const [celebrationRealm, setCelebrationRealm] = useState<PARealm | null>(null);
 
-  // v2 Canvas Sketch & 5-Bar Intuition Pulse Verification State
+  // Canvas sketch state
   const [sketchTool, setSketchTool] = useState<SketchTool>('none');
-  const [intuitionPin, setIntuitionPin] = useState<IntuitionPin | null>(null);
 
   // Blind reflex quiz state
   const [activeQuiz, setActiveQuiz] = useState<ActiveReflexPrompt | null>(null);
@@ -167,6 +178,24 @@ export default function App() {
     soundEngine.setEnabled(progress.preferences.soundEnabled !== false);
   }, [progress.preferences.soundEnabled]);
 
+  // Keep <640px mobile single-chart by default when entering narrow mobile viewport
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onViewportChange = (ev: MediaQueryListEvent | MediaQueryList) => {
+      if (ev.matches) {
+        setProgress((prev) =>
+          (prev.preferences.htfLens ?? 'PRIMARY') === 'OFF'
+            ? prev
+            : { ...prev, preferences: { ...prev.preferences, htfLens: 'OFF' } },
+        );
+      }
+    };
+    if (mq.matches) onViewportChange(mq);
+    mq.addEventListener('change', onViewportChange);
+    return () => mq.removeEventListener('change', onViewportChange);
+  }, []);
+
   // Global hotkeys: Cmd/Ctrl+K (Search Palette) & M (Toggle Jasmine Ambient Music)
   useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {
@@ -178,6 +207,10 @@ export default function App() {
       if (e.key === 'Escape') {
         if (masteryOpen) setMasteryOpen(false);
         if (profileOpen) setProfileOpen(false);
+        if (newsArchiveOpen) setNewsArchiveOpen(false);
+        return;
+      }
+      if (masteryOpen || profileOpen || paletteOpen || newsArchiveOpen || celebrationRealm !== null) {
         return;
       }
       if (
@@ -195,7 +228,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onGlobalKey);
     return () => window.removeEventListener('keydown', onGlobalKey);
-  }, [masteryOpen, profileOpen]);
+  }, [masteryOpen, profileOpen, paletteOpen, newsArchiveOpen, celebrationRealm]);
 
   // Debounced persistence
   useEffect(() => {
@@ -273,12 +306,32 @@ export default function App() {
     setActiveQuiz(null);
     setQuizAnswered(false);
 
+    quizScheduleRef.current = { lastQuizBar: -999, recentKinds: [] };
     loadMarketBundle(bundleId)
       .then((data) => {
         if (cancelled) return;
         setBundle(data);
+        const pendingCore = pendingTargetCoreRef.current;
         const pending = pendingJumpRef.current;
-        if (pending && pending.bundleId === bundleId) {
+        if (pendingCore) {
+          pendingTargetCoreRef.current = null;
+          const hit = pickTargetedCoreBar(data, pendingCore, data.meta.warmupEndIdx);
+          const barIdx = hit?.barIdx ?? pickDefaultOpeningBar(data, getEffectiveRealm(progressRef.current));
+          if (hit && hit.event.realm > getEffectiveRealm(progressRef.current)) {
+            setProgress((p) => ({
+              ...p,
+              preferences: {
+                ...p.preferences,
+                sandboxMode: true,
+                ...(hit.event.realm === 5 ? { ictLensEnabled: true } : {}),
+              },
+            }));
+          }
+          setTargetedReplayCoreId(pendingCore);
+          setCursorIdx(barIdx);
+          setSettledCursorKey(`${data.meta.id}_${barIdx}`);
+          setIsPlaying(true);
+        } else if (pending && pending.bundleId === bundleId) {
           pendingJumpRef.current = null;
           const clamped = Math.max(data.meta.warmupEndIdx, Math.min(data.meta.totalBars - 1, pending.barIdx));
           setCursorIdx(clamped);
@@ -320,6 +373,8 @@ export default function App() {
     progress.completedCaseIds.length,
     progress.completedKChartIds.length,
     progress.readUnitIds.length,
+    progress.forwardReadings?.length,
+    progress.contrastRounds?.length,
     progress.unlockedRealm,
     progress.seenCelebrations,
   ]);
@@ -336,14 +391,29 @@ export default function App() {
     return getCausalFrameSnapshot(bundle, cursorIdx, barSettled, effectiveRealm, ictLensActive);
   }, [bundle, cursorIdx, barSettled, effectiveRealm, ictLensActive]);
 
+  const htfLens: HtfLensPreference = progress.preferences.htfLens ?? 'PRIMARY';
+  const htfTarget = useMemo(
+    () => (bundle ? resolveHtfTarget(bundle.meta, htfLens) : null),
+    [bundle, htfLens],
+  );
+  const sessions = useMemo(() => (bundle ? extractTradingSessions(bundle) : []), [bundle]);
+  const htfContext = useMemo(
+    () => (bundle && htfTarget ? analyzeHtfContext(bundle, cursorIdx, htfTarget, barSettled) : null),
+    [bundle, cursorIdx, htfTarget, barSettled],
+  );
+  const sessionContext = useMemo(
+    () => (bundle ? getCausalSessionContext(bundle, cursorIdx, barSettled) : null),
+    [bundle, cursorIdx, barSettled],
+  );
+
   const quizMaskActive = activeQuiz !== null && !quizAnswered;
 
   const pacing = useMemo(() => {
     if (!snap) {
       return { tickDurationMs: 1100, postCloseHoldMs: 500, delayMs: 1600, paceLabel: '准备中', isKeyBeat: false };
     }
-    return computeDirectorPacing(snap, progress.preferences.speed, progress.preferences.smartDirector);
-  }, [snap, progress.preferences.speed, progress.preferences.smartDirector]);
+    return computeDirectorPacing(snap, progress.preferences.speed, progress.preferences.smartDirector && !progress.preferences.blindMode);
+  }, [snap, progress.preferences.speed, progress.preferences.smartDirector, progress.preferences.blindMode]);
 
   const commentary = useMemo(() => {
     if (!bundle || !snap) return null;
@@ -357,7 +427,7 @@ export default function App() {
   }, [bundle, snap, ictLensActive, curriculum?.chapters, progress.readUnitIds]);
 
   // Strictly causal Historical Financial News Telegraph watcher
-  const curBarTs = bundle ? bundle.bars.t[cursorIdx] ?? 0 : 0;
+  const curBarTs = bundle ? bundle.bars.t[barSettled ? cursorIdx : Math.max(0, cursorIdx - 1)] ?? 0 : 0;
   const pastNewsEvents = useMemo(() => {
     if (!bundle || !curBarTs) return [];
     return getPastHistoricalNews(bundle.meta.symbol, curBarTs);
@@ -414,6 +484,8 @@ export default function App() {
   // Resolve any unit/chapter link cleanly to an Original Six-Volume chapter ID
   const openChapterOrLegacyUnit = useCallback(
     (uid: string) => {
+      setTargetCoreVaultId(null);
+      setTargetGlossaryReq(null);
       if (curriculum?.chapters.some((c) => c.id === uid)) {
         setTargetUnitId(uid);
         setActiveView('VAULT');
@@ -432,12 +504,12 @@ export default function App() {
 
   // Count studied PA events cleanly & play subtle resonance chime on live confirmation
   useEffect(() => {
-    if (!bundle || !snap?.currentEvent) return;
+    if (activeView !== 'CINEMA' || !bundle || !snap?.currentEvent || progress.preferences.blindMode) return;
     const key = `${bundle.meta.id}_${snap.currentEvent.id}`;
     if (!countedEventIdsRef.current.has(key)) {
       countedEventIdsRef.current.add(key);
       setProgress((p) => recordEventStudied(p, snap.currentEvent!.coreId));
-      if (isPlaying) {
+      if (isPlaying && !progress.preferences.quizEnabled) {
         const tone =
           snap.currentEvent.realm === 5
             ? 'ict'
@@ -449,49 +521,7 @@ export default function App() {
         soundEngine.playEventPulse(tone);
       }
     }
-  }, [bundle, snap?.currentEvent, isPlaying]);
-
-  // Strictly Causal 5-Bar Intuition Pulse Verification Engine
-  useEffect(() => {
-    if (!bundle || !intuitionPin || intuitionPin.status !== 'PENDING') return;
-    if (intuitionPin.bundleId !== bundle.meta.id) return;
-    if (cursorIdx < intuitionPin.targetBarIdx) return;
-
-    const aIdx = intuitionPin.anchorBarIdx;
-    const tIdx = Math.min(bundle.meta.totalBars - 1, intuitionPin.targetBarIdx);
-    const aClose = bundle.bars.c[aIdx];
-    const tClose = bundle.bars.c[tIdx];
-    const atr = Math.max(1e-9, bundle.bars.atr[aIdx] || Math.abs(bundle.bars.h[aIdx] - bundle.bars.l[aIdx]));
-    const deltaAtr = (tClose - aClose) / atr;
-    const tRegime = bundle.bars.regime[tIdx];
-
-    let aligned = false;
-    let summary = '';
-    if (intuitionPin.vote === 'LONG') {
-      aligned = deltaAtr >= 0.35 || (deltaAtr > 0 && tRegime >= 2);
-      summary = aligned
-        ? `随后 5 根净推进约 +${deltaAtr.toFixed(1)} 根 K 线，多头订单流与你的直觉高度同频；请记住刚才那组实体与收盘位置的视觉质感。`
-        : `随后 5 根变动约 ${deltaAtr >= 0 ? '+' : ''}${deltaAtr.toFixed(1)} 根 K 线，未能走出有效多头延续——回看锚点处是否存在重叠过多、靠近阻力或缺乏跟进。`;
-    } else if (intuitionPin.vote === 'SHORT') {
-      aligned = deltaAtr <= -0.35 || (deltaAtr < 0 && tRegime <= -2);
-      summary = aligned
-        ? `随后 5 根净下探约 ${deltaAtr.toFixed(1)} 根 K 线，空头压制与你的直觉一致；记住此刻贴近低端收盘的紧迫感。`
-        : `随后 5 根变动约 ${deltaAtr >= 0 ? '+' : ''}${deltaAtr.toFixed(1)} 根 K 线，空头缺乏延续或遭遇买盘反拉——检查左侧是否仍处多头主导或区间下沿。`;
-    } else {
-      aligned = Math.abs(deltaAtr) <= 0.85 || tRegime === 0 || tRegime === 9;
-      summary = aligned
-        ? `随后 5 根波幅收敛在约 ${Math.abs(deltaAtr).toFixed(1)} 根 K 线内（拉锯震荡），你的“管住手观望”直觉避开了一轮无优势磨损！`
-        : `随后 5 根爆发了约 ${Math.abs(deltaAtr).toFixed(1)} 根 K 线的单边位移——复盘那根真正打破平衡的强趋势突破 K 线长什么样。`;
-    }
-
-    if (aligned) soundEngine.playCorrect();
-    else soundEngine.playWrong();
-
-    setIntuitionPin((prev) =>
-      prev ? { ...prev, status: aligned ? 'ALIGNED' : 'MISALIGNED', summary } : null,
-    );
-    setProgress((p) => recordIntuitionPulse(p, aligned, commentary?.coreId ?? 'always-in'));
-  }, [bundle, cursorIdx, intuitionPin, commentary?.coreId]);
+  }, [activeView, bundle, snap?.currentEvent, isPlaying, progress.preferences.blindMode, progress.preferences.quizEnabled]);
 
   // Trigger Anti-Formula PA Reflex Quiz cleanly AFTER candle settles
   useEffect(() => {
@@ -506,7 +536,8 @@ export default function App() {
     ) {
       return;
     }
-    if (!progress.preferences.quizEnabled) return;
+    if (!progress.preferences.quizEnabled || progress.preferences.blindMode) return;
+    if (cursorIdx < quizScheduleRef.current.lastQuizBar) quizScheduleRef.current.lastQuizBar = -999;
 
     const prompt = evaluateMasterApprenticePause(
       bundle,
@@ -567,26 +598,22 @@ export default function App() {
 
   // Latest anchored SVG callout bubble signal (prioritizes authentic wise-elder Master thoughts!)
   const latestBubble = useMemo<AnchoredBubbleSignal | null>(() => {
-    if (!bundle || !snap || quizMaskActive || activeQuiz !== null) return null;
+    if (!bundle || !snap || progress.preferences.blindMode || quizMaskActive || activeQuiz !== null) return null;
     const ms = snap.masterState;
     const at = ms.activeTrade;
     if (at && at.isNewBeat) {
       const tr = at.trade;
       const tone: AnchoredBubbleSignal['tone'] =
-        at.stage === 'STALKING'
-          ? 'accent'
-          : at.stage === 'JUST_CLOSED'
-          ? tr.rMult > 0.10
+        at.stage === 'JUST_CLOSED'
+          ? at.trade.rMult > 0.10
             ? 'bull'
             : 'bear'
           : tr.side > 0
           ? 'bull'
           : 'bear';
       const anchorBar =
-        at.stage === 'STALKING'
-          ? tr.signalIdx
-          : at.stage === 'JUST_CLOSED'
-          ? tr.exitIdx
+        at.stage === 'JUST_CLOSED'
+          ? at.trade.exitIdx
           : at.scaledOut && tr.scaleOutEvent && snap.cursorIdx === tr.scaleOutEvent.idx
           ? tr.scaleOutEvent.idx
           : at.addedOn && tr.addOnEvent && snap.cursorIdx === tr.addOnEvent.idx
@@ -604,19 +631,13 @@ export default function App() {
         barIdx: anchorBar,
         price: anchorPx ?? bundle.bars.c[snap.cursorIdx],
         anchor: tr.side > 0 ? 'below' : 'above',
-        badge: `大师手记 · ${at.stageLabel}`,
+        badge: `模拟交易 · ${at.stageLabel}`,
         text: at.liveThought,
         watchNext:
-          at.stage === 'STALKING'
-            ? tr.orderStyle === 'WAIT_CONFIRM'
-              ? `耐心多看 ${tr.waitBars} 根确认跟进，不急着抢第一下。`
-              : tr.orderStyle === 'LIMIT'
-              ? `已在关键位 ${tr.entryPx.toFixed(dg)} 放好限价单，耐心等价格回踩触及，绝不追价。`
-              : `在信号 K 极值挂 Stop 单，让市场自己触发。`
-            : at.stage === 'OPEN' && at.scaledOut && tr.scaleOutEvent && snap.cursorIdx === tr.scaleOutEvent.idx
-            ? `已平 ${tr.scaleOutEvent.pct}% 锁 +${tr.scaleOutEvent.lockedR.toFixed(2)}R · 保本损 ${tr.scaleOutEvent.newStopPx.toFixed(dg)} → 目标 ${tr.targetPx.toFixed(dg)}`
+          at.stage === 'OPEN' && at.scaledOut && tr.scaleOutEvent && snap.cursorIdx === tr.scaleOutEvent.idx
+            ? `已平 ${tr.scaleOutEvent.pct}% 锁 +${tr.scaleOutEvent.lockedR.toFixed(2)}R · 保本止损 ${tr.scaleOutEvent.newStopPx.toFixed(dg)} → 目标 ${tr.targetPx.toFixed(dg)}`
             : at.stage === 'OPEN' && at.addedOn && tr.addOnEvent && snap.cursorIdx === tr.addOnEvent.idx
-            ? `在 ${tr.addOnEvent.price.toFixed(dg)} 顺势滚加 0.5 仓，两笔统一保护损抬至 ${tr.addOnEvent.newStopPx.toFixed(dg)}，总风险锁死。`
+            ? `在 ${tr.addOnEvent.price.toFixed(dg)} 顺势加仓半仓，两笔止损统一调整至 ${tr.addOnEvent.newStopPx.toFixed(dg)}，跳空仍可能扩大损失。`
             : at.stage === 'OPEN'
             ? `止损 ${at.liveStopPx.toFixed(dg)}（${(tr.stopBasis ?? '结构止损').replace(/^计划 · /, '')}） · ${
                 tr.tp1Px !== undefined && !at.scaledOut
@@ -625,7 +646,7 @@ export default function App() {
               }`
             : tr.exitBasis
             ? `${tr.exitBasis}（${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R）`
-            : `此笔收尾 ${tr.rMult >= 0 ? '+' : ''}${tr.rMult.toFixed(2)}R · 翻篇回归空仓观察。`,
+            : `本笔模拟结果 ${at.trade.rMult >= 0 ? '+' : ''}${at.trade.rMult.toFixed(2)}R · 已平仓。`,
         tone,
         ttlMs: 13000,
       };
@@ -640,7 +661,7 @@ export default function App() {
         barIdx: bIdx,
         price: sk.note.side > 0 ? bundle.bars.l[bIdx] : bundle.bars.h[bIdx],
         anchor: sk.note.side > 0 ? 'below' : 'above',
-        badge: `大师空仓 · ${sk.note.reasonTag}`,
+        badge: `规则观望 · ${sk.note.reasonTag}`,
         text: sk.text,
         watchNext: sk.resolved ? '模棱两可的位置按住手，把耐心留给下一个干净结构。' : '先多看一两根，跟进拖泥带水就直接放过。',
         tone: 'accent',
@@ -665,7 +686,7 @@ export default function App() {
       tone,
       ttlMs: 10000,
     };
-  }, [bundle, snap, quizMaskActive, activeQuiz]);
+  }, [bundle, snap, quizMaskActive, activeQuiz, progress.preferences.blindMode]);
 
   const updatePrefs = useCallback((patch: Partial<UserPreferences>) => {
     setProgress((p) => ({
@@ -702,6 +723,20 @@ export default function App() {
     [bundle],
   );
 
+  const handleJumpToBar = useCallback(
+    (barIdx: number, autoPlay = false) => {
+      if (!bundle) return;
+      const clamped = Math.max(bundle.meta.warmupEndIdx, Math.min(bundle.meta.totalBars - 1, barIdx));
+      setActiveQuiz(null);
+      setQuizAnswered(false);
+      setCursorIdx(clamped);
+      setSettledCursorKey(`${bundle.meta.id}_${clamped}`);
+      setProgress((p) => updateBundleCursor(p, bundle.meta.id, clamped, 0));
+      setIsPlaying(autoPlay);
+    },
+    [bundle],
+  );
+
   const handleRandomBlindBox = useCallback(() => {
     if (!bundle) return;
     setActiveQuiz(null);
@@ -718,26 +753,52 @@ export default function App() {
 
   const handleTargetCoreInCinema = useCallback(
     (coreId: string) => {
+      const INTRADAY_ONLY_CORES = new Set(['opening', 'sessions', 'day-types']);
+      if (bundle && bundle.meta.tfMinutes >= 1440 && INTRADAY_ONLY_CORES.has(coreId)) {
+        const intradayMap: Partial<Record<MarketBundleId, MarketBundleId>> = {
+          spx_1d: 'spx_5m',
+          ndx_1d: 'ndx_5m',
+          xau_1d: 'xau_15m',
+          btc_1d: 'btc_15m',
+        };
+        const nextBundleId = intradayMap[bundle.meta.id] ?? 'spx_5m';
+        pendingTargetCoreRef.current = coreId;
+        setPracticeNotice('已自动切换至日内周期，便于观察开盘首小时、昨日高低点磁力与时段结构。');
+        setActiveView('CINEMA');
+        setBundleId(nextBundleId);
+        return;
+      }
+
+      const hit = bundle && pickTargetedCoreBar(bundle, coreId, cursorIdx);
+      if (!hit) {
+        setTargetedReplayCoreId(null);
+        setIsPlaying(false);
+        if (activeView === 'VAULT') {
+          setPracticeNotice('当前行情暂无该主题的可回放标注，可结合本篇交互图例或切换至 SPX 5m 日内行情体验。');
+          return;
+        }
+        const ch = curriculum?.chapters.find(c => c.coreIds[0] === coreId)
+          ?? curriculum?.chapters.find(c => c.coreIds.includes(coreId));
+        if (ch) openChapterOrLegacyUnit(ch.id);
+        setPracticeNotice(ch ? '当前行情没有该主题的可回放标注，已打开关联章节，可用文中图例练习。'
+          : '当前行情没有该主题的可回放标注。');
+        return;
+      }
+      setPracticeNotice(null);
       setTargetedReplayCoreId(coreId);
       setActiveView('CINEMA');
       setActiveQuiz(null);
       setQuizAnswered(false);
-      if (bundle) {
-        const hit = pickTargetedCoreBar(bundle, coreId, cursorIdx);
-        if (hit) {
-          // Ensure sandbox or sufficient realm so the targeted event is visible
-          if (hit.event.realm > effectiveRealm) {
-            updatePrefs({ sandboxMode: true, ...(hit.event.realm === 5 ? { ictLensEnabled: true } : {}) });
-          } else if (hit.event.realm === 5 && !ictLensActive) {
-            updatePrefs({ ictLensEnabled: true });
-          }
-          setCursorIdx(hit.barIdx);
-          setSettledCursorKey(`${bundle.meta.id}_${hit.barIdx}`);
-          setIsPlaying(true);
-        }
+      if (hit.event.realm > effectiveRealm) {
+        updatePrefs({ sandboxMode: true, ...(hit.event.realm === 5 ? { ictLensEnabled: true } : {}) });
+      } else if (hit.event.realm === 5 && !ictLensActive) {
+        updatePrefs({ ictLensEnabled: true });
       }
+      setCursorIdx(hit.barIdx);
+      setSettledCursorKey(`${bundle.meta.id}_${hit.barIdx}`);
+      setIsPlaying(true);
     },
-    [bundle, cursorIdx, effectiveRealm, ictLensActive, updatePrefs],
+    [activeView, bundle, cursorIdx, effectiveRealm, ictLensActive, updatePrefs, curriculum, openChapterOrLegacyUnit],
   );
 
   const handleCycleTheme = useCallback(() => {
@@ -772,6 +833,22 @@ export default function App() {
         updatePrefs({ focusChart: !progress.preferences.focusChart });
       } else if (e.key === 'n' || e.key === 'N') {
         updatePrefs({ pureNakedChart: !(progress.preferences.pureNakedChart ?? true), showOverlays: true });
+      } else if (e.key === 'h' || e.key === 'H') {
+        const order: HtfLensPreference[] = ['OFF', 'PRIMARY', 'SECONDARY'];
+        const nextHtf = order[(order.indexOf(htfLens) + 1) % order.length];
+        updatePrefs({ htfLens: nextHtf });
+      } else if ((e.key === '[' || e.key === ']') && sessions.length > 0) {
+        e.preventDefault();
+        let curSessIdx = -1;
+        for (let si = 0; si < sessions.length; si++) {
+          if (sessions[si].startIdx <= cursorIdx) curSessIdx = si;
+          else break;
+        }
+        const targetSessIdx =
+          e.key === '['
+            ? Math.max(0, curSessIdx <= 0 ? 0 : curSessIdx - 1)
+            : Math.min(sessions.length - 1, curSessIdx + 1);
+        handleJumpToBar(sessions[targetSessIdx].startIdx, false);
       } else if (e.key === 't' || e.key === 'T') {
         handleCycleTheme();
       }
@@ -787,8 +864,12 @@ export default function App() {
     handleTogglePlay,
     handleStep,
     handleRandomBlindBox,
+    handleJumpToBar,
     handleCycleTheme,
     updatePrefs,
+    htfLens,
+    sessions,
+    cursorIdx,
     progress.preferences.blindMode,
     progress.preferences.focusChart,
     progress.preferences.pureNakedChart,
@@ -841,43 +922,15 @@ export default function App() {
     }
   };
 
-  const handleCastIntuitionVote = (vote: 'LONG' | 'RANGE' | 'SHORT') => {
-    if (!bundle) return;
-    setIsPlaying(false);
-    setIntuitionPin({
-      id: `pin_${Date.now()}`,
-      bundleId: bundle.meta.id,
-      anchorBarIdx: cursorIdx,
-      targetBarIdx: Math.min(bundle.meta.totalBars - 1, cursorIdx + 5),
-      anchorPrice: bundle.bars.c[cursorIdx],
-      vote,
-      status: 'PENDING',
-    });
-    soundEngine.playBarTick(vote !== 'SHORT', true);
-  };
-
-  const handleAdvanceVerifyIntuition = () => {
-    if (!bundle || !intuitionPin) return;
-    const target = Math.min(bundle.meta.totalBars - 1, intuitionPin.targetBarIdx);
-    setIsPlaying(false);
-    setActiveQuiz(null);
-    setQuizAnswered(false);
-    setCursorIdx(target);
-    setSettledCursorKey(`${bundle.meta.id}_${target}`);
-    setProgress((p) => updateBundleCursor(p, bundle.meta.id, target, Math.max(0, target - cursorIdx)));
-  };
-
   const quizNode = activeQuiz ? (
     <MicroQuizBar
+      key={activeQuiz.key}
       prompt={activeQuiz}
       autoRevealSec={progress.preferences.quizAutoRevealSec}
       onResolve={(_chosen, isCorrect, timedOut) => {
         setQuizAnswered(true);
-        if (!timedOut) {
-          if (isCorrect) soundEngine.playCorrect();
-          else soundEngine.playTick();
-        }
         setProgress((p) => recordReflexAnswer(p, activeQuiz.kind, activeQuiz.coreId, isCorrect, timedOut));
+        if (!timedOut) soundEngine.playTick();
       }}
       onContinue={() => {
         setActiveQuiz(null);
@@ -896,11 +949,17 @@ export default function App() {
     <div className="workspace-shell">
       <TopMasthead
         activeView={activeView}
-        onChangeView={(v) => setActiveView(v)}
+        onChangeView={(v) => {
+          setPracticeNotice(null);
+          if (v === 'DOJO') {
+            setTargetDojoRealm(null);
+            setTargetDojoCoreId(null);
+          }
+          setActiveView(v);
+        }}
         bundleId={bundleId}
         onSelectBundle={(id) => {
           setTargetedReplayCoreId(null);
-          setIntuitionPin(null);
           setBundleId(id);
         }}
         onLockedHint={(msg) => {
@@ -915,6 +974,42 @@ export default function App() {
         }}
         onOpenProfile={() => setProfileOpen(true)}
       />
+
+      {practiceNotice && (
+        <div
+          className="type-meta"
+          role="status"
+          style={{
+            padding: '8px 16px',
+            color: 'var(--ink-primary)',
+            backgroundColor: 'var(--bg-surface)',
+            borderBottom: '1px solid var(--border-hairline)',
+            borderLeft: '3px solid var(--accent)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+          }}
+        >
+          <span>{practiceNotice}</span>
+          <button
+            type="button"
+            onClick={() => setPracticeNotice(null)}
+            className="ui-interactive type-meta"
+            style={{
+              padding: '3px 9px',
+              borderRadius: '6px',
+              border: '1px solid var(--border-hairline)',
+              backgroundColor: 'var(--bg-canvas)',
+              color: 'var(--ink-secondary)',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            关闭提示
+          </button>
+        </div>
+      )}
 
       {/* VIEW 1: LIVE 120Hz PA+ICT REAL-MARKET CINEMA */}
       {activeView === 'CINEMA' && (
@@ -944,11 +1039,15 @@ export default function App() {
                 showBubbles={progress.preferences.showBubbles && activeQuiz === null}
                 ictLensEnabled={ictLensActive}
                 blindMode={progress.preferences.blindMode}
-                quizMaskActive={quizMaskActive}
+                htfLens={htfLens}
+                onChangeHtfLens={(next) => updatePrefs({ htfLens: next })}
+                sessions={sessions}
+                sessionContext={sessionContext}
+                onJumpToBar={handleJumpToBar}
+                quizMaskActive={quizMaskActive || progress.preferences.blindMode}
                 latestBubble={latestBubble}
                 targetedCoreLabel={targetedCoreName}
                 sketchTool={sketchTool}
-                intuitionPin={intuitionPin}
                 onChangeSketchTool={(t) => {
                   if (t !== 'none') setIsPlaying(false);
                   setSketchTool(t);
@@ -970,12 +1069,8 @@ export default function App() {
                   progress.readUnitIds.length === 0 &&
                   !progress.preferences.sandboxMode && (
                     <div
-                      className="hidden md:flex cinema-fade"
+                      className="hidden md:flex cinema-fade cinema-top-toast"
                       style={{
-                        position: 'absolute',
-                        top: '44px',
-                        left: '12px',
-                        right: '84px',
                         zIndex: 20,
                         justifyContent: 'center',
                         pointerEvents: 'none',
@@ -1038,15 +1133,16 @@ export default function App() {
                     </div>
                   )}
 
-                {/* Floating Sync Card ONLY when focusChart hides the right MentorPanel — otherwise docked cleanly in MentorPanel so 100% of chart & Focus Zone stay unobstructed! */}
+                {/* Floating Sync Card ONLY when focusChart hides the right MentorPanel — works across desktop AND mobile/tablet! */}
                 {quizNode && progress.preferences.focusChart && (
                   <div
-                    className="hidden lg:block"
                     style={{
                       position: 'absolute',
-                      left: '16px',
-                      bottom: '92px',
-                      width: 'min(420px, calc(100% - 210px))',
+                      left: '12px',
+                      bottom: '86px',
+                      width: 'min(420px, calc(100% - 24px))',
+                      maxHeight: 'calc(100% - 140px)',
+                      overflowY: 'auto',
                       zIndex: 26,
                     }}
                   >
@@ -1058,8 +1154,13 @@ export default function App() {
                   event={activeNewsEvent}
                   pastEvents={pastNewsEvents}
                   allBundleMilestones={bundleNewsMilestones}
-                  openArchiveTick={newsArchiveTick}
+                  archiveOpen={newsArchiveOpen}
                   suppressed={quizMaskActive || progress.preferences.blindMode}
+                  onOpenArchive={() => {
+                    setIsPlaying(false);
+                    setNewsArchiveOpen(true);
+                  }}
+                  onCloseArchive={() => setNewsArchiveOpen(false)}
                   onDismiss={() => setActiveNewsEvent(null)}
                   onPauseForReading={() => setIsPlaying(false)}
                   onJumpToTimestamp={handleJumpToHistoricalTimestamp}
@@ -1104,7 +1205,10 @@ export default function App() {
                     }
                     updatePrefs({ ictLensEnabled: !progress.preferences.ictLensEnabled });
                   }}
-                  onOpenNewsArchive={() => setNewsArchiveTick((t) => t + 1)}
+                  onOpenNewsArchive={() => {
+                    setIsPlaying(false);
+                    setNewsArchiveOpen(true);
+                  }}
                   onToggleFocusChart={() => updatePrefs({ focusChart: !progress.preferences.focusChart })}
                 />
               </CinemaStage>
@@ -1115,21 +1219,14 @@ export default function App() {
                 commentary={commentary}
                 recentEvents={snap.visibleEvents}
                 progress={progress}
-                quizMaskActive={quizMaskActive}
-                mobileQuizSlot={quizNode}
+                htfContext={htfContext}
+                sessionContext={sessionContext}
+                blindMode={progress.preferences.blindMode}
+                quizMaskActive={quizMaskActive || progress.preferences.blindMode}
+                mobileQuizSlot={progress.preferences.focusChart ? null : quizNode}
                 isCurrentBookmarked={isCurrentBookmarked}
-                intuitionPin={intuitionPin}
-                onCastIntuitionVote={handleCastIntuitionVote}
-                onAdvanceVerifyIntuition={handleAdvanceVerifyIntuition}
-                onClearIntuitionPin={() => setIntuitionPin(null)}
                 onToggleBookmark={handleToggleCurrentBookmark}
-                onJumpToBar={(idx) => {
-                  setIsPlaying(false);
-                  setActiveQuiz(null);
-                  setQuizAnswered(false);
-                  setCursorIdx(idx);
-                  setSettledCursorKey(`${bundle.meta.id}_${idx}`);
-                }}
+                onJumpToBar={(idx) => handleJumpToBar(idx, false)}
                 onOpenUnit={openChapterOrLegacyUnit}
                 onTargetCore={handleTargetCoreInCinema}
                 onOpenMastery={() => {
@@ -1159,7 +1256,6 @@ export default function App() {
               updatePrefs({ sandboxMode: true });
             }
             setTargetedReplayCoreId(null);
-            setIntuitionPin(null);
             setBundleId(id);
             setActiveView('CINEMA');
           }}
@@ -1167,8 +1263,9 @@ export default function App() {
             updatePrefs({ quizEnabled: false });
             setActiveView('CINEMA');
           }}
-          onOpenDojoMode={(m, realm) => {
+          onOpenDojoMode={(m, realm, sub) => {
             setTargetDojoMode(m);
+            if (sub) setTargetDojoSub(sub);
             setTargetDojoRealm(realm ?? null);
             setTargetDojoCoreId(null);
             setActiveView('DOJO');
@@ -1210,9 +1307,13 @@ export default function App() {
           initialCoreFilter={targetDojoCoreId}
           initialRealmFilter={targetDojoRealm}
           initialMode={targetDojoMode}
+          initialGameSub={targetDojoSub}
+          onReading={reading => setProgress(p => recordReading(p, reading))}
+          onContrast={round => setProgress(p => recordContrast(p, round))}
+          onModeChange={setTargetDojoMode}
           onRecordDrill={(did, coreId, ok) => setProgress((p) => recordCaseFlashcard(p, did, coreId, ok))}
-          onRateSrs={(kind, itemId, rating, coreId) =>
-            setProgress((p) => rateSrsItem(p, kind, itemId, rating, coreId))
+          onRateSrs={(kind, itemId, rating) =>
+            setProgress((p) => rateSrsItem(p, kind, itemId, rating))
           }
           onOpenChapter={openChapterOrLegacyUnit}
           onTargetCoreInCinema={handleTargetCoreInCinema}
@@ -1229,6 +1330,7 @@ export default function App() {
           progress={progress}
           initialUnitId={targetUnitId}
           initialCoreId={targetCoreVaultId}
+          initialGlossaryRequest={targetGlossaryReq}
           onMarkUnitRead={(cid) => setProgress((p) => markUnitRead(p, cid))}
           onRecordQuiz={(qid, cid, ok) => setProgress((p) => recordBankQuizAnswer(p, qid, cid, ok))}
           onLaunchTheater={(epId) => {
@@ -1251,6 +1353,7 @@ export default function App() {
         onOpenCoreInVault={(cid) => {
           setTargetDojoCoreId(cid);
           setTargetCoreVaultId(cid);
+          setTargetGlossaryReq(null);
           setActiveView('VAULT');
         }}
         onOpenBookmark={handleOpenBookmark}
@@ -1267,7 +1370,10 @@ export default function App() {
         onUpdatePrefs={updatePrefs}
         onSelectTheme={(t) => setProgress((p) => ({ ...p, theme: t }))}
         onOpenCommandPalette={() => setPaletteOpen(true)}
-        onImportProgress={(imported) => setProgress(imported)}
+        onImportProgress={(imported) => {
+          setProgress(imported);
+          setBundleId(imported.lastBundleId);
+        }}
         onResetProgress={() => {
           setProgress(resetProgress());
           setTargetedReplayCoreId(null);
@@ -1286,12 +1392,17 @@ export default function App() {
             updatePrefs({ sandboxMode: true });
           }
           setTargetedReplayCoreId(null);
-          setIntuitionPin(null);
           setBundleId(id);
           setActiveView('CINEMA');
         }}
         onTargetCore={handleTargetCoreInCinema}
         onOpenUnit={openChapterOrLegacyUnit}
+        onOpenGlossary={(term) => {
+          setTargetUnitId(null);
+          setTargetCoreVaultId(null);
+          setTargetGlossaryReq((prev) => ({ term, tick: (prev?.tick ?? 0) + 1 }));
+          setActiveView('VAULT');
+        }}
         onLaunchTheater={(epId) => {
           setTargetTheaterId(epId);
           setActiveView('THEATER');

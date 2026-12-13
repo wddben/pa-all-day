@@ -5,6 +5,7 @@ import type {
   MasterGapLine,
   MasterSkippedNote,
   MasterTrade,
+  OrderPlan,
   PAEvent,
   PAFvgZone,
   PAMarketBundle,
@@ -15,9 +16,22 @@ import type {
   PlaybackSpeed,
 } from '../types/schema';
 
-export interface ActiveMasterTradeView {
-  trade: MasterTrade;
-  stage: 'STALKING' | 'OPEN' | 'JUST_CLOSED';
+type ExitFields = 'exitIdx' | 'exitPx' | 'exitBasis' | 'outcome' | 'rMult' | 'reviewNote' | 'targetReacted';
+type OpenTrade = Omit<MasterTrade, ExitFields> & { [K in ExitFields]?: never };
+export type FrameTrade = MasterTrade | OpenTrade;
+
+function openTradeAt(tr: MasterTrade, cutoff: number): OpenTrade {
+  const { exitIdx, exitPx, exitBasis, outcome, rMult, reviewNote, targetReacted, ...visible } = tr;
+  for (const key of ['trailEvent', 'midHoldEvent', 'addOnEvent', 'scaleOutEvent'] as const) {
+    if ((visible[key]?.idx ?? 0) > cutoff) delete visible[key];
+  }
+  return visible;
+}
+
+export type ActiveMasterTradeView = (
+  | { stage: 'OPEN'; trade: OpenTrade }
+  | { stage: 'JUST_CLOSED'; trade: MasterTrade }
+) & {
   liveStopPx: number;
   trailed: boolean;
   scaledOut: boolean;
@@ -31,7 +45,7 @@ export interface ActiveMasterTradeView {
 }
 
 export function resolveCausalMasterStopAndR(
-  tr: MasterTrade,
+  tr: FrameTrade,
   cutoff: number,
   refPx: number,
 ): {
@@ -84,7 +98,7 @@ export interface CausalMasterSnapshot {
   activeFocusZone: MasterFocusZone | null;
   visibleGaps: MasterGapLine[];
   activeTrade: ActiveMasterTradeView | null;
-  visibleTrades: MasterTrade[];
+  visibleTrades: FrameTrade[];
   visibleSkipped: MasterSkippedNote[];
   activeSkipped: { note: MasterSkippedNote; resolved: boolean; text: string } | null;
   /** Strictly causal running stats of trades closed <= confirmedCutoff */
@@ -92,9 +106,9 @@ export interface CausalMasterSnapshot {
   realizedWins: number;
   realizedLosses: number;
   realizedNetR: number;
-  /** Overall full-archive Master ledger stats for this market */
-  archiveWinRatePct: number;
-  archiveTotalTrades: number;
+  concurrentOpenCount: number;
+  pendingPlan: OrderPlan | null;
+  cancelledPlan: OrderPlan | null;
 }
 
 export interface CausalPAFrameSnapshot {
@@ -114,7 +128,7 @@ export interface CausalPAFrameSnapshot {
   activeFvgs: PAFvgZone[];
   activeTrendlines: PATrendline[];
   activeMeasuredMoves: PAMeasuredMove[];
-  todayMagnet: { pdh: number; pdl: number; dayOpen: number } | null;
+  todayMagnet: { pdh: number; pdl: number; dayOpen: number; startIdx: number } | null;
   /** 20-Year Price Action Master Mind strictly causal snapshot */
   masterState: CausalMasterSnapshot;
 }
@@ -177,18 +191,20 @@ function buildLiveDynamicFocusZone(
   let hiPx = -Infinity;
   let loPx = Infinity;
   let above = 0;
+  let below = 0;
   let crosses = 0;
   for (let k = s; k <= cutoff; k++) {
     if (bars.h[k] > hiPx) hiPx = bars.h[k];
     if (bars.l[k] < loPx) loPx = bars.l[k];
     const isAbove = bars.c[k] >= bars.ema20[k];
+    const isBelow = bars.c[k] <= bars.ema20[k];
     if (isAbove) above++;
+    if (isBelow) below++;
     if (k > s) {
       const prevAbove = bars.c[k - 1] >= bars.ema20[k - 1];
       if (isAbove !== prevAbove) crosses++;
     }
   }
-  const below = winBars - above;
   const avgBarH = Math.max(1e-9, bars.atr[cutoff]);
   const spanBars = (hiPx - loPx) / avgBarH;
 
@@ -219,65 +235,33 @@ function buildLiveDynamicFocusZone(
     else break;
   }
 
-  const pick = (opts: string[]) => opts[stretchStart % opts.length];
-  const d = meta.digits;
-  const loStr = loPx.toFixed(d);
-  const hiStr = hiPx.toFixed(d);
-  const gapStr = openSameGap ? openSameGap.level.toFixed(d) : null;
-
-  let label: string;
-  let note: string;
-  let criteria: string[];
-
-  if (kind === 'BARBWIRE') {
-    label = '铁丝网重叠停手区';
-    note = pick([
-      '注意眼前这一小块：几根小实体和十字星挤在 20 EMA 旁边互相重叠。这是典型的铁丝网，多空都在犹豫，我也把手放在键盘外面，安静等着。',
-      '上下影线来回扫，谁也没把谁推出去。铁丝网里空仓就是最稳的交易，等市场先走出离开这里的实体再看。',
-      '波动缩得很紧，贴着均线左右晃。我希望市场先走出两根脱离这里的扎实 K 线，在那之前，什么都不做。',
-    ]);
-    criteria = [`左侧 ${winBars}K`, `均线旁重叠 ${ovPct}%`, `窄幅压缩 · 约 ${spanBars.toFixed(1)} 根 K 高`];
-  } else if (kind === 'TREND_UP') {
-    label = '多头脉冲推进区';
-    note = pick([
-      `看眼前左侧这十来根：阳线实体连续推离 20 EMA，回调很浅。${gapStr ? `下方 ${gapStr} 那个突破缺口还敞开着，多头控盘很稳。` : '这种时候别猜顶，耐心等一个浅回踩。'}`,
-      '买盘愿意在相对高位继续接力，空头连两根像样的阴线都凑不齐。我希望接下来能有一个小停顿，给我顺手接多的落脚点。',
-      '左边走得很干脆，回调几乎不怎么重叠。此刻脑子里只留顺多思路，哪怕错过第一下也不去逆势摸顶。',
-    ]);
-    criteria = [`左侧 ${winBars}K`, `${above}/${winBars} 站 20EMA 上`, openSameGap ? '突破缺口未补' : `穿均线仅 ${crosses} 次`];
-  } else if (kind === 'TREND_DOWN') {
-    label = '空头脉冲下推区';
-    note = pick([
-      `看眼前左侧这一段急跌：阴线实体扎实，反抽很弱。${gapStr ? `上方 ${gapStr} 的缺口一直没补上，卖盘没有松手。` : '顺着这股劲儿，只等反弹遇阻再空，不去盲目接刀。'}`,
-      '空头连续把收盘压在低端，左侧早抄底的多头基本被套住了。我希望后面走一两根弱反抽，让我用舒服的结构止损顺空。',
-      '单边下推阶段，第一次反向阳线大概率只是空头短线落袋。先尊重空头，耐心等均线一带的卖压表态。',
-    ]);
-    criteria = [`左侧 ${winBars}K`, `${below}/${winBars} 压 20EMA 下`, openSameGap ? '突破缺口未补' : `穿均线仅 ${crosses} 次`];
-  } else if (kind === 'CHANNEL_UP') {
-    label = '左侧多头通道';
-    note = pick([
-      `退后半步看左边这段：价格沿着 20 EMA 稳步抬高高低点（${loStr}–${hiStr}）。通道里追高容易挨回踩，等靠拢均线或前低再看。`,
-      '典型的进二退一上涨通道。空头偶尔拉出一两根阴线，但很快又被买盘兜回来。我把视线放在均线附近，等一个干净的 H1 或 H2 回调。',
-      '左侧多头通道有节奏地往上爬。做这种盘面不用急，回调到位时用信号 K 紧损顺势接一段 ≥1:1 短波或波段，容错率最高。',
-    ]);
-    criteria = [`左侧 ${winBars}K`, `${above}/${winBars} 站 20EMA 上`, `穿线 ${crosses} 次${openSameGap ? ' · 缺口未补' : ''}`];
-  } else if (kind === 'CHANNEL_DOWN') {
-    label = '左侧空头通道';
-    note = pick([
-      `看左边这段：高点一次比一次低，价格稳稳压在 20 EMA 下方（${loStr}–${hiStr}）。别在底沿追空，等反抽靠拢均线再看卖压。`,
-      '持续压制的下跌通道，多头反弹往往走不远就受阻。我把注意力留在上沿和 20 EMA 一带，希望下一段反抽给出干净的 L1/L2 信号。',
-      '每次反弹都有套牢盘趁机解套离场，高点不断下移。稳住节奏，只等反弹乏力后的顺空机会。',
-    ]);
-    criteria = [`左侧 ${winBars}K`, `${below}/${winBars} 压 20EMA 下`, `穿线 ${crosses} 次${openSameGap ? ' · 缺口未补' : ''}`];
-  } else {
-    label = '左侧震荡箱体';
-    note = pick([
-      `把左侧这二十根框起来看：${loStr} 到 ${hiStr} 之间反复穿均线，缺口也留不住。箱体中间三分之一一律空仓，只盯上下沿外 1/3 的假破与清晰拒斥。`,
-      '这里明显走成了双向震荡：涨上去有人卖，跌下来有人接。在这种背景里追突破八成吃回拉的亏，只等摸到箱体边界、盈亏比满足 ≥1:1 时再做边缘高抛低吸。',
-      '影线来回交错，市场暂时没有单边共识。箱体中段安安静静空仓，只有贴近上下沿且走出干脆拒斥 K 线时，我才会用 1R 紧损拿一段回中轴或对侧短波。',
-    ]);
-    criteria = [`左侧 ${winBars}K`, `反复穿 20EMA ${crosses} 次`, `箱高约 ${spanBars.toFixed(1)} 根 K 线`];
-  }
+  const labels = {
+    BARBWIRE: '紧密重叠区', TREND_UP: '多头脉冲', TREND_DOWN: '空头脉冲',
+    CHANNEL_UP: '上行通道', CHANNEL_DOWN: '下行通道', RANGE: '震荡区间',
+  };
+  const label = labels[kind];
+  const location = Math.round(100 * (bars.c[cutoff] - loPx) / Math.max(hiPx - loPx, 1e-9));
+  const isBearBias = kind === 'TREND_DOWN' || kind === 'CHANNEL_DOWN';
+  const guidance = kind === 'BARBWIRE'
+    ? '高度重叠压缩，铁丝网内耐心空仓；等强实体收在重叠区外并出现跟进再考虑站队。'
+    : kind === 'RANGE'
+    ? `震荡区间上下博弈：当前收盘处于振幅 ${location}% 处，优先高抛低吸或先量两侧到边界空间，慎在中轴追单。`
+    : kind === 'TREND_UP'
+    ? `多头脉冲推进：买盘紧迫，关注缺口防守与首次浅回调（H1），避免盲目摸顶。`
+    : kind === 'TREND_DOWN'
+    ? `空头脉冲推进：卖压主导，关注缺口防守与首次浅反弹（L1），避免盲目抄底。`
+    : kind === 'CHANNEL_UP'
+    ? `上行通道运行：当前位于振幅 ${location}% 处，回调靠近均线或通道下沿留意二段买点，防追高。`
+    : `下行通道运行：当前位于振幅 ${location}% 处，反弹靠近均线或通道上沿留意二段卖点，防杀跌。`;
+  const note = `近 ${winBars} 根运行在 ${loPx.toFixed(meta.digits)}–${hiPx.toFixed(meta.digits)}（当前分位 ${location}%）。${guidance}`;
+  const emaCriterion = isBearBias
+    ? `${below}/${winBars} 压在 20 EMA 下方`
+    : `${above}/${winBars} 站稳 20 EMA 上方`;
+  const criteria = [
+    emaCriterion,
+    `穿均线 ${crosses} 次 · 近 8 对重叠 ${ovPct}%`,
+    `区间高 ${spanBars.toFixed(1)} ATR${openSameGap ? ' · 同向缺口未补' : ''}`,
+  ];
 
   return {
     id: stretchStart,
@@ -349,10 +333,10 @@ export function getCausalFrameSnapshot(
       if (!ictLensEnabled && !z.isMeasuringGap) continue;
       const mitigatedAlready = z.mitigatedIdx !== undefined && z.mitigatedIdx <= confirmedCutoff;
       if (!mitigatedAlready && z.endIdx >= cursorIdx - 10 && z.startIdx >= windowLeft - 25) {
-        activeFvgs.push(z);
+        activeFvgs.push({ ...z, endIdx: Math.min(z.endIdx, confirmedCutoff), mitigatedIdx: mitigatedAlready ? z.mitigatedIdx : undefined });
       } else if (ictLensEnabled && mitigatedAlready && z.startIdx >= cursorIdx - 50) {
         // When ICT lens is explicitly ON, also keep recently mitigated FVGs in view (strictly clipped to mitigatedIdx)
-        activeFvgs.push(z);
+        activeFvgs.push({ ...z, endIdx: Math.min(z.endIdx, confirmedCutoff), mitigatedIdx: mitigatedAlready ? z.mitigatedIdx : undefined });
       }
     }
   }
@@ -363,7 +347,8 @@ export function getCausalFrameSnapshot(
       const tl = bundle.trendlines[i];
       if (tl.confirmIdx > confirmedCutoff) break;
       if (tl.endIdx >= cursorIdx - 8 && tl.x2 >= windowLeft) {
-        activeTrendlines.push(tl);
+        const broken = tl.brokenIdx !== undefined && tl.brokenIdx <= confirmedCutoff;
+        activeTrendlines.push(broken ? tl : { ...tl, brokenIdx: undefined, endIdx: Math.min(tl.endIdx, confirmedCutoff) });
       }
     }
   }
@@ -374,19 +359,17 @@ export function getCausalFrameSnapshot(
       const mm = bundle.measuredMoves[i];
       if (mm.confirmIdx > confirmedCutoff) break;
       if (mm.endIdx >= cursorIdx && mm.aIdx >= windowLeft - 30) {
-        activeMeasuredMoves.push(mm);
+        activeMeasuredMoves.push({ ...mm, endIdx: Math.min(mm.endIdx, confirmedCutoff) });
       }
     }
   }
 
-  let todayMagnet: { pdh: number; pdl: number; dayOpen: number } | null = null;
-  if (effectiveRealm >= 4) {
-    for (let i = 0; i < bundle.magnets.length; i++) {
-      const m = bundle.magnets[i];
-      if (cursorIdx >= m.startIdx && cursorIdx <= m.endIdx) {
-        todayMagnet = { pdh: m.pdh, pdl: m.pdl, dayOpen: m.dayOpen };
-        break;
-      }
+  let todayMagnet: { pdh: number; pdl: number; dayOpen: number; startIdx: number } | null = null;
+  for (let i = bundle.magnets.length - 1; i >= 0; i--) {
+    const m = bundle.magnets[i];
+    if (m.startIdx <= cursorIdx) {
+      todayMagnet = { pdh: m.pdh, pdl: m.pdl, dayOpen: m.dayOpen, startIdx: m.startIdx };
+      break;
     }
   }
 
@@ -395,13 +378,16 @@ export function getCausalFrameSnapshot(
   let activeFocusZone: MasterFocusZone | null = null;
   const visibleGaps: MasterGapLine[] = [];
   let activeTrade: ActiveMasterTradeView | null = null;
-  const visibleTrades: MasterTrade[] = [];
+  const visibleTrades: FrameTrade[] = [];
   const visibleSkipped: MasterSkippedNote[] = [];
   let activeSkipped: { note: MasterSkippedNote; resolved: boolean; text: string } | null = null;
+  let pendingPlan: OrderPlan | null = null;
+  let cancelledPlan: OrderPlan | null = null;
   let realizedClosed = 0;
   let realizedWins = 0;
   let realizedLosses = 0;
   let realizedNetR = 0;
+  let concurrentOpenCount = 0;
 
   if (ledger) {
     // 1. Breakout Gap Lines (created <= confirmedCutoff, still open or closed within recent window)
@@ -409,10 +395,15 @@ export function getCausalFrameSnapshot(
       const g = ledger.gaps[i];
       if (g.createdIdx > confirmedCutoff) break;
       const bodyClosedAlready = g.bodyClosedIdx !== null && g.bodyClosedIdx <= confirmedCutoff;
-      if (!bodyClosedAlready && cursorIdx - g.createdIdx <= 90) {
-        visibleGaps.push(g);
-      } else if (bodyClosedAlready && g.bodyClosedIdx !== null && cursorIdx - g.bodyClosedIdx <= 12 && g.createdIdx >= windowLeft - 20) {
-        visibleGaps.push(g);
+      const visible = bodyClosedAlready && g.bodyClosedIdx !== null
+        ? cursorIdx - g.bodyClosedIdx <= 12 && g.createdIdx >= windowLeft - 20
+        : cursorIdx - g.createdIdx <= 90;
+      if (visible) {
+        visibleGaps.push({
+          ...g,
+          closedIdx: g.closedIdx !== null && g.closedIdx <= confirmedCutoff ? g.closedIdx : null,
+          bodyClosedIdx: bodyClosedAlready ? g.bodyClosedIdx : null,
+        });
       }
     }
 
@@ -420,10 +411,19 @@ export function getCausalFrameSnapshot(
     activeFocusZone = buildLiveDynamicFocusZone(bundle, confirmedCutoff, visibleGaps);
 
     // 3. Master Trades (strictly causal stage resolution!)
-    const curClose = bars.c[cursorIdx] ?? bars.c[confirmedCutoff];
+    const curClose = bars.c[confirmedCutoff];
+    for (const rawPlan of ledger.plans ?? []) {
+      if (rawPlan.signalIdx > confirmedCutoff) break;
+      if (rawPlan.validUntil < confirmedCutoff) continue;
+      const { resolvedIdx, filled, ...plan } = rawPlan;
+      if (resolvedIdx === undefined || resolvedIdx > confirmedCutoff) pendingPlan = plan;
+      else if (!filled && resolvedIdx === confirmedCutoff) cancelledPlan = plan;
+    }
     for (let i = 0; i < ledger.trades.length; i++) {
       const tr = ledger.trades[i];
       if (tr.signalIdx > confirmedCutoff) break;
+      // Never infer a working order from the set of eventually filled trades.
+      if (tr.entryIdx > confirmedCutoff) continue;
 
       if (tr.exitIdx <= confirmedCutoff) {
         realizedClosed++;
@@ -432,51 +432,31 @@ export function getCausalFrameSnapshot(
         else realizedLosses++;
       }
 
+      const open = confirmedCutoff < tr.exitIdx ? openTradeAt(tr, confirmedCutoff) : null;
+      if (open) {
+        concurrentOpenCount++;
+      }
       if (tr.exitIdx >= windowLeft - 5 || tr.signalIdx >= windowLeft) {
-        visibleTrades.push(tr);
+        visibleTrades.push(open ?? tr);
       }
 
       if (confirmedCutoff >= tr.signalIdx && cursorIdx <= tr.exitIdx + 4) {
-        if (confirmedCutoff < tr.entryIdx) {
-          // Do not overwrite an exact exit-bar JUST_CLOSED celebration/review card with a next-bar STALKING signal
-          if (activeTrade?.stage === 'JUST_CLOSED' && activeTrade.trade.exitIdx === confirmedCutoff) {
-            continue;
-          }
-          activeTrade = {
-            trade: tr,
-            stage: 'STALKING',
-            liveStopPx: tr.stopPx,
-            trailed: false,
-            scaledOut: false,
-            addedOn: false,
-            positionSize: 0,
-            lockedR: 0,
-            liveR: 0,
-            liveThought: tr.stalkNote,
-            stageLabel:
-              tr.orderStyle === 'WAIT_CONFIRM'
-                ? `观察信号 K · 多看 ${tr.waitBars} 根确认`
-                : tr.orderStyle === 'LIMIT'
-                ? '关键位限价挂单等待回踩'
-                : '信号 K 挂单等待触发',
-            isNewBeat: barSettled && cursorIdx === tr.signalIdx,
-          };
-        } else if (confirmedCutoff < tr.exitIdx) {
+        if (open) {
           const pos = resolveCausalMasterStopAndR(tr, confirmedCutoff, curClose);
           let liveThought = tr.entryNote;
-          let stageLabel = tr.side > 0 ? '实盘持多中' : '实盘持空中';
+          let stageLabel = tr.side > 0 ? '模拟持多中' : '模拟持空中';
           let isNewBeat = barSettled && cursorIdx === tr.entryIdx;
           let latestBeatIdx = tr.entryIdx;
 
           if (tr.midHoldEvent && confirmedCutoff >= tr.midHoldEvent.idx && tr.midHoldEvent.idx >= latestBeatIdx) {
             liveThought = tr.midHoldEvent.note;
-            stageLabel = '正常回踩 · 稳住结构止损';
+            stageLabel = '价格回撤 · 维持原止损';
             isNewBeat = barSettled && cursorIdx === tr.midHoldEvent.idx;
             latestBeatIdx = tr.midHoldEvent.idx;
           }
           if (tr.trailEvent && confirmedCutoff >= tr.trailEvent.idx && tr.trailEvent.idx >= latestBeatIdx) {
             liveThought = tr.trailEvent.note;
-            stageLabel = '已移损护本 · 顺势持有';
+            stageLabel = '移动止损 · 继续持仓';
             isNewBeat = barSettled && cursorIdx === tr.trailEvent.idx;
             latestBeatIdx = tr.trailEvent.idx;
           }
@@ -484,8 +464,8 @@ export function getCausalFrameSnapshot(
             liveThought = tr.addOnEvent.note;
             stageLabel =
               barSettled && cursorIdx === tr.addOnEvent.idx
-                ? '顺势滚仓 · 安全垫加半仓'
-                : '滚仓持有 · 统一止损推进';
+                ? '顺势加仓 · 加半仓'
+                : '加仓后持有 · 统一止损';
             isNewBeat = barSettled && cursorIdx === tr.addOnEvent.idx;
             latestBeatIdx = tr.addOnEvent.idx;
           }
@@ -494,13 +474,13 @@ export function getCausalFrameSnapshot(
             stageLabel =
               barSettled && cursorIdx === tr.scaleOutEvent.idx
                 ? `分批止盈 · 先平 ${tr.scaleOutEvent.pct}%`
-                : '余仓博波段 · 保本护利中';
+                : '余仓持有 · 已调整止损';
             isNewBeat = barSettled && cursorIdx === tr.scaleOutEvent.idx;
             latestBeatIdx = tr.scaleOutEvent.idx;
           }
 
           activeTrade = {
-            trade: tr,
+            trade: open,
             stage: 'OPEN',
             liveStopPx: pos.liveStopPx,
             trailed: pos.trailed,
@@ -515,32 +495,31 @@ export function getCausalFrameSnapshot(
           };
         } else {
           const closedPos = resolveCausalMasterStopAndR(tr, tr.exitIdx, tr.exitPx);
-          const isWin = tr.rMult > 0.10;
           const stageLabel =
             tr.scaleOutEvent && tr.addOnEvent
-              ? '滚仓并分批 · 全程收尾'
+              ? '加仓后分批离场'
               : tr.scaleOutEvent && tr.outcome === 'TARGET_HIT'
-              ? '分批全胜 · 抵达远端目标'
+              ? '分批止盈 · 触及第二目标'
               : tr.scaleOutEvent && (tr.outcome === 'TRAIL_WIN' || tr.outcome === 'BE')
-              ? '先锁半仓 · 余仓保本收尾'
+              ? '平半仓后余仓触及止损'
               : tr.addOnEvent && tr.outcome === 'TARGET_HIT'
-              ? '顺势滚仓 · 协同抵达目标'
+              ? '顺势加仓 · 触及止盈目标'
               : tr.outcome === 'TARGET_HIT'
               ? tr.exitIdx === tr.entryIdx
-                ? '进场当根达标 · 干脆落袋'
-                : '抵达目标位 · 落袋收尾'
+                ? '入场当根触及止盈目标'
+                : '触及目标价 · 止盈离场'
               : tr.outcome === 'TRAIL_WIN'
-              ? '移动止损落袋'
+              ? '触发移动止损'
               : tr.outcome === 'PREMISE_EXIT'
-              ? '前提破坏 · 主动认错离场'
+              ? '入场逻辑失效 · 提前离场'
               : tr.outcome === 'STOP_LOSS'
               ? tr.exitIdx === tr.entryIdx
-                ? '进场当根止损 · 坦然翻篇'
-                : '触发结构止损 · 坦然翻篇'
-              : isWin
-              ? '动能放缓 · 顺手收网'
-              : '横盘磨蹭 · 主动平仓';
-          activeTrade = {
+                ? '入场当根触发止损'
+                : '触发止损'
+              : tr.outcome === 'BE'
+              ? '触发止损 · 接近保本'
+              : '持仓期或回放结束 · 收盘平仓';
+          const closedView: ActiveMasterTradeView = {
             trade: tr,
             stage: 'JUST_CLOSED',
             liveStopPx: closedPos.liveStopPx,
@@ -554,23 +533,29 @@ export function getCausalFrameSnapshot(
             stageLabel,
             isNewBeat: barSettled && cursorIdx === tr.exitIdx,
           };
+          // Do not let a lingering post-close review overwrite an actively open runner after its close bar.
+          if (activeTrade?.stage === 'OPEN' && cursorIdx > tr.exitIdx) {
+            continue;
+          }
+          activeTrade = closedView;
         }
       }
     }
 
     // 4. Master Skipped Traps
     for (let i = 0; i < ledger.skipped.length; i++) {
-      const sk = ledger.skipped[i];
-      if (sk.signalIdx > confirmedCutoff) break;
+      const raw = ledger.skipped[i];
+      if (raw.signalIdx > confirmedCutoff) break;
+      const isResolved = raw.resolvedIdx <= confirmedCutoff;
+      const sk = isResolved ? raw : { ...raw, resolvedIdx: confirmedCutoff + 1, passNote: '' };
       if (sk.resolvedIdx >= windowLeft) {
         visibleSkipped.push(sk);
       }
-      if (confirmedCutoff >= sk.signalIdx && cursorIdx <= sk.resolvedIdx + 3) {
-        const resolved = confirmedCutoff >= sk.resolvedIdx;
+      if (confirmedCutoff >= sk.signalIdx && cursorIdx <= raw.resolvedIdx + 3) {
         activeSkipped = {
           note: sk,
-          resolved,
-          text: resolved ? sk.passNote : sk.hesitateNote,
+          resolved: isResolved,
+          text: isResolved ? sk.passNote : sk.hesitateNote,
         };
       }
     }
@@ -602,8 +587,9 @@ export function getCausalFrameSnapshot(
       realizedWins,
       realizedLosses,
       realizedNetR: Number(realizedNetR.toFixed(2)),
-      archiveWinRatePct: ledger?.stats.winRatePct ?? 0,
-      archiveTotalTrades: ledger?.stats.totalTrades ?? 0,
+      concurrentOpenCount,
+      pendingPlan,
+      cancelledPlan,
     },
   };
 }
@@ -641,11 +627,17 @@ export function computeDirectorPacing(
 
   if (smartDirector) {
     const mt = snap.masterState.activeTrade;
+    const pending = snap.masterState.pendingPlan;
     if (mt && mt.isNewBeat) {
       isKeyBeat = true;
       postCloseHoldMs = Math.max(2400, Math.round(baseHoldMap[speed] * 4.2));
       if (speed >= 4) tickDurationMs = 560;
-      paceLabel = `大师节点 · ${mt.stageLabel}`;
+      paceLabel = `模拟复盘 · ${mt.stageLabel}`;
+    } else if (pending && snap.barSettled && pending.signalIdx === snap.cursorIdx) {
+      isKeyBeat = true;
+      postCloseHoldMs = Math.max(2000, Math.round(baseHoldMap[speed] * 3.5));
+      if (speed >= 4) tickDurationMs = 560;
+      paceLabel = `挂单计划 · ${pending.setupLabel}`;
     } else if (snap.currentEvent) {
       isKeyBeat = true;
       const holdMult = snap.currentEvent.realm >= 4 ? 3.8 : 2.9;
@@ -676,20 +668,19 @@ export function computeDirectorPacing(
 }
 
 export function pickDefaultOpeningBar(bundle: PAMarketBundle, effectiveRealm: PARealm): number {
-  const minIdx = Math.max(bundle.meta.warmupEndIdx, 210);
+  const firstSessionStart = bundle.magnets?.find((m) => m.startIdx >= bundle.meta.warmupEndIdx)?.startIdx;
+  const minIdx = Math.max(bundle.meta.warmupEndIdx, firstSessionStart ?? 210);
   const maxIdx = Math.max(minIdx + 10, bundle.meta.totalBars - 90);
-  // Start ~8 bars before the first rich Master campaign so the learner immediately sees the Master's eye in action!
-  const firstTrade = bundle.master?.trades.find((t) => t.signalIdx >= minIdx + 15 && t.signalIdx <= maxIdx);
-  if (firstTrade) {
-    return Math.max(minIdx, firstTrade.signalIdx - 8);
-  }
+  // Include both cancelled and filled orders in the guided opening.
+  const firstPlan = bundle.master?.plans?.find(p => p.signalIdx >= minIdx + 12 && p.signalIdx <= maxIdx);
+  if (firstPlan) return Math.max(minIdx, firstPlan.signalIdx - 8);
   const target = bundle.events.find(
-    (e) => e.confirmIdx >= minIdx + 30 && e.confirmIdx <= maxIdx && e.realm <= effectiveRealm,
+    (e) => e.confirmIdx >= minIdx + 24 && e.confirmIdx <= maxIdx && e.realm <= effectiveRealm,
   );
   if (target) {
     return Math.max(minIdx, target.confirmIdx - 6);
   }
-  return minIdx + 30;
+  return minIdx + 24;
 }
 
 export function pickRandomPAStart(
@@ -712,23 +703,85 @@ export function pickRandomPAStart(
   return minIdx + Math.floor(Math.random() * Math.max(1, maxIdx - minIdx));
 }
 
+const CORE_FALLBACK_KINDS: Record<string, PAEvent['kind'][]> = {
+  equation: ['MTR_SETUP', 'H2_L2_PB', 'BREAKOUT_FT_OK'],
+  'direction-odds': ['ALWAYS_IN_FLIP', 'BREAKOUT_FT_OK', 'FAILED_BREAKOUT_TRAP'],
+  calibration: ['ICT_LIQUIDITY_SWEEP', 'ICT_FVG_RETEST', 'ICT_MSS_DISPLACEMENT', 'FAILED_BREAKOUT_TRAP'],
+  'sizing-stops': ['REVERSAL_BAR', 'MTR_SETUP', 'OUTSIDE_BAR'],
+  management: ['TWENTY_GAP_BARS', 'CLIMAX_EXHAUSTION', 'H2_L2_PB'],
+  scaling: ['TIGHT_TR_BARBWIRE', 'FAILED_BREAKOUT_TRAP', 'H1_L1_PB'],
+  'scalp-swing': ['BREAKOUT_FT_OK', 'H2_L2_PB', 'MTR_SETUP'],
+  orders: ['BREAKOUT_FT_OK', 'FAILED_BREAKOUT_TRAP', 'H2_L2_PB'],
+  costs: ['TIGHT_TR_BARBWIRE', 'II_IOI_MODE'],
+  discipline: ['TIGHT_TR_BARBWIRE', 'CLIMAX_EXHAUSTION', 'BREAKOUT_FT_WEAK'],
+  'entry-timing': ['REVERSAL_BAR', 'TWO_BAR_REVERSAL', 'II_IOI_MODE'],
+  legs: ['H2_L2_PB', 'WEDGE_THREE_PUSH'],
+  'trend-life': ['ALWAYS_IN_FLIP', 'SPIKE_LAUNCH', 'EMA_GAP_BAR', 'CLIMAX_EXHAUSTION'],
+  magnets: ['OPENING_MAGNET_TEST', 'DOUBLE_TOP_BOTTOM', 'FAILED_BREAKOUT_TRAP'],
+  'measured-moves': ['MEASURING_GAP', 'SPIKE_LAUNCH', 'BREAKOUT_FT_OK'],
+  tests: ['DOUBLE_TOP_BOTTOM', 'ICT_FVG_RETEST', 'MTR_SETUP'],
+  ranges: ['FAILED_BREAKOUT_TRAP', 'TIGHT_TR_BARBWIRE', 'DOUBLE_TOP_BOTTOM', 'BREAKOUT_FT_WEAK'],
+  'day-types': ['OPENING_MAGNET_TEST', 'SPIKE_LAUNCH', 'TIGHT_TR_BARBWIRE'],
+  sessions: ['OPENING_MAGNET_TEST', 'FAILED_BREAKOUT_TRAP', 'BREAKOUT_FT_OK'],
+  opening: ['OPENING_MAGNET_TEST', 'FAILED_BREAKOUT_TRAP', 'SPIKE_LAUNCH'],
+  timeframes: ['ICT_MSS_DISPLACEMENT', 'OPENING_MAGNET_TEST', 'ALWAYS_IN_FLIP'],
+  'htf-options': ['OPENING_MAGNET_TEST', 'ALWAYS_IN_FLIP', 'BREAKOUT_FT_OK'],
+};
+
 /**
  * Targeted Weakness Replay:
- * Jumps ~7 bars BEFORE the next real-market occurrence of `coreId` so the learner watches
- * the setup build naturally from left to right and practices muscle memory!
+ * Jumps ~7 bars BEFORE the next real-market occurrence of `coreId` (across all 39 PA Core Capabilities!)
+ * so the learner watches the setup build naturally from left to right and practices muscle memory.
  */
 export function pickTargetedCoreBar(
   bundle: PAMarketBundle,
   coreId: string,
   currentCursor: number,
 ): { barIdx: number; event: PAEvent } | null {
-  const indices = bundle.eventsByCore[coreId];
-  if (!indices || indices.length === 0) return null;
-
   const minIdx = Math.max(bundle.meta.warmupEndIdx, 210);
-  const valid = indices
+  const maxConfirm = bundle.meta.totalBars - 30;
+  const inBounds = (e: PAEvent | undefined): e is PAEvent =>
+    Boolean(e && e.confirmIdx >= minIdx + 10 && e.confirmIdx < maxConfirm);
+
+  let valid: PAEvent[] = (bundle.eventsByCore[coreId] ?? [])
     .map((idx) => bundle.events[idx])
-    .filter((e) => e && e.confirmIdx >= minIdx + 10 && e.confirmIdx < bundle.meta.totalBars - 30);
+    .filter(inBounds);
+
+  if (valid.length === 0) {
+    const kinds = CORE_FALLBACK_KINDS[coreId];
+    if (kinds && kinds.length > 0) {
+      // Try highest-priority kind first (e.g. OPENING_MAGNET_TEST on intraday), then broaden cleanly
+      const primaryMatches = bundle.events.filter((e) => e.kind === kinds[0] && inBounds(e));
+      if (primaryMatches.length > 0) {
+        valid = primaryMatches;
+      } else {
+        const kindSet = new Set(kinds);
+        valid = bundle.events.filter((e) => kindSet.has(e.kind) && inBounds(e));
+      }
+
+      // Enrich structural cores by preferring events aligned with Measured Moves, Range regimes, or Master Plans
+      if (coreId === 'measured-moves' && bundle.measuredMoves.length > 0) {
+        const mmAligned = valid.filter((e) =>
+          bundle.measuredMoves.some((mm) => Math.abs(mm.confirmIdx - e.confirmIdx) <= 6),
+        );
+        if (mmAligned.length > 0) valid = mmAligned;
+      } else if (coreId === 'ranges') {
+        const rangeAligned = valid.filter((e) => {
+          const r = bundle.bars.regime[e.confirmIdx];
+          return r === 0 || r === 9;
+        });
+        if (rangeAligned.length > 0) valid = rangeAligned;
+      } else if (
+        (coreId === 'orders' || coreId === 'equation' || coreId === 'management' || coreId === 'sizing-stops') &&
+        bundle.master?.plans?.length
+      ) {
+        const planAligned = valid.filter((e) =>
+          bundle.master!.plans!.some((p) => Math.abs(p.signalIdx - e.confirmIdx) <= 3),
+        );
+        if (planAligned.length > 0) valid = planAligned;
+      }
+    }
+  }
 
   if (valid.length === 0) return null;
 

@@ -409,7 +409,7 @@ export function ChartAnnotationPopover({
                         lineHeight: 1.4,
                       }}
                     >
-                      动态移损：{card.masterPlan.trailNote}
+                      移动止损：{card.masterPlan.trailNote}
                     </div>
                   )}
                 </div>
@@ -459,7 +459,7 @@ export function ChartAnnotationPopover({
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', marginBottom: '2px', flexWrap: 'wrap' }}>
                       <span className="type-meta num-tabular" style={{ color: 'var(--ink-primary)', fontWeight: 680, fontSize: '11.5px' }}>
-                        顺势滚仓 · {card.masterPlan.addOn.price} (+{card.masterPlan.addOn.addSize}×)
+                        顺势加仓 · {card.masterPlan.addOn.price} (+{card.masterPlan.addOn.addSize}×)
                       </span>
                       <span
                         className="type-meta num-tabular"
@@ -549,7 +549,7 @@ export function ChartAnnotationPopover({
                           fontSize: '11.5px',
                         }}
                       >
-                        {card.masterPlan.exitIsDiscretionary ? '临场盘感处置' : '按计划平仓'}
+                        {card.masterPlan.exitIsDiscretionary ? '按离场规则平仓' : '按计划平仓'}
                       </span>
                       {card.masterPlan.exitBasis && (
                         <span className="type-meta" style={{ color: 'var(--ink-secondary)', fontSize: '10.5px', fontWeight: 600 }}>
@@ -571,7 +571,7 @@ export function ChartAnnotationPopover({
                     }}
                   >
                     <div className="type-meta" style={{ color: 'var(--accent)', fontWeight: 650, fontSize: '11.5px', marginBottom: '2px' }}>
-                      持仓临场心态
+                      持仓期间的判断
                     </div>
                     <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '11.5px', lineHeight: 1.42 }}>
                       {card.masterPlan.midHoldNote}

@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   EyeOff,
+  Layers,
   Sparkles,
   Target,
 } from 'lucide-react';
@@ -13,8 +14,8 @@ import { useState } from 'react';
 import type { PAEvent, PAMarketBundle, UserProgressState } from '../types/schema';
 import type { ComposedPACommentary } from '../engine/commentaryComposer';
 import { formatPrice } from '../engine/commentaryComposer';
+import type { CausalHtfContext, CausalSessionContext } from '../engine/multiTimeframe';
 import type { CausalPAFrameSnapshot } from '../engine/replayController';
-import type { IntuitionPin } from '../canvas/paChartRenderer';
 import { getProgressToNextRealm } from '../engine/progressionEngine';
 import { RichInlineText } from './RichInlineText';
 
@@ -24,13 +25,12 @@ interface MentorPanelProps {
   commentary: ComposedPACommentary;
   recentEvents: PAEvent[];
   progress: UserProgressState;
+  htfContext: CausalHtfContext | null;
+  sessionContext: CausalSessionContext | null;
+  blindMode: boolean;
   quizMaskActive: boolean;
   mobileQuizSlot?: React.ReactNode;
   isCurrentBookmarked: boolean;
-  intuitionPin: IntuitionPin | null;
-  onCastIntuitionVote: (vote: 'LONG' | 'RANGE' | 'SHORT') => void;
-  onAdvanceVerifyIntuition: () => void;
-  onClearIntuitionPin: () => void;
   onToggleBookmark: () => void;
   onJumpToBar: (barIdx: number) => void;
   onOpenUnit: (unitId: string) => void;
@@ -44,6 +44,9 @@ export function MentorPanel({
   commentary,
   recentEvents,
   progress,
+  htfContext,
+  sessionContext,
+  blindMode,
   quizMaskActive,
   mobileQuizSlot,
   isCurrentBookmarked,
@@ -54,6 +57,7 @@ export function MentorPanel({
   onOpenMastery,
 }: MentorPanelProps) {
   const [expandedAnatomy, setExpandedAnatomy] = useState(true);
+  const [expandedMtf, setExpandedMtf] = useState(true);
   const [anatomyTab, setAnatomyTab] = useState<'TRAP' | 'NEXT' | 'EQ' | 'PITFALL'>('TRAP');
 
   const realmProg = getProgressToNextRealm(progress);
@@ -65,9 +69,7 @@ export function MentorPanel({
   const fz = ms.activeFocusZone;
 
   const masterToneColor = at
-    ? at.stage === 'STALKING'
-      ? 'var(--accent)'
-      : at.stage === 'JUST_CLOSED'
+    ? at.stage === 'JUST_CLOSED'
       ? at.trade.rMult > 0.10
         ? 'var(--bull)'
         : 'var(--bear)'
@@ -90,7 +92,7 @@ export function MentorPanel({
       : 'var(--accent-soft)';
 
   return (
-    <aside className="mentor-pane" aria-label="大师实盘心法与20年交割手记">
+    <aside className="mentor-pane" aria-label="历史行情模拟与结构复盘">
       {/* Top Serene Header (Sequential Companion Mode — no jump-ahead archive tabs) */}
       <div
         style={{
@@ -115,7 +117,7 @@ export function MentorPanel({
           }}
         >
           <Sparkles size={13} color="var(--accent)" />
-          <span>大师心法 · 全程伴游</span>
+          <span>规则模拟 · 非实盘交割</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexShrink: 0 }}>
@@ -179,12 +181,116 @@ export function MentorPanel({
                 先听听你自己的第一直觉
               </div>
               <div className="type-meta" style={{ color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
-                已暂时遮住大师笔记——看完左侧结构选出你的想法后，立刻展开大师此刻的真实思考。
+                {progress.preferences.blindMode
+                  ? '盲测遮罩开启中：先观察左侧结构、20 EMA 与最近两根跟进，再关闭「盲测」对照规则解读。'
+                  : '思考推演暂停中：先完成问答选择，随后立即展开完整结构剖析。'}
               </div>
             </div>
           ) : null
         ) : (
           <div className="cinema-fade" style={{ display: 'flex', flexDirection: 'column', gap: '11px' }}>
+            {ms.cancelledPlan && (
+              <div
+                style={{
+                  padding: '8px 11px',
+                  borderRadius: '10px',
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px dashed var(--border-strong)',
+                  fontSize: '12px',
+                  color: 'var(--ink-secondary)',
+                  lineHeight: 1.55,
+                }}
+                className="type-meta num-tabular"
+              >
+                <strong style={{ color: 'var(--ink-primary)' }}>挂单已撤销 · </strong>
+                #{ms.cancelledPlan.signalIdx} 的{ms.cancelledPlan.orderStyle === 'STOP' ? '突破' : '限价'}计划（
+                {formatPrice(ms.cancelledPlan.plannedEntry, digits)}）未成交，未计入模拟交易。
+              </div>
+            )}
+            {ms.pendingPlan && (
+              <div
+                className="master-status-card"
+                style={{
+                  borderTop: `2.5px solid ${ms.pendingPlan.side > 0 ? 'var(--bull)' : 'var(--bear)'}`,
+                }}
+              >
+                <div
+                  style={{
+                    padding: '7px 12px',
+                    backgroundColor: ms.pendingPlan.side > 0 ? 'var(--bull-soft)' : 'var(--bear-soft)',
+                    borderBottom: '1px solid var(--border-hairline)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span
+                    className="type-meta"
+                    style={{
+                      color: ms.pendingPlan.side > 0 ? 'var(--bull)' : 'var(--bear)',
+                      fontWeight: 700,
+                      fontSize: '11.5px',
+                    }}
+                  >
+                    待触发挂单 · {ms.pendingPlan.setupLabel}
+                  </span>
+                  <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '11px' }}>
+                    有效至 #{ms.pendingPlan.validUntil}
+                  </span>
+                </div>
+                <div style={{ padding: '9px 12px', display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                  <div
+                    className="type-meta num-tabular"
+                    style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '6px', fontSize: '12px' }}
+                  >
+                    <div>
+                      <div style={{ color: 'var(--ink-muted)', fontSize: '11px' }}>
+                        {ms.pendingPlan.orderStyle === 'STOP' ? '突破触发' : '限价回测'}
+                      </div>
+                      <strong style={{ color: 'var(--ink-primary)' }}>{formatPrice(ms.pendingPlan.plannedEntry, digits)}</strong>
+                    </div>
+                    <div>
+                      <div style={{ color: 'var(--ink-muted)', fontSize: '11px' }}>结构止损</div>
+                      <strong style={{ color: 'var(--bear)' }}>{formatPrice(ms.pendingPlan.stopPx, digits)}</strong>
+                    </div>
+                    <div>
+                      <div style={{ color: 'var(--ink-muted)', fontSize: '11px' }}>预设目标</div>
+                      <strong style={{ color: 'var(--bull)' }}>{formatPrice(ms.pendingPlan.targetPx, digits)}</strong>
+                    </div>
+                  </div>
+                  {ms.pendingPlan.stalkNote && (
+                    <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.55 }}>
+                      {ms.pendingPlan.stalkNote}
+                    </div>
+                  )}
+                  {ms.pendingPlan.reasons && ms.pendingPlan.reasons.length > 0 && (
+                    <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                      {ms.pendingPlan.reasons.map((r, ri) => (
+                        <span
+                          key={ri}
+                          className="type-meta"
+                          style={{
+                            padding: '1px 7px',
+                            borderRadius: '99px',
+                            backgroundColor: 'var(--bg-surface)',
+                            border: '1px solid var(--border-hairline)',
+                            color: 'var(--ink-secondary)',
+                            fontSize: '11px',
+                          }}
+                        >
+                          {r}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="type-meta" style={{ color: 'var(--ink-muted)', fontSize: '11px', lineHeight: 1.45 }}>
+                    尚未成交。开盘越过计划边界时撤销，跳空触发时成交价可能不同。
+                  </div>
+                </div>
+              </div>
+            )}
             {/* 1. MASTER'S LIVE INNER MONOLOGUE CARD (Editorial Craft) */}
             <div
               className="master-status-card"
@@ -228,15 +334,31 @@ export function MentorPanel({
                     }}
                   />
                   {at
-                    ? `大师实盘 · ${at.stageLabel}`
+                    ? `模拟交易 · ${at.stageLabel}`
                     : sk
-                    ? `大师空仓 · ${sk.note.reasonTag}`
+                    ? `规则观望 · ${sk.note.reasonTag}`
                     : fz
-                    ? `大师定势 · ${fz.label}`
-                    : '大师陪看 · 静候清晰结构'}
+                    ? `背景估计 · ${fz.label}`
+                    : '读盘练习 · 静候清晰结构'}
                 </span>
 
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0, flexWrap: 'wrap' }}>
+                  {ms.concurrentOpenCount > 1 && (
+                    <span
+                      className="type-meta num-tabular"
+                      style={{
+                        padding: '1.5px 6px',
+                        borderRadius: '99px',
+                        fontSize: '10.5px',
+                        fontWeight: 650,
+                        backgroundColor: 'var(--bg-canvas)',
+                        border: '1px solid var(--bull)',
+                        color: 'var(--bull)',
+                      }}
+                    >
+                      含保本底仓 ×{ms.concurrentOpenCount}
+                    </span>
+                  )}
                   {at?.trade.tradeStyle && (
                     <span
                       className="type-meta"
@@ -272,10 +394,10 @@ export function MentorPanel({
                     >
                       {at.scaledOut
                         ? `已锁 +${at.lockedR.toFixed(2)}R · 余 ${at.positionSize}×`
-                        : `滚仓 ${at.positionSize}×`}
+                        : `加仓 ${at.positionSize}×`}
                     </span>
                   )}
-                  {at && at.stage !== 'STALKING' && (
+                  {at && (
                     <span
                       className="type-meta num-tabular"
                       style={{
@@ -305,7 +427,7 @@ export function MentorPanel({
                     ? at.trade.setupLabel
                     : sk
                     ? sk.resolved
-                      ? '按住手，躲过含糊波动'
+                      ? '回看观望的依据'
                       : '先多看一两根，不急着伸手'
                     : fz
                     ? fz.kind === 'BARBWIRE'
@@ -360,26 +482,6 @@ export function MentorPanel({
                       ))}
                     </div>
 
-                    {at.stage === 'STALKING' ? (
-                      <div
-                        className="type-meta"
-                        style={{
-                          padding: '7px 10px',
-                          borderRadius: '9px',
-                          backgroundColor: 'var(--bg-surface)',
-                          border: '1px dashed var(--border-strong)',
-                          color: 'var(--ink-secondary)',
-                          fontSize: '11.5px',
-                          lineHeight: 1.5,
-                        }}
-                      >
-                        {at.trade.orderStyle === 'WAIT_CONFIRM'
-                          ? `尚未下单 · 先观察接下来 1–2 根收盘跟进，确认有效再定入场与结构止损。`
-                          : at.trade.orderStyle === 'LIMIT'
-                          ? `限价挂单中 · 已在关键位 ${formatPrice(at.trade.entryPx, digits)} 放好${at.trade.side > 0 ? '限价买单' : '限价卖单'}，耐心等价格回踩触及，若前提破坏则撤单。`
-                          : `等待次根越过信号 K ${at.trade.side > 0 ? '高点' : '低点'} 触发 Stop 单，未触及则自动作废。`}
-                      </div>
-                    ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
                         {/* Price Strip: Entry / Stop / TP1 (when open) or Target (+ Exit when closed) */}
                         <div
@@ -407,7 +509,7 @@ export function MentorPanel({
                           </div>
                           <div>
                             <div className="type-meta" style={{ fontSize: '10px', color: 'var(--ink-muted)' }}>
-                              {at.addedOn ? '统一损' : at.scaledOut ? '保本损' : at.trailed ? '移损位' : '止损位'}
+                              {at.addedOn ? '统一止损' : at.scaledOut ? '保本止损' : at.trailed ? '移动止损' : '止损位'}
                             </div>
                             <div
                               style={{
@@ -477,7 +579,7 @@ export function MentorPanel({
                           }}
                         >
                           <div className="type-meta" style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--ink-muted)', letterSpacing: '0.02em' }}>
-                            交易计划依据（计划 vs 临场盘感）
+                            入场依据与持仓管理
                           </div>
 
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
@@ -533,7 +635,7 @@ export function MentorPanel({
                               {at.trade.stopReason ?? `初始结构止损放在 ${formatPrice(at.trade.stopPx, digits)}，未打穿前维持原判断。`}
                               {at.trailed && (
                                 <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
-                                  {' '}· 已动态移损至 {formatPrice(at.liveStopPx, digits)} 护利。
+                                  {' '}· 止损已调整至 {formatPrice(at.liveStopPx, digits)}。
                                 </span>
                               )}
                             </div>
@@ -567,7 +669,7 @@ export function MentorPanel({
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', paddingTop: '5px', borderTop: '1px dashed var(--border-hairline)' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
                                 <span className="type-meta" style={{ fontSize: '11px', fontWeight: 680, color: 'var(--accent)' }}>
-                                  顺势滚仓
+                                  顺势加仓
                                 </span>
                                 <span
                                   className="type-meta num-tabular"
@@ -580,7 +682,7 @@ export function MentorPanel({
                                     color: 'var(--accent)',
                                   }}
                                 >
-                                  {formatPrice(at.trade.addOnEvent.price, digits)} 加 {at.trade.addOnEvent.addSize}× · 统一损 {formatPrice(at.trade.addOnEvent.newStopPx, digits)}
+                                  {formatPrice(at.trade.addOnEvent.price, digits)} 加 {at.trade.addOnEvent.addSize}× · 统一止损 {formatPrice(at.trade.addOnEvent.newStopPx, digits)}
                                 </span>
                               </div>
                               <div className="type-meta" style={{ fontSize: '11.5px', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
@@ -610,7 +712,7 @@ export function MentorPanel({
                                 </span>
                               </div>
                               <div className="type-meta" style={{ fontSize: '11.5px', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-                                {at.trade.scaleOutEvent.basis}，余仓保本损移至 {formatPrice(at.trade.scaleOutEvent.newStopPx, digits)}。
+                                {at.trade.scaleOutEvent.basis}，余仓止损调整至保本位 {formatPrice(at.trade.scaleOutEvent.newStopPx, digits)}。
                               </div>
                             </div>
                           )}
@@ -632,9 +734,9 @@ export function MentorPanel({
                                   }}
                                 >
                                   {at.trade.outcome === 'PREMISE_EXIT' || at.trade.outcome === 'TIME_EXIT'
-                                    ? '临场直觉/盘感平仓'
+                                    ? '按退出条件平仓'
                                     : at.trade.outcome === 'TARGET_HIT' && at.trade.targetReacted
-                                    ? '按计划平仓 · 磁力反应兑现 ✓'
+                                    ? '按计划平仓 · 目标棒反向影线 ✓'
                                     : '按计划平仓'}
                                 </span>
                               </div>
@@ -653,7 +755,6 @@ export function MentorPanel({
                           )}
                         </div>
                       </div>
-                    )}
                   </>
                 )}
               </div>
@@ -661,7 +762,7 @@ export function MentorPanel({
               {/* Recessed Focus-Range Footer Band + 3 Live Causal Judgment Criteria */}
               {(() => {
                 const useTradeFocus =
-                  at && (at.stage === 'STALKING' || (at.stage === 'OPEN' && snap.cursorIdx - at.trade.signalIdx <= 6));
+                  at && at.stage === 'OPEN' && snap.cursorIdx - at.trade.signalIdx <= 6;
                 const activeCriteria = useTradeFocus
                   ? at.trade.focusRange.criteria
                   : fz?.criteria ?? at?.trade.focusRange.criteria;
@@ -710,6 +811,300 @@ export function MentorPanel({
               })()}
             </div>
 
+            {/* 1.5. CAUSAL MULTI-TIMEFRAME & CONTINUOUS SESSION CONTEXT */}
+            {(htfContext || sessionContext) && (
+              <div
+                style={{
+                  borderRadius: '11px',
+                  border: '1px solid var(--border-hairline)',
+                  backgroundColor: 'var(--bg-canvas)',
+                  overflow: 'hidden',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setExpandedMtf((v) => !v)}
+                  aria-expanded={expandedMtf}
+                  className="ui-interactive"
+                  style={{
+                    width: '100%',
+                    padding: '9px 13px',
+                    border: 'none',
+                    backgroundColor: 'transparent',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      className="type-meta"
+                      style={{
+                        fontSize: '11.5px',
+                        color: 'var(--ink-muted)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                      }}
+                    >
+                      <Layers size={12} color="var(--accent)" />
+                      <span>{sessionContext ? '多周期协同 · 连续交易日' : '多周期协同 · 高周期视野'}</span>
+                    </div>
+                    <div
+                      className="type-meta num-tabular"
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 620,
+                        color: 'var(--ink-primary)',
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {[
+                        htfContext ? `${htfContext.targetLabel} ${htfContext.regimeLabel} · ${htfContext.progressLabel}` : '',
+                        sessionContext
+                          ? `${blindMode ? `盲日 #${sessionContext.dayNumber}` : sessionContext.dateLabel.slice(5)} · 第${sessionContext.barInDay}根 (${sessionContext.phaseLabel})`
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ｜ ')}
+                    </div>
+                  </div>
+                  {expandedMtf ? (
+                    <ChevronUp size={15} color="var(--ink-muted)" />
+                  ) : (
+                    <ChevronDown size={15} color="var(--ink-muted)" />
+                  )}
+                </button>
+
+                {expandedMtf && (
+                  <div
+                    className="cinema-fade"
+                    style={{
+                      borderTop: '1px solid var(--border-hairline)',
+                      padding: '10px 12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    {htfContext && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                          <span
+                            className="type-meta"
+                            style={{
+                              padding: '1.5px 7px',
+                              borderRadius: '99px',
+                              fontSize: '10.5px',
+                              fontWeight: 700,
+                              backgroundColor:
+                                htfContext.htfBias > 0
+                                  ? 'var(--bull-soft)'
+                                  : htfContext.htfBias < 0
+                                  ? 'var(--bear-soft)'
+                                  : 'var(--bg-surface)',
+                              color:
+                                htfContext.htfBias > 0
+                                  ? 'var(--bull)'
+                                  : htfContext.htfBias < 0
+                                  ? 'var(--bear)'
+                                  : 'var(--ink-secondary)',
+                            }}
+                          >
+                            {htfContext.targetLabel} {htfContext.regimeLabel}
+                          </span>
+                          <span
+                            className="type-meta num-tabular"
+                            style={{
+                              padding: '1.5px 7px',
+                              borderRadius: '99px',
+                              fontSize: '10.5px',
+                              fontWeight: 650,
+                              backgroundColor: htfContext.isForming ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                              color: htfContext.isForming ? 'var(--accent)' : 'var(--ink-secondary)',
+                              border: `1px solid ${htfContext.isForming ? 'var(--accent)' : 'var(--border-hairline)'}`,
+                            }}
+                          >
+                            {htfContext.progressLabel}
+                          </span>
+                          <span
+                            className="type-meta"
+                            style={{
+                              padding: '1.5px 7px',
+                              borderRadius: '99px',
+                              fontSize: '10.5px',
+                              fontWeight: 650,
+                              backgroundColor:
+                                htfContext.alignment === 'ALIGNED_BULL'
+                                  ? 'var(--bull-soft)'
+                                  : htfContext.alignment === 'ALIGNED_BEAR'
+                                  ? 'var(--bear-soft)'
+                                  : 'var(--accent-soft)',
+                              color:
+                                htfContext.alignment === 'ALIGNED_BULL'
+                                  ? 'var(--bull)'
+                                  : htfContext.alignment === 'ALIGNED_BEAR'
+                                  ? 'var(--bear)'
+                                  : 'var(--accent)',
+                            }}
+                          >
+                            {htfContext.alignmentLabel}
+                          </span>
+                        </div>
+
+                        <div className="type-meta" style={{ color: 'var(--ink-primary)', fontSize: '12px', lineHeight: 1.55 }}>
+                          {htfContext.formingSummary}
+                        </div>
+
+                        <div
+                          className="type-meta"
+                          style={{
+                            color: 'var(--ink-secondary)',
+                            fontSize: '11.5px',
+                            lineHeight: 1.55,
+                            paddingLeft: '8px',
+                            borderLeft: '2px solid var(--accent)',
+                          }}
+                        >
+                          {htfContext.alignmentNote}
+                        </div>
+                      </div>
+                    )}
+
+                    {sessionContext && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '7px',
+                          paddingTop: htfContext ? '9px' : 0,
+                          borderTop: htfContext ? '1px dashed var(--border-hairline)' : 'none',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                          <span className="type-meta num-tabular" style={{ fontSize: '11px', fontWeight: 700, color: 'var(--ink-secondary)' }}>
+                            {blindMode ? `盲测交易日 #${sessionContext.dayNumber}` : sessionContext.dateLabel} · {sessionContext.phaseLabel} · 今日 H/L {formatPrice(sessionContext.hod, digits)} / {formatPrice(sessionContext.lod, digits)}
+                          </span>
+                          <span
+                            className="type-meta num-tabular"
+                            style={{
+                              padding: '1px 6px',
+                              borderRadius: '99px',
+                              fontSize: '10px',
+                              fontWeight: 650,
+                              backgroundColor: sessionContext.openingGapFilled ? 'var(--bg-surface)' : 'var(--accent-soft)',
+                              color: sessionContext.openingGapFilled ? 'var(--ink-muted)' : 'var(--accent)',
+                              border: '1px solid var(--border-hairline)',
+                            }}
+                          >
+                            {sessionContext.openingGapLabel} · {sessionContext.openingGapFilled ? '缺口已补' : '缺口未补'}
+                          </span>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '5px' }}>
+                          {sessionContext.magnets.map((mag) => {
+                            const magCol =
+                              mag.state === 'BROKEN'
+                                ? mag.id === 'PDH'
+                                  ? 'var(--bull)'
+                                  : 'var(--bear)'
+                                : mag.state === 'HELD_REJECT' || mag.state === 'TESTING'
+                                ? 'var(--accent)'
+                                : 'var(--ink-muted)';
+                            return (
+                              <div key={mag.id} className="mtf-magnet-chip num-tabular">
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+                                  <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--ink-muted)' }}>{mag.label}</span>
+                                  <span style={{ fontSize: '10px', color: 'var(--ink-secondary)' }}>
+                                    {mag.distAtr >= 0 ? '+' : ''}
+                                    {mag.distAtr.toFixed(1)}A
+                                  </span>
+                                </div>
+                                <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                                  {formatPrice(mag.price, digits)}
+                                </div>
+                                <div style={{ fontSize: '10px', fontWeight: 600, color: magCol }}>
+                                  {mag.stateLabel}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <div className="type-meta" style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--ink-muted)' }}>
+                            今日开盘至今决策轨迹（点击跳转当时盘面）
+                          </div>
+                          {sessionContext.orderTimeline.length === 0 ? (
+                            <div className="type-meta" style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>
+                              今日开盘至今暂无挂单或交易触发，先跟踪开盘磁力位反应。
+                            </div>
+                          ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                              {sessionContext.orderTimeline.slice(-6).map((ev) => {
+                                const badgeCol =
+                                  ev.kind === 'CANCELLED' || ev.kind === 'SKIPPED'
+                                    ? 'var(--ink-muted)'
+                                    : ev.kind === 'PREMISE_EXIT' || ev.kind === 'PENDING'
+                                    ? 'var(--accent)'
+                                    : ev.rMult !== undefined
+                                    ? ev.rMult >= 0
+                                      ? 'var(--bull)'
+                                      : 'var(--bear)'
+                                    : ev.side > 0
+                                    ? 'var(--bull)'
+                                    : 'var(--bear)';
+                                return (
+                                  <button
+                                    key={ev.key}
+                                    type="button"
+                                    onClick={() => onJumpToBar(ev.barIdx)}
+                                    className="mtf-timeline-row ui-interactive"
+                                  >
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                                      <span className="type-meta num-tabular" style={{ fontSize: '11px', fontWeight: 650, color: 'var(--ink-primary)' }}>
+                                        #{ev.barIdx} · {ev.label}
+                                      </span>
+                                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                                        {ev.isFlip && (
+                                          <span
+                                            className="type-meta"
+                                            style={{
+                                              padding: '0 5px',
+                                              borderRadius: '99px',
+                                              fontSize: '9.5px',
+                                              fontWeight: 700,
+                                              backgroundColor: 'var(--accent-soft)',
+                                              color: 'var(--accent)',
+                                            }}
+                                          >
+                                            改口反手
+                                          </span>
+                                        )}
+                                        <span className="type-meta num-tabular" style={{ fontSize: '10.5px', fontWeight: 700, color: badgeCol }}>
+                                          {ev.badge}
+                                        </span>
+                                      </span>
+                                    </div>
+                                    <span className="type-meta" style={{ fontSize: '10.5px', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                                      {ev.detail}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* 2. AL BROOKS FIRST-PRINCIPLES ANATOMY (Expanded by Default!) */}
             <div
               style={{
@@ -738,7 +1133,7 @@ export function MentorPanel({
               >
                 <div style={{ minWidth: 0 }}>
                   <div className="type-meta" style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}>
-                    Al Brooks 第一性原理解剖
+                    价格行为 · 规则解读
                   </div>
                   <div
                     className="type-meta"
@@ -792,9 +1187,9 @@ export function MentorPanel({
                   >
                     {(
                       [
-                        ['TRAP', '谁被套了'],
+                        ['TRAP', '套牢与证据'],
                         ['NEXT', '下K盯啥'],
-                        ['EQ', '概率方程'],
+                        ['EQ', '概率与样本'],
                         ['PITFALL', '防踩坑'],
                       ] as const
                     ).map(([tabId, label]) => (
@@ -819,9 +1214,28 @@ export function MentorPanel({
                     ))}
                   </div>
                   <div className="type-meta" style={{ padding: '10px 13px', color: 'var(--ink-secondary)', lineHeight: 1.66 }}>
-                    {anatomyTab === 'TRAP' && <RichInlineText text={commentary.whoIsTrapped ?? commentary.leadParagraph} />}
+                    {anatomyTab === 'TRAP' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        {commentary.whoIsTrapped && <RichInlineText text={commentary.whoIsTrapped} />}
+                        {commentary.evidence && (
+                          <div style={{ color: 'var(--ink-muted)', fontSize: '11.5px', paddingTop: commentary.whoIsTrapped ? '5px' : 0, borderTop: commentary.whoIsTrapped ? '1px dashed var(--border-hairline)' : 'none' }}>
+                            <RichInlineText text={commentary.evidence} />
+                          </div>
+                        )}
+                        {!commentary.whoIsTrapped && !commentary.evidence && <RichInlineText text={commentary.leadParagraph} />}
+                      </div>
+                    )}
                     {anatomyTab === 'NEXT' && <RichInlineText text={commentary.nextBarWatch ?? commentary.keyRule} />}
-                    {anatomyTab === 'EQ' && <RichInlineText text={commentary.probabilityNote ?? commentary.keyRule} />}
+                    {anatomyTab === 'EQ' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <RichInlineText text={commentary.probabilityNote ?? '当前没有近期确认的形态可供对照。'} />
+                        {commentary.empiricalSampleNote && (
+                          <div style={{ color: 'var(--ink-muted)', fontSize: '11.5px', paddingTop: '5px', borderTop: '1px dashed var(--border-hairline)' }}>
+                            <RichInlineText text={commentary.empiricalSampleNote} />
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {anatomyTab === 'PITFALL' && <RichInlineText text={commentary.commonPitfall ?? '先看左侧背景，再看单根 K 线。'} />}
                   </div>
                   <div

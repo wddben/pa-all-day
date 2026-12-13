@@ -5,6 +5,7 @@ export interface PAEventScript {
   title: string;
   coreId: string;
   bookRef: string;
+  chapterId: string;
   keyRule: string;
   ictBridge?: string;
   commonPitfall: string;
@@ -43,7 +44,7 @@ export const REGIME_META: Record<
     tone: 'bull',
     keyRule: '紧通道是高周期上的突破：只做顺势买点（H1/H2、均线回调），严禁逆势空。',
     lead: '价格稳定维持在上升 EMA20 上方且极少触破，回调浅而短暂。多头正以极高纪律掌控节奏。',
-    deep: 'Al Brooks 反复强调：紧密多头通道在更高周期上就是一根连续大阳线。在没有出现有力跌破趋势线和强空头反转 K 之前，80% 的做空尝试最终只变成多头的回调买点。',
+    deep: 'Al Brooks 反复强调：紧密多头通道在更高周期上就是一根连续大阳线。在没有出现有力跌破趋势线和强空头反转 K 之前，先把下跌当成回调假设，再找足以否定该假设的证据。',
     coreId: 'channels',
   },
   1: {
@@ -59,18 +60,18 @@ export const REGIME_META: Record<
     name: '震荡区间 (Trading Range)',
     short: '震荡区间',
     tone: 'neutral',
-    keyRule: '80% 的区间突破会失败：低买高卖剥头皮，绝不在区间上下沿追强突破 K。',
+    keyRule: '区间多空势均力敌，多数边缘突破尝试最终回归或演化为更宽区间：观察边界外能否连续强收，先算到中点与对侧的空间，切忌在边缘追单。',
     lead: '价格反复穿越平缓的 EMA20，上下影线拉锯重叠。多空双方在当前公允价值带附近势均力敌。',
-    deep: '在震荡区间里，越是看起来像“要起飞”的大阳线（贴近区间顶部），越容易成为多头陷阱；越像“要崩盘”的大阴线（贴近区间底部），越容易迅速被拉回。学会辨认区间，就能避开新手 70% 的无谓磨损。',
+    deep: '在震荡区间里，越是看起来像“要起飞”的大阳线（贴近区间顶部），越容易成为多头陷阱；越像“要崩盘”的大阴线（贴近区间底部），越容易迅速被拉回。先估到下一道边界的距离再决定是否参与，就能避开大量无谓磨损。',
     coreId: 'ranges',
   },
   9: {
     name: '紧密区间 / 铁丝网 (Tight TR · Barbwire)',
     short: '铁丝网停手',
     tone: 'accent',
-    keyRule: '紧密区间压过图上一切理由：任一方向突破胜率最多 55%，停手观望是唯一正期望动作。',
+    keyRule: '铁丝网是 Brooks 最高警示停手信号：窄幅嵌套、可用空间狭窄，扣掉成本后顺逆皆易失分。默认空仓观望，直到强实体彻底脱离边界并获得同向跟进。',
     lead: 'K 线振幅极窄、实体萎缩、十字星与影线彼此嵌套，盘面进入 Brooks 最警示的「铁丝网 / 紧密震荡区间」。',
-    deep: '电脑程序与做市商在此区域内来回扫止损。任何用止损单追突破的操作都会面临极差赔率与高频假动作。成熟交易者的肌肉记忆是：一眼认出铁丝网，把手从鼠标上拿开，等真正有力的突破与跟进走出来再说。',
+    deep: '反复越过相邻高低点会让机械追单两次扫损。与其在窄区里赌第一下方向，不如等一根显著强实体收在边界外，再以跟进验证真伪。',
     coreId: 'triangles',
   },
   [-1]: {
@@ -86,9 +87,9 @@ export const REGIME_META: Record<
     name: '紧密空头通道 (Tight Bear Channel)',
     short: '紧空通道',
     tone: 'bear',
-    keyRule: '紧空通道里严禁接飞刀：每一次看起来像底部的反弹，80% 都只是更好的做空机会。',
+    keyRule: '紧空通道是高周期上的单边破位：只做顺势空点（L1/L2、均线受阻），在见到有力破趋势线与二次测试前绝不轻易抄底。',
     lead: '价格持续压制在向下倾斜的 EMA20 下方，反弹无力且迅速被压回。空头掌握绝对主动权。',
-    deep: '紧密空头通道在高周期上就是单边大阴线。此时任何“跌这么多了该反弹吧”的直觉都是危险错觉；在没有强力向上破趋势线并走出二次底部测试前，始终把反弹当成空头旗形看待。',
+    deep: '紧密空头通道在高周期上就是单边大阴线。在出现有力向上破趋势线、强多头实体夺回控制权以及二次底部测试前，始终先按空头旗形（反弹假设受阻）推演，再对照反例校准。',
     coreId: 'channels',
   },
   [-3]: {
@@ -105,6 +106,7 @@ export const REGIME_META: Record<
 export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
   STRONG_TREND_BAR: {
     kind: 'STRONG_TREND_BAR',
+    chapterId: 'v1-02',
     title: '强趋势 K 线 (Strong Trend Bar)',
     coreId: 'strength',
     bookRef: '卷一·识K 第 02 篇 · 趋势 K 线、十字星与收盘权',
@@ -133,11 +135,12 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   REVERSAL_BAR: {
     kind: 'REVERSAL_BAR',
+    chapterId: 'v1-04',
     title: '反转 K 线解剖 (Reversal Bar)',
     coreId: 'signal-bars',
     bookRef: '卷一·识K 第 04 篇 · 反转 K 线五维解剖',
     keyRule: '顺势回调容错高，看收盘与次根触发即可；逆势摸顶抄底必须满足“有势可反 + 关键极值/均线 + 清晰拒斥影线 + 破趋势线二次确认”。',
-    commonPitfall: '看见一根漂亮长影线就逆着紧通道直接重仓反转——没有背景支撑的反转 K 80% 会失败。',
+    commonPitfall: '看见一根漂亮长影线就逆着紧通道直接重仓反转——在通道中，单根影线并不能确认反转。',
     variants: [
       {
         headline: (_ev, dir) => `关键位置出现${dir}头反转信号 K 线`,
@@ -145,7 +148,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
           `在经历一段反向推进后，本根在关键极值或均线带拉出清晰拒斥影线并转收${dir}方有利端——点开图表标签可查看实时五维解剖体检。`,
         deep: (_ev, dir) => [
           'Brooks 反转 K 的本质不是记蜡烛图日文名字，而是看透明的五个盘面证据：前面有没有趋势可反转？是否触及关键极值或均线？影线是否体现明显拒斥？收盘是否站稳有利端？与前 K 重叠高不高？',
-          `如果是顺着 Always In ${dir}方向的回调末端出现它，胜率极高；如果是逆着强趋势出现的第一次反转 K，把它当成“逆势方第一次露面”，耐心等破趋势线后的二次确认。`,
+          `如果是顺着 Always In ${dir}方向的回调末端出现它，先检查顺势跟进；如果是逆着强趋势出现的第一次反转 K，把它当成“逆势方第一次露面”，耐心等破趋势线后的二次确认。`,
         ],
       },
       {
@@ -161,6 +164,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   TWO_BAR_REVERSAL: {
     kind: 'TWO_BAR_REVERSAL',
+    chapterId: 'v1-05',
     title: '两根 K 线反转 (2-Bar Reversal)',
     coreId: 'signal-bars',
     bookRef: '卷一·识K 第 05 篇 · 两根 K 线反转与分形视角',
@@ -181,6 +185,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   II_IOI_MODE: {
     kind: 'II_IOI_MODE',
+    chapterId: 'v1-06',
     title: 'ii / ioi 突破模式 (Breakout Mode)',
     coreId: 'signal-bars',
     bookRef: '卷一·识K 第 06 篇 · 内包 K 线、ii 与 ioi',
@@ -192,7 +197,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
         lead: () =>
           '连续内包 K 线把波动压缩到极窄区间，市场正在多空分界线上屏住呼吸，随时向某一侧释放能量。',
         deep: () => [
-          'ii（连续两根内包）与 ioi（内-外-内）之所以受 Brooks 推崇，是因为它的信号 K 振幅很小、前提止损极紧。',
+          'ii（连续两根内包）与 ioi（内-外-内）之所以受 Brooks 推崇，是因为它的信号 K 振幅很小、按信号 K 线设置的止损距离较短。',
           '但止损紧的代价是假突破多：在强趋势中段，顺势突破 ii 往往开启下一段；在趋势运行至中后段、远离均线的末端，ii 常常成为最后旗形（Final Flag），突破后反而把追单者套在极值。',
         ],
       },
@@ -201,6 +206,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   OUTSIDE_BAR: {
     kind: 'OUTSIDE_BAR',
+    chapterId: 'v1-07',
     title: '外包 K 线 (Outside Bar)',
     coreId: 'strength',
     bookRef: '卷一·识K 第 07 篇 · 外包 K 线与风险失控警报',
@@ -220,6 +226,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   ALWAYS_IN_FLIP: {
     kind: 'ALWAYS_IN_FLIP',
+    chapterId: 'v2-03',
     title: 'Always In 方向翻转',
     coreId: 'always-in',
     bookRef: '卷二·辨势 第 12、13 篇 · Always In 方向与翻转门槛',
@@ -239,7 +246,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
       {
         headline: (_ev, dir) => `控盘天平倒向${dir}方（Always In 确认）`,
         lead: (_ev, dir) =>
-          `决定性的收盘表现让场外机构达成共识——此刻站在${dir}方一侧的期望值已明显优于对手盘。`,
+          `规则判断当前方向偏${dir}。有方向偏好时，仍要评估入场位置、失败代价与剩余空间。`,
         deep: () => [
           '注意区分“单根意外大 K”与“持续跟进”：Always In 刚翻转时，第一波止损可能较宽，耐心观察紧接着的 1–3 根是否守住突破点不深回，就能判断这波主推能走多远。',
         ],
@@ -249,6 +256,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   SPIKE_LAUNCH: {
     kind: 'SPIKE_LAUNCH',
+    chapterId: 'v2-05',
     title: '趋势脉冲启动 (Spike Launch)',
     coreId: 'spike-channel',
     bookRef: '卷二·辨势 第 15 篇 · 脉冲与通道（Spike & Channel）',
@@ -269,6 +277,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   MICRO_CHANNEL_BREAK: {
     kind: 'MICRO_CHANNEL_BREAK',
+    chapterId: 'v2-06',
     title: '微型通道首次被破 (Micro Channel First Break)',
     coreId: 'channels',
     bookRef: '卷二·辨势 第 16 篇 · 紧密通道与微型通道',
@@ -289,6 +298,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   TIGHT_TR_BARBWIRE: {
     kind: 'TIGHT_TR_BARBWIRE',
+    chapterId: 'v2-09',
     title: '紧密震荡区间 / 铁丝网 (Tight TR · Barbwire)',
     coreId: 'triangles',
     bookRef: '卷二·辨势 第 19 篇 · 紧密区间与铁丝网停手红牌',
@@ -309,6 +319,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   H1_L1_PB: {
     kind: 'H1_L1_PB',
+    chapterId: 'v3-02',
     title: 'H1 / L1 首次顺势回调计数',
     coreId: 'bar-count',
     bookRef: '卷三·数浪 第 22 篇 · K 线计数语言 H1/H2 与 L1/L2',
@@ -328,10 +339,11 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   H2_L2_PB: {
     kind: 'H2_L2_PB',
+    chapterId: 'v3-03',
     title: 'H2 / L2 两段式黄金回调',
     coreId: 'pullbacks',
     bookRef: '卷三·数浪 第 23 篇 · 顺势均线 H2/L2 与区间边缘陷阱',
-    keyRule: '强趋势中回调贴近 EMA20 的 H2 / L2，是全书最经典的高胜率顺势接力位置。',
+    keyRule: '顺主势且贴近倾斜 EMA20 的 H2/L2 是经典两段波段引擎：同时检查均线位置、回调深度与到前极值的剩余空间。',
     commonPitfall: '忽视所处位置：若在震荡区间顶部出现 H2（或在区间底部出现 L2），往往反成第二段陷阱！',
     variants: [
       {
@@ -356,6 +368,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   TWENTY_GAP_BARS: {
     kind: 'TWENTY_GAP_BARS',
+    chapterId: 'v3-06',
     title: '20 根均线缺口首次触碰 (20GB)',
     coreId: 'ema',
     bookRef: '卷三·数浪 第 26 篇 · 20 根均线缺口（20GB）',
@@ -365,9 +378,9 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
       {
         headline: (ev) => `20GB 里程碑：连续 ${ev.count ?? 20}K 离均线后首次回踩 EMA20`,
         lead: (ev, dir) =>
-          `价格已连续 ${ev.count ?? 20} 根未触及 20 均线，这是极强单边趋势的明证。此刻首次回到 EMA20，大量错过前段行情的机构正排队等待接力${dir}方。`,
+          `价格已连续 ${ev.count ?? 20} 根未触及 20 均线，这是极强单边趋势的明证。此刻首次回到 EMA20，观察${dir}方能否再次取得跟进。`,
         deep: () => [
-          '20GB（Twenty Gap Bars）是 Al Brooks 统计规律中最容易建立肌肉记忆的形态之一：能够连续 20 根悬在均线一侧的趋势，背后的机构买盘/卖盘绝不会一次就全部离场。',
+          '连续约 20 根不碰 EMA20 是极强控盘的表现。首次回靠均线时，踏空顺势盘与获利回吐常在此交会，需要观察均线斜率与高潮背景。',
           '首次碰均线后，等一根顺势收盘的信号 K 线，至少预期价格回测原趋势极值；若测试极值时无力再创新高/低，再切换至 MTR 反转剧本。',
         ],
       },
@@ -376,6 +389,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   EMA_GAP_BAR: {
     kind: 'EMA_GAP_BAR',
+    chapterId: 'v3-07',
     title: '第一根均线缺口 K 线 (MAG · Moving Average Gap Bar)',
     coreId: 'ema',
     bookRef: '卷三·数浪 第 27 篇 · 第一根均线缺口 K（MAG）',
@@ -396,19 +410,20 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   BREAKOUT_FT_OK: {
     kind: 'BREAKOUT_FT_OK',
+    chapterId: 'v3-08',
     title: '有效突破 + 强势跟进 (Breakout & Follow-Through)',
     coreId: 'breakouts',
     bookRef: '卷三·数浪 第 28 篇 · 真突破、跟进 K 与突破回调',
-    keyRule: '突破 K 线本身只给一半答案，紧接着的强势跟进 K 线才把突破成功概率推高到 60% 以上。',
-    commonPitfall: '只盯着突破那一根却不看下一根跟进——孤立的一根大 K 线在实测中几乎没有统计优势。',
+    keyRule: '突破 K 线本身只给一半答案，紧接着的强势跟进 K 线才把有效突破的概率显著抬升。',
+    commonPitfall: '脱离位置只看两根大实体：若已处于多推高潮末端，看似极强的跟进也可能转化为衰竭终点。',
     variants: [
       {
         headline: (_ev, dir) => `${dir}方突破获得强力跟进确认 ✓`,
         lead: (_ev, dir) =>
-          `突破近 20 根极值后，本根继续以${dir}方实体顺势推进并收在更优位置，彻底坐实突破有效，打破“80% 突破失败”魔咒。`,
+          `突破近 20 根极值后，本根继续以${dir}方实体顺势推进并收在更优位置，给出清晰跟进证据，下一步看首次回测能否守住边界。`,
         deep: () => [
-          '大量真实历史样本检验显示：脱离背景孤立看一根大 K 线，后续胜率接近抛硬币；但当“强突破 K + 强跟进 K + 缺口不回补”三者叠加，顺势惯性才会显著抬升。',
-          '此时被套的对侧资金开始止损认输，后续回调往往很浅，适合顺势寻找测量缺口与等距运动目标。',
+          '连续两根顺势强势收盘意味着追单资金与被套盘开始共振，但仍需比较止损距离与到下一道阻力的盈利空间。',
+          '若后续回调守住突破点未关闭缺口，通常可顺势寻找测量缺口与等距运动目标。',
         ],
       },
     ],
@@ -416,6 +431,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   BREAKOUT_FT_WEAK: {
     kind: 'BREAKOUT_FT_WEAK',
+    chapterId: 'v3-08',
     title: '突破跟进差警告 (Weak Follow-Through)',
     coreId: 'breakouts',
     bookRef: '卷三·数浪 第 28 篇 · 跟进乏力与假突破预警',
@@ -435,6 +451,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   MEASURING_GAP: {
     kind: 'MEASURING_GAP',
+    chapterId: 'v3-09',
     title: '微型测量缺口 (Micro Measuring Gap)',
     coreId: 'gaps',
     bookRef: '卷三·数浪 第 29 篇 · 缺口的深层含义 / 卷五第 44 篇',
@@ -445,10 +462,10 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
       {
         headline: (_ev, dir) => `${dir}头微型测量缺口显现（动能失衡带）`,
         lead: (_ev, dir) =>
-          `强${dir}位移 K 线前后两根影线完全不重叠，留出清晰的未回补缺口——说明机构急于成交，根本不给对手盘回调机会。`,
+          `强${dir}位移 K 线前后两根影线完全不重叠，留出清晰的未回补缺口——再看后续回调是否进入这段区间。`,
         deep: () => [
           '缺口是 Brooks 体系中连接趋势强度与目标测算的桥梁：只要后续回调没有完全关闭这个缺口，它就持续证明强趋势在控盘，且常充当等距运动（Measured Move）的中点锚。',
-          '切换到 ICT 视角，这块空白带正是 FVG（Fair Value Gap）。看穿这层等价关系后，你就真正打通了 PA 与 ICT 的底层任督二脉。',
+          'ICT 的 FVG 也检查三根 K 线是否重叠。测量缺口还要求结合它在整段走势中的位置。',
         ],
       },
     ],
@@ -456,11 +473,12 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   FAILED_BREAKOUT_TRAP: {
     kind: 'FAILED_BREAKOUT_TRAP',
+    chapterId: 'v4-05',
     title: '失败突破 / 被套陷阱 (Failed Breakout Trap)',
     coreId: 'traps',
     bookRef: '卷四·猎反 第 35 篇 · 失败突破与被套交易者',
-    keyRule: '认出谁被套了，站到被套者的对面：假破极值后迅速反吞，追单者的止损单就是反向走势的燃料。',
-    ictBridge: 'ICT 称之为「扫流动性（Liquidity Sweep / Turtle Soup）」。两家对“止损在哪里”高度一致，实测证明收回收盘价携带关键信息。',
+    keyRule: '认出谁被套了，站到被套者的对面：假破极值后迅速反吞，追单者的止损单往往成为反向走势燃料。',
+    ictBridge: 'ICT 的扫流动性收回（BSL/SSL Sweep）与 Brooks 失败突破共享同一结构窗口——关键都在「刺破后强势收回到边界内侧」，而非主观猜测挂单。',
     commonPitfall: '仅凭一根上影线刺破就立刻反手——务必看清是否出现有力反收与吞没，否则可能演变成突破回调继续顺势。',
     variants: [
       {
@@ -468,8 +486,8 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
         lead: (_ev, dir) =>
           `刚刺破近 20 根极值诱入一批追突破资金，本根立刻强势收回破位线内并反向吞没前 K，推动市场转向${dir}方。`,
         deep: () => [
-          '市场里最可靠的动量来源，往往不是“大家突然看好”，而是“一群刚进场的人发现自己错了、被迫市价砍仓”。',
-          '当突破失败并迅速反抽时，原本在极值外追单的交易者会集中触发保护止损，他们的平仓单会推着价格直奔区间中点乃至另一侧边缘。',
+          '市场里最常见的动量来源之一，是一群刚追破位的人发现自己错了、在相反方向被迫集中平仓。',
+          '在震荡区间与宽通道边缘，刺破后迅速收回极值内的结构，常推着价格回归区间中点甚至测试另一侧边界。',
         ],
       },
     ],
@@ -477,11 +495,12 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   DOUBLE_TOP_BOTTOM: {
     kind: 'DOUBLE_TOP_BOTTOM',
+    chapterId: 'v4-07',
     title: '双顶 / 双底结构 (Double Top / Bottom)',
     coreId: 'flags',
     bookRef: '卷四·猎反 第 37 篇 · 双顶与双底的左侧语境',
     keyRule: '市场两次尝试失败常会转向另一边：顺大势时叫双底/双顶旗形，趋势末端破线后叫反转底座。',
-    ictBridge: 'ICT 视之为「相对等高点（EQH）/ 等低点（EQL）流动性池」。本站实测显示等高点并不比普通摆动点更常被扫（63–68% vs 69%），仍以收盘与背景为准。',
+    ictBridge: 'ICT 用相对等高或等低描述水平接近的极值，是否发生有效突破仍要看收盘与跟进。',
     commonPitfall: '死板要求两个高点/低点精确到同一分钱——Brooks 强调现实中绝大多数双顶底都是高低微差的“广义双顶底”。',
     variants: [
       {
@@ -497,11 +516,12 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   WEDGE_THREE_PUSH: {
     kind: 'WEDGE_THREE_PUSH',
+    chapterId: 'v4-08',
     title: '楔形 / 三推反转形态 (Wedge · Three Pushes)',
     coreId: 'wedges',
     bookRef: '卷四·猎反 第 38 篇 · 楔形与三推衰竭',
-    keyRule: '三推且动能递减 = 楔形：顺大势是楔形旗形，趋势末段预期至少两段反向修正，第一目标是楔形起点！',
-    ictBridge: 'ICT 第 5 集直接称之为「三推扫流动性（Three Drives / Three Little Indians）」，与 Brooks 楔形完全等价，连第一目标（楔形底部 = 8:30 前摆动低点）都严丝合缝！',
+    keyRule: '三次推进后比较每段振幅与斜率：若动能收敛并在第三推收出清晰反转信号，常指向楔形起点与两段修正；顺势旗形与趋势末端背景不同。',
+    ictBridge: 'ICT 的三推（Three Drives）与 Brooks 楔形常标到相同极值；两套体系对触发和目标的定义仍需分开检验。',
     commonPitfall: '忽视「楔形失败」：如果第三推不仅没反转，反而以强趋势 K 线向上/下加速突破，往往会走出等于楔形高度的等距加速。',
     variants: [
       {
@@ -518,6 +538,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   CLIMAX_EXHAUSTION: {
     kind: 'CLIMAX_EXHAUSTION',
+    chapterId: 'v4-09',
     title: '高潮与衰竭警告 (Climax & Exhaustion)',
     coreId: 'climax',
     bookRef: '卷四·猎反 第 39 篇 · 高潮反转与连续抛物线高潮',
@@ -538,6 +559,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   TRENDLINE_BREAK: {
     kind: 'TRENDLINE_BREAK',
+    chapterId: 'v4-01',
     title: '趋势线有效突破 (Trendline Break)',
     coreId: 'lines',
     bookRef: '卷四·猎反 第 31 篇 · 趋势线、通道线与过冲警告',
@@ -558,19 +580,20 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   MTR_SETUP: {
     kind: 'MTR_SETUP',
+    chapterId: 'v4-10',
     title: '主要趋势反转 (MTR · Major Trend Reversal)',
     coreId: 'reversals',
     bookRef: '卷四·猎反 第 40 篇 · 主要趋势反转（MTR）双重投票',
-    keyRule: 'MTR = 破趋势线（第一票）+ 原趋势回测极值失败（第二票）；胜率约 40%，但必须配 ≥ 2R 波段目标。',
-    commonPitfall: '做 MTR 却只拿 0.5R 剥头皮就跑——40% 胜率配小目标会让交易者方程变成负期望！',
+    keyRule: '先有趋势线有效破位，再有回测旧极值遇阻失败——双重投票构成「主要趋势反转（MTR）」候选；若原趋势重获强势跟进则作废。',
+    commonPitfall: '拿 0.5R 剥头皮的心态去做 MTR：若平均赚 0.5R、亏 1R，扣除成本需要极高胜率才打平，而 MTR 靠 ≥2R 波段空间才合算。',
     variants: [
       {
         headline: (ev, dir) => `${ev.shortLabel}：两次投票集齐，${dir}方反转窗口`,
         lead: () =>
           '先有趋势线突破证明逆势实力，随后原趋势再次测试旧极值遇阻（形成更低高/更高低或双顶底）——这就是 Al Brooks 体系最经典的「主要趋势反转（MTR）」。',
         deep: () => [
-          '牢记 MTR 的概率分布：约 40% 走出可观的反向波段，40% 演变为震荡区间，20% 原趋势死灰复燃。',
-          '所以你对 MTR 的心理预期必须冷静：被止损是常态（不要怀疑体系），但只要守住前提止损并拿住 ≥ 2R 的反向波段，单次成功就能覆盖两次试错成本。',
+          'Brooks 经典三条路径预期：反转形成至少两段波段、转入更宽震荡区间，或者原趋势重新接力——三者概率结构决定了必须以结构转折跟踪，而非死猜一步到位。',
+          '若按平均赚 2R、亏 1R 管理波段，一赢两亏在无成本下即可打平；正期望的关键在于目标前留足空间，不把反转结构提前做碎。',
         ],
       },
     ],
@@ -578,20 +601,21 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   ICT_LIQUIDITY_SWEEP: {
     kind: 'ICT_LIQUIDITY_SWEEP',
+    chapterId: 'v5-02',
     title: 'ICT 扫流动性 ↔ Brooks 失败突破',
     coreId: 'traps',
     bookRef: '卷五·透视 第 42、43 篇 · 流动性扫荡实证对照',
-    keyRule: '实证结论（A 类）：扫流动性 = 失败突破；收盘收回比收盘突破失败率高 7–12%，但光凭扫一下机械反手无统计优势！',
-    ictBridge: 'ICT 叫扫 BSL/SSL 流动性，Brooks 叫波段极值失败突破——同一张图、同一批止损单、两种叙事语言。',
+    keyRule: '价格越过前高或前低后收回，观察能否继续收在原区间内。仅凭影线无法识别止损单。',
+    ictBridge: '扫过极值后收回可以和失败突破对照。未观察到的挂单分布只能是假设。',
     commonPitfall: '迷信“扫流动性必然反转”而直接挂限价接飞刀。扫流动性只是「背景」，还需强位移/反转 K/二次测试确认！',
     variants: [
       {
         headline: (ev) => `${ev.shortLabel}（双语对照）`,
         lead: () =>
-          '盘中影线刺破近期已确认摆动极值触发外侧止损，随后收盘重新收回极值内侧——ICT 称为扫流动性，Brooks 称为失败突破。',
+          '盘中价格越过已经确认的波段极值，收盘回到内侧。把它当作一次突破失败的候选。',
         deep: () => [
-          '对标普、纳指与主流外汇数百个交易日的实证检验显示：第一次越过关键高低点时，「收回收盘」比「突破收盘」当天回归区间的概率高出 7–12 个百分点，这印证了 Brooks 强调收盘确认的价值。',
-          '但同时实测也祛了魅：单凭扫流动性无脑反向做，期望值在 −0.23R 到 +0.16R 徘徊。把它当作高价值「背景雷达」，耐心等待紧接着的位移（MSS）或强反转 K 线！',
+          '记录越界后的第一根收盘，再看下一根是否守住这个方向。比较收回与未收回的案例。',
+          '继续观察有没有反向位移、强反转 K 线或二次测试。先算到最近边界的空间。',
         ],
       },
     ],
@@ -599,10 +623,11 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   ICT_FVG_RETEST: {
     kind: 'ICT_FVG_RETEST',
+    chapterId: 'v5-04',
     title: 'ICT FVG 回踩 ↔ Brooks 缺口首次回调测试',
     coreId: 'gaps',
     bookRef: '卷五·透视 第 44 篇 · FVG 与 Brooks 测量缺口祛魅',
-    keyRule: '实证结论：任意未重叠中点同日回碰率本就 ~80%，FVG 的真正价值来自“强位移背景 + 守住外沿不破”。',
+    keyRule: '先检查三根 K 线的几何缺口，再检查位移力度、回测收盘和后续跟进。',
     ictBridge: 'ICT 的 FVG 回踩入场 ≈ Brooks 强突破后的第一次回调测试微型测量缺口。',
     commonPitfall: '把图表上随便一个微弱震荡里的小 FVG 都画出来当支撑阻力——没有强位移的 FVG 只是随机噪音。',
     variants: [
@@ -611,8 +636,8 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
         lead: (_ev, dir) =>
           `价格回踩此前强位移留下的未回补 FVG 失衡区并收出${dir}方拒绝表现，验证缺口支撑/阻力依然有效。`,
         deep: () => [
-          '我们在 ict-03 的随机对照实验发现：15:00 前形成的 FVG 同日被碰概率约 85%，而随机任意一根离开后的 K 线中点被碰概率也高达 80%。',
-          '因此“价格回到 FVG”本身并不神秘——真正值得关注的是**伴随大实体位移（Displacement）产生的测量缺口**，当回踩守住外沿并走出顺势信号 K 时，Brooks 与 ICT 罕见地指向同一个入场区！',
+          '检验缺口回测是否特殊时，要和同一时段、相近波动和距离下的普通价位比较。',
+          '单看回碰次数容易混淆波动大小和形态效应。分开记录触及、守住及后续走出的距离。',
         ],
       },
     ],
@@ -620,11 +645,12 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   ICT_MSS_DISPLACEMENT: {
     kind: 'ICT_MSS_DISPLACEMENT',
+    chapterId: 'v5-05',
     title: 'ICT 位移 + MSS ↔ Brooks 强反转破波段点',
     coreId: 'reversals',
-    bookRef: '卷五·透视 第 45 篇 · 位移与 MSS 等价 Always In 翻转',
+    bookRef: '卷五·透视 第 45 篇 · 位移、MSS 与 Always In 翻转',
     keyRule: '“大象掉进儿童泳池”才叫有效位移：疲软的小 K 线刺破不算结构转变，必须看实体的决定性收盘突破。',
-    ictBridge: 'ICT 的 Displacement + MSS（Market Structure Shift）= Brooks 的强趋势 K 线破波段点并推动 Always In 翻转。',
+    ictBridge: '位移突破和 Always In 翻转可能同根出现，前者描述局部破位，后者还要结合背景。',
     commonPitfall: '在小周期把每一次微弱结构破位都当成大级别反转，忘了 ICT 自己也强调日内 MSS 多半只代表次要一段。',
     variants: [
       {
@@ -641,6 +667,7 @@ export const PA_EVENT_SCRIPTS: Record<PAEventKind, PAEventScript> = {
 
   OPENING_MAGNET_TEST: {
     kind: 'OPENING_MAGNET_TEST',
+    chapterId: 'v6-07',
     title: '前日高低点磁力位测试 (PDH / PDL Magnet)',
     coreId: 'opening',
     bookRef: '卷六·方程 第 57 篇 · 开盘第一小时与昨日高低点磁力位',

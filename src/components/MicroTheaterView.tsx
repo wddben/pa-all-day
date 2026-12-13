@@ -70,7 +70,6 @@ export function MicroTheaterView({
   // Refs for glitch-free 60fps streaming & smooth glides
   const playheadRef = useRef<number>(18);
   const glideCancelRef = useRef<(() => void) | null>(null);
-  const bypassCheckpointRef = useRef<boolean>(false);
   const lastClosedBarRef = useRef<number>(18);
 
   useEffect(() => {
@@ -96,6 +95,7 @@ export function MicroTheaterView({
   const decisionBar =
     active && decisionActIdx >= 0 ? active.acts[decisionActIdx].endBar : undefined;
 
+  const limit = cpPicked === null ? decisionBar : undefined;
   const cancelGlide = useCallback(() => {
     if (glideCancelRef.current) {
       glideCancelRef.current();
@@ -110,7 +110,6 @@ export function MicroTheaterView({
     const startPos = active.acts[0]?.endBar ?? Math.min(18, active.bars.length);
     playheadRef.current = startPos;
     lastClosedBarRef.current = Math.floor(startPos);
-    bypassCheckpointRef.current = false;
     setPlayhead(startPos);
     setCpPicked(null);
     setIsPlaying(false);
@@ -122,7 +121,7 @@ export function MicroTheaterView({
       if (!active) return;
       cancelGlide();
       setIsPlaying(false);
-      const clamped = Math.max(4, Math.min(active.bars.length, targetBar));
+      const clamped = Math.max(4, Math.min(limit ?? active.bars.length, targetBar));
       const from = playheadRef.current;
       const dist = clamped - from;
       if (Math.abs(dist) < 0.08) {
@@ -151,39 +150,48 @@ export function MicroTheaterView({
       raf = requestAnimationFrame(tick);
       glideCancelRef.current = () => cancelAnimationFrame(raf);
     },
-    [active, cancelGlide],
+    [active, cancelGlide, limit],
   );
 
-  // Derive active Act index smoothly & strictly spoiler-free before decisionBar
-  const actIdx = useMemo(() => {
-    if (!active || active.acts.length === 0) return 0;
-    const acts = active.acts;
-    if (playhead <= acts[0].endBar + 0.04) return 0;
-    if (decisionActIdx >= 0 && decisionBar !== undefined) {
-      if (playhead < decisionBar - 0.03) {
-        return Math.max(0, decisionActIdx - 1);
+  const acts = active?.acts ?? [];
+  const nextIdxRaw = acts.findIndex((a) => playhead <= a.endBar + 0.001);
+  const nextIdx = nextIdxRaw >= 0 ? nextIdxRaw : Math.max(0, acts.length - 1);
+  const act = acts[nextIdx];
+  const atMilestone = Boolean(act && playhead >= act.endBar - 0.001);
+  const displayActIdx = atMilestone ? nextIdx : Math.max(0, nextIdx - 1);
+  // A chapter's text and annotations describe its last close. During playback,
+  // keep the last completed commentary until the next close is observable.
+  const previous = nextIdx > 0 ? acts[nextIdx - 1] : undefined;
+  const curAct = atMilestone
+    ? act
+    : previous?.checkpoint && act
+    ? {
+        ...act,
+        marks: previous.marks,
+        title: '观察决定之后的跟进',
+        narration: '接下来的收盘支持刚才的判断吗？这一幕结束后再统计价格变化。',
+        keyInsight: '观察越界收盘能否连续出现。',
       }
-      if (playhead <= decisionBar + 0.06) {
-        return decisionActIdx;
-      }
-      for (let i = decisionActIdx + 1; i < acts.length; i++) {
-        if (playhead <= acts[i].endBar + 0.06) return i;
-      }
-      return acts.length - 1;
-    }
-    for (let i = 0; i < acts.length; i++) {
-      if (playhead <= acts[i].endBar + 0.06) return i;
-    }
-    return acts.length - 1;
-  }, [active, playhead, decisionActIdx, decisionBar]);
-
-  const curAct = active ? active.acts[actIdx] ?? active.acts[0] : null;
-  const hasCheckpoint = Boolean(curAct?.checkpoint);
+    : previous ??
+      (act && {
+        ...act,
+        marks: [],
+        checkpoint: undefined,
+        title: '观察左侧行情',
+        narration: '比较收盘位置，注意价格与均线的距离。',
+        keyInsight: '本幕收盘后显示参考线。',
+      });
+  const hasCheckpoint = Boolean(curAct?.checkpoint && atMilestone);
+  const prevTargetIdx = atMilestone ? Math.max(0, displayActIdx - 1) : Math.max(0, nextIdx - 1);
+  const nextTargetIdx = atMilestone ? Math.min(acts.length - 1, displayActIdx + 1) : nextIdx;
+  const prevDisabled = atMilestone ? displayActIdx <= 0 : playhead <= (acts[0]?.endBar ?? 0);
+  const playLocked = limit !== undefined && playhead >= limit;
+  const nextDisabled = (atMilestone && displayActIdx >= acts.length - 1) || playLocked;
 
   // Mark episode completed upon reaching the finale act
   useEffect(() => {
     if (!active) return;
-    if (playhead >= active.bars.length - 0.15) {
+    if (playhead >= active.bars.length) {
       onCompleteTheater(active.id, active.coreId);
     }
   }, [active, playhead, onCompleteTheater]);
@@ -220,7 +228,6 @@ export function MicroTheaterView({
       if (
         decisionBar !== undefined &&
         cpPicked === null &&
-        !bypassCheckpointRef.current &&
         cur < decisionBar &&
         decisionBar - cur < 0.75
       ) {
@@ -246,8 +253,6 @@ export function MicroTheaterView({
       if (
         decisionBar !== undefined &&
         cpPicked === null &&
-        !bypassCheckpointRef.current &&
-        cur < decisionBar - 0.001 &&
         next >= decisionBar
       ) {
         playheadRef.current = decisionBar;
@@ -285,36 +290,28 @@ export function MicroTheaterView({
       return;
     }
     cancelGlide();
-    if (playheadRef.current >= active.bars.length - 0.08) {
+    if (playheadRef.current >= active.bars.length) {
       // Smooth full replay starting right before Act 1 finishes
       const replayStart = Math.max(6, (active.acts[0]?.endBar ?? 14) - 8);
       playheadRef.current = replayStart;
       lastClosedBarRef.current = Math.floor(replayStart);
-      bypassCheckpointRef.current = false;
       setCpPicked(null);
       setPlayhead(replayStart);
       setIsPlaying(true);
       return;
     }
-    // If paused right at Decision checkpoint and user clicks Play directly, allow smooth continuation
-    if (
-      decisionBar !== undefined &&
-      Math.abs(playheadRef.current - decisionBar) <= 0.12 &&
-      cpPicked === null
-    ) {
-      bypassCheckpointRef.current = true;
-    }
+    if (decisionBar !== undefined && playheadRef.current >= decisionBar && cpPicked === null) return;
     setIsPlaying(true);
   }, [active, isPlaying, cancelGlide, decisionBar, cpPicked]);
 
   const pickCheckpoint = useCallback(
     (optIdx: number) => {
-      if (!curAct?.checkpoint || cpPicked !== null) return;
+      if (!hasCheckpoint || !curAct?.checkpoint || cpPicked !== null) return;
       setCpPicked(optIdx);
       if (optIdx === curAct.checkpoint.correctIdx) soundEngine.playCorrect();
       else soundEngine.playTick();
     },
-    [curAct, cpPicked],
+    [curAct, cpPicked, hasCheckpoint],
   );
 
   // Silent keyboard shortcuts (← / → / Space / 1-3 for checkpoint)
@@ -322,13 +319,17 @@ export function MicroTheaterView({
     const onKey = (e: KeyboardEvent) => {
       if (!active || !curAct) return;
       if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLSelectElement ||
-        e.target instanceof HTMLTextAreaElement
+        e.target instanceof HTMLTextAreaElement ||
+        (typeof document !== 'undefined' && document.querySelector('[role="dialog"][aria-modal="true"]'))
       ) {
         return;
       }
-      if (curAct.checkpoint && cpPicked === null && ['1', '2', '3'].includes(e.key)) {
+      if (hasCheckpoint && curAct.checkpoint && cpPicked === null && ['1', '2', '3'].includes(e.key)) {
         const opt = Number(e.key) - 1;
         if (opt < curAct.checkpoint.options.length) {
           e.preventDefault();
@@ -338,12 +339,16 @@ export function MicroTheaterView({
       }
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        const nextAct = active.acts[Math.min(active.acts.length - 1, actIdx + 1)];
-        if (nextAct) glideToBar(nextAct.endBar);
+        if (!nextDisabled) {
+          const nextAct = acts[nextTargetIdx];
+          if (nextAct) glideToBar(nextAct.endBar);
+        }
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        const prevAct = active.acts[Math.max(0, actIdx - 1)];
-        if (prevAct) glideToBar(prevAct.endBar);
+        if (!prevDisabled) {
+          const prevAct = acts[prevTargetIdx];
+          if (prevAct) glideToBar(prevAct.endBar);
+        }
       } else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         handleTogglePlay();
@@ -351,7 +356,7 @@ export function MicroTheaterView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, curAct, actIdx, cpPicked, pickCheckpoint, glideToBar, handleTogglePlay]);
+  }, [active, acts, curAct, nextDisabled, nextTargetIdx, prevDisabled, prevTargetIdx, hasCheckpoint, cpPicked, pickCheckpoint, glideToBar, handleTogglePlay]);
 
   if (!active || !curAct) {
     return (
@@ -364,7 +369,7 @@ export function MicroTheaterView({
   const completedSet = new Set(progress.completedKChartIds);
   const completedCount = theaters.filter((t) => completedSet.has(t.id)).length;
   const isAtOrBeforeDecision = decisionBar !== undefined && playhead <= decisionBar + 0.06;
-  const isAtEnd = playhead >= active.bars.length - 0.08;
+  const isAtEnd = playhead >= active.bars.length;
   const minScrub = 4;
   const maxScrub = active.bars.length;
   const scrubPct = Math.max(0, Math.min(100, ((playhead - minScrub) / Math.max(1, maxScrub - minScrub)) * 100));
@@ -637,7 +642,7 @@ export function MicroTheaterView({
               onChange={(e) => {
                 cancelGlide();
                 setIsPlaying(false);
-                const val = Number(e.target.value);
+                const val = Math.min(limit ?? maxScrub, Number(e.target.value));
                 playheadRef.current = val;
                 lastClosedBarRef.current = Math.floor(val);
                 setPlayhead(val);
@@ -673,8 +678,8 @@ export function MicroTheaterView({
             {/* 5 Act Pills */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
               {active.acts.map((act, i) => {
-                const isCur = i === actIdx;
-                const isPast = i < actIdx;
+                const isCur = i === displayActIdx;
+                const isPast = i < displayActIdx;
                 const isCp = Boolean(act.checkpoint);
                 return (
                   <button
@@ -737,9 +742,9 @@ export function MicroTheaterView({
 
               <button
                 type="button"
-                disabled={actIdx <= 0}
+                disabled={prevDisabled}
                 onClick={() => {
-                  const prevAct = active.acts[Math.max(0, actIdx - 1)];
+                  const prevAct = acts[prevTargetIdx];
                   if (prevAct) glideToBar(prevAct.endBar);
                 }}
                 aria-label="上一幕"
@@ -750,12 +755,12 @@ export function MicroTheaterView({
                   borderRadius: '8px',
                   border: '1px solid var(--border-hairline)',
                   backgroundColor: 'var(--bg-canvas)',
-                  color: actIdx <= 0 ? 'var(--ink-muted)' : 'var(--ink-primary)',
+                  color: prevDisabled ? 'var(--ink-muted)' : 'var(--ink-primary)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  cursor: actIdx <= 0 ? 'not-allowed' : 'pointer',
-                  opacity: actIdx <= 0 ? 0.45 : 1,
+                  cursor: prevDisabled ? 'not-allowed' : 'pointer',
+                  opacity: prevDisabled ? 0.45 : 1,
                 }}
               >
                 <ChevronLeft size={15} />
@@ -764,30 +769,33 @@ export function MicroTheaterView({
               <button
                 type="button"
                 onClick={handleTogglePlay}
+                disabled={playLocked}
+                aria-label={playLocked ? '实盘剧场等待选择' : isPlaying ? '实盘剧场暂停' : isAtEnd ? '实盘剧场重播' : '实盘剧场流畅播放'}
                 className="ui-interactive type-meta"
                 style={{
                   height: '32px',
                   padding: '0 14px',
                   borderRadius: '8px',
-                  border: 'none',
-                  backgroundColor: isPlaying ? 'var(--accent)' : 'var(--bull)',
-                  color: '#FFFFFF',
+                  border: playLocked ? '1px solid var(--border-hairline)' : 'none',
+                  backgroundColor: playLocked ? 'var(--seg-track-bg)' : isPlaying ? 'var(--accent)' : 'var(--bull)',
+                  color: playLocked ? 'var(--ink-muted)' : '#FFFFFF',
                   fontWeight: 650,
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '5px',
-                  cursor: 'pointer',
+                  cursor: playLocked ? 'not-allowed' : 'pointer',
+                  opacity: playLocked ? 0.65 : 1,
                 }}
               >
                 {isPlaying ? <Pause size={13} /> : isAtEnd ? <RotateCcw size={13} /> : <Play size={13} />}
-                {isPlaying ? '暂停' : isAtEnd ? '重播' : '流畅播放'}
+                {playLocked ? '等待选择' : isPlaying ? '暂停' : isAtEnd ? '重播' : '流畅播放'}
               </button>
 
               <button
                 type="button"
-                disabled={actIdx >= active.acts.length - 1}
+                disabled={nextDisabled}
                 onClick={() => {
-                  const nextAct = active.acts[Math.min(active.acts.length - 1, actIdx + 1)];
+                  const nextAct = acts[nextTargetIdx];
                   if (nextAct) glideToBar(nextAct.endBar);
                 }}
                 aria-label="下一幕"
@@ -798,12 +806,12 @@ export function MicroTheaterView({
                   borderRadius: '8px',
                   border: '1px solid var(--border-strong)',
                   backgroundColor: 'var(--bg-canvas)',
-                  color: actIdx >= active.acts.length - 1 ? 'var(--ink-muted)' : 'var(--ink-primary)',
+                  color: nextDisabled ? 'var(--ink-muted)' : 'var(--ink-primary)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  cursor: actIdx >= active.acts.length - 1 ? 'not-allowed' : 'pointer',
-                  opacity: actIdx >= active.acts.length - 1 ? 0.45 : 1,
+                  cursor: nextDisabled ? 'not-allowed' : 'pointer',
+                  opacity: nextDisabled ? 0.45 : 1,
                 }}
               >
                 <ChevronRight size={15} />
@@ -814,7 +822,7 @@ export function MicroTheaterView({
 
         {/* Clean Breathing Storyboard Card + Freeze-Frame Checkpoint */}
         <div
-          key={`${active.id}_card_${actIdx}`}
+          key={`${active.id}_card_${displayActIdx}`}
           className="cinema-fade"
           style={{
             flexShrink: 0,
@@ -844,7 +852,7 @@ export function MicroTheaterView({
           </p>
 
           {/* Interactive Freeze-Frame Decision Checkpoint */}
-          {curAct.checkpoint && (
+          {hasCheckpoint && curAct.checkpoint && (
             <div
               style={{
                 marginTop: '3px',
@@ -859,7 +867,9 @@ export function MicroTheaterView({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--accent)', fontWeight: 700 }} className="type-meta">
                 <Sparkles size={14} />
-                <span>定格抉择</span>
+                <span>{cpPicked === -1 ? '已跳过 · 只看复盘' : '定格抉择'}</span>
+                {cpPicked === null && <button type="button" className="ui-interactive" style={{ marginLeft: 'auto', color: 'var(--ink-secondary)' }}
+                  onClick={() => { setCpPicked(-1); setIsPlaying(true); }}>跳过 · 只看复盘 →</button>}
               </div>
               <div className="type-body" style={{ fontWeight: 650, color: 'var(--ink-primary)', fontSize: '14px', lineHeight: 1.55 }}>
                 {curAct.checkpoint.prompt}
@@ -934,12 +944,11 @@ export function MicroTheaterView({
                   <div className="type-meta" style={{ color: 'var(--ink-primary)', lineHeight: 1.62 }}>
                     {curAct.checkpoint.feedback}
                   </div>
-                  {actIdx < active.acts.length - 1 && (
+                  {displayActIdx < active.acts.length - 1 && (
                     <div>
                       <button
                         type="button"
                         onClick={() => {
-                          bypassCheckpointRef.current = true;
                           setIsPlaying(true);
                         }}
                         className="ui-interactive type-meta"
@@ -957,7 +966,7 @@ export function MicroTheaterView({
                         }}
                       >
                         <Play size={13} />
-                        流式揭晓后续实盘 →
+                        回放后续行情 →
                       </button>
                     </div>
                   )}
@@ -985,7 +994,7 @@ export function MicroTheaterView({
               <strong style={{ color: 'var(--ink-primary)' }}>盘感要点：</strong>
               {curAct.keyInsight}
             </span>
-            {actIdx >= active.acts.length - 1 && onJumpToDojo && (
+            {atMilestone && displayActIdx >= active.acts.length - 1 && onJumpToDojo && (
               <button
                 type="button"
                 onClick={() => onJumpToDojo(active.coreId)}

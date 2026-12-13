@@ -34,6 +34,7 @@ interface VaultLibraryViewProps {
   progress: UserProgressState;
   initialUnitId?: string | null;
   initialCoreId?: string | null;
+  initialGlossaryRequest?: { term: string; tick: number } | null;
   onMarkUnitRead: (chapterId: string) => void;
   onRecordQuiz: (quizId: string, coreId: string, isCorrect: boolean) => void;
   onLaunchTheater: (episodeId: string) => void;
@@ -56,6 +57,7 @@ export function VaultLibraryView({
   progress,
   initialUnitId,
   initialCoreId,
+  initialGlossaryRequest,
   onMarkUnitRead,
   onRecordQuiz,
   onLaunchTheater,
@@ -82,8 +84,19 @@ export function VaultLibraryView({
       setSelectedVol(hit.volume);
       setSelectedChapterId(hit.id);
       setNavTab('VOLUMES');
+      setSearchQuery('');
     }
   }, [initialUnitId, curriculum]);
+
+  // Sync deep-link to PA/ICT glossary term from CommandPalette
+  useEffect(() => {
+    if (!initialGlossaryRequest) return;
+    setNavTab('GLOSSARY');
+    setSearchQuery(initialGlossaryRequest.term);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setMobileIndexOpen(true);
+    }
+  }, [initialGlossaryRequest]);
 
   // Sync deep-link to specific core capability
   useEffect(() => {
@@ -665,7 +678,7 @@ export function VaultLibraryView({
               }}
             >
               <div className="type-meta" style={{ color: 'var(--accent)', fontWeight: 700, marginBottom: '4px' }}>
-                本篇核心锚点
+                本篇要点
               </div>
               <div className="type-body" style={{ color: 'var(--ink-primary)', lineHeight: 1.75 }}>
                 <RichInlineText text={loadedChapter.coreAnchor} />
@@ -769,7 +782,8 @@ export function VaultLibraryView({
                         }}
                       >
                         <strong style={{ color: 'var(--ink-primary)' }}>逐段读图：</strong>
-                        <RichInlineText text={sec.figure.walkthrough} />
+                        {isPlayed ? <RichInlineText text={sec.figure.walkthrough} />
+                          : '先找左侧的趋势、区间边界和最近的跟进。记下会让你改变判断的价位，再播放后续。'}
                       </figcaption>
                     </figure>
                   )}

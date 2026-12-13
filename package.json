@@ -3,26 +3,34 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "PA All Day — Al Brooks 价格行为（含 ICT 实证对照）跨端肌肉记忆影院与交互式读图道场",
+  "description": "PA All Day — 基于历史行情的价格行为读图训练与规则模拟",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/copy_public.mjs",
+    "data:classic": "python -X utf8 scripts/rebuild_classic.py --write",
+    "test": "node scripts/check_training.mjs && node scripts/check_contrasts.mjs && python -X utf8 scripts/rebuild_classic.py && python -X utf8 scripts/eval_brooks_engine.py --verify-saved && python -X utf8 scripts/audit_curriculum.py --strict --check",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
-    "data:markets": "python scripts/build_pa_markets.py",
-    "data:vault": "python scripts/build_pa_vault.py",
-    "data:all": "python scripts/build_pa_markets.py && python scripts/build_pa_vault.py"
+    "data:markets": "npm run data:classic",
+    "data:lessons": "python -X utf8 scripts/rebuild_lessons.py --write && python -X utf8 scripts/audit_curriculum.py --strict",
+    "data:all": "npm run data:classic && npm run data:lessons"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
+  "overrides": {
+    "workbox-build": {
+      "glob": "14.0.6"
+    }
+  },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.7",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.5.0",
+    "esbuild": "^0.25.12",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",

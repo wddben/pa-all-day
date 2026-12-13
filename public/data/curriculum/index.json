@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-08T18:54:59Z",
+  "generatedAt": "2026-12-13T14:39:03Z",
   "totalChapters": 60,
-  "totalChars": 226424,
+  "totalChars": 229928,
   "volumes": [
     {
       "id": "vol1",
@@ -963,7 +963,7 @@
       "order": 55,
       "realm": 6,
       "title": "交易管理与动态止损：从前提有效到前提失效的冷静离场",
-      "subtitle": "入场只完成了一半工作，真正拉开长期曲线差距的是持仓后的移损节奏与重进纪律",
+      "subtitle": "入场只完成了一半工作，真正拉开长期曲线差距的是持仓后调整止损的时机与再次入场的纪律",
       "coreIds": [
         "management"
       ],

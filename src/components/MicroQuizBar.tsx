@@ -271,7 +271,7 @@ export function MicroQuizBar({ prompt, autoRevealSec, onResolve, onContinue }: M
                   color: isAligned ? 'var(--bull)' : 'var(--accent)',
                 }}
               >
-                {isAligned ? '与大师思路同频' : timedOut ? '大师此刻的视角' : '留住你的直觉 · 看看大师怎么想'}
+                {isAligned ? '与规则参考一致' : timedOut ? '规则参考' : '与规则视角不同 · 对照依据'}
               </span>
             </div>
             <button

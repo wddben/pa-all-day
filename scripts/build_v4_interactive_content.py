@@ -27,43 +27,15 @@ MARKETS_DIR = os.path.join(ROOT, "public", "data", "markets")
 CURRICULUM_DIR = os.path.join(ROOT, "public", "data", "curriculum")
 V4_DIR = os.path.join(ROOT, "public", "data", "v4")
 
-# Map coreId -> canonical Original Six-Volume chapterId & Chinese name
-CORE_META: dict[str, tuple[str, str, int]] = {
-    "strength": ("v1-02", "K线强弱与紧迫感", 1),
-    "signal-bars": ("v1-04", "信号与反转K线", 1),
-    "always-in": ("v2-01", "Always In 方向锚定", 2),
-    "spike-channel": ("v2-05", "脉冲与通道周期", 2),
-    "channels": ("v2-06", "紧通道与宽通道", 2),
-    "ranges": ("v2-08", "震荡区间与铁丝网", 2),
-    "bar-counting": ("v3-01", "H1/H2 与 L1/L2 计数", 3),
-    "ema": ("v3-06", "20 EMA 与均线缺口", 3),
-    "breakouts": ("v3-08", "突破与跟进检验", 3),
-    "gaps": ("v3-09", "测量缺口与失衡", 3),
-    "traps": ("v4-02", "假突破与双边陷阱", 4),
-    "tests": ("v4-03", "双顶双底与二次测试", 4),
-    "wedges": ("v4-04", "三推楔形反转", 4),
-    "climax": ("v4-06", "买卖高潮与衰竭", 4),
-    "lines": ("v4-07", "趋势线与通道线", 4),
-    "reversals": ("v4-08", "主要趋势反转 (MTR)", 4),
-    "measured-moves": ("v4-10", "等距运动 (MM)", 4),
-    "magnets": ("v4-09", "磁力位与真空测试", 4),
-    "ict-liquidity": ("v5-02", "ICT 流动性扫荡对照", 5),
-    "ict-fvg": ("v5-04", "ICT FVG 与测量缺口", 5),
-    "ict-mss": ("v5-05", "ICT 位移与结构突破", 5),
-    "opening": ("v6-08", "开盘与昨日高低磁力", 6),
-    "equation": ("v6-01", "交易者方程与期望", 6),
-    "discipline": ("v6-09", "顺势纪律与背景筛选", 6),
-}
-
 EVENT_CHAPTER_MAP: dict[str, tuple[str, str, int]] = {
     "STRONG_TREND_BAR": ("v1-02", "强趋势 K 线", 1),
     "REVERSAL_BAR": ("v1-04", "反转 K 线解剖", 1),
     "TWO_BAR_REVERSAL": ("v1-05", "双 K 反转结构", 1),
     "II_IOI_MODE": ("v1-06", "ii / ioi 突破模式", 1),
     "OUTSIDE_BAR": ("v1-07", "外包 K 线双边博弈", 1),
-    "ALWAYS_IN_FLIP": ("v2-01", "Always In 方向翻转", 2),
+    "ALWAYS_IN_FLIP": ("v2-03", "Always In 方向翻转", 2),
     "SPIKE_LAUNCH": ("v2-05", "脉冲爆发阶段", 2),
-    "MICRO_CHANNEL_BREAK": ("v2-07", "微型通道首次破位", 2),
+    "MICRO_CHANNEL_BREAK": ("v2-06", "微型通道首次破位", 2),
     "TIGHT_TR_BARBWIRE": ("v2-09", "紧密区间与铁丝网", 2),
     "H1_L1_PB": ("v3-02", "H1 / L1 一段浅回调", 3),
     "H2_L2_PB": ("v3-03", "H2 / L2 经典二段回调", 3),
@@ -72,50 +44,51 @@ EVENT_CHAPTER_MAP: dict[str, tuple[str, str, int]] = {
     "BREAKOUT_FT_OK": ("v3-08", "强突破与良好跟进", 3),
     "BREAKOUT_FT_WEAK": ("v3-08", "突破后缺乏跟进", 3),
     "MEASURING_GAP": ("v3-09", "Brooks 测量缺口", 3),
-    "FAILED_BREAKOUT_TRAP": ("v4-02", "假突破与套牢陷阱", 4),
-    "DOUBLE_TOP_BOTTOM": ("v4-03", "双顶 / 双底二次测试", 4),
-    "WEDGE_THREE_PUSH": ("v4-04", "三推楔形结构", 4),
-    "CLIMAX_EXHAUSTION": ("v4-06", "高潮加速与衰竭", 4),
-    "TRENDLINE_BREAK": ("v4-07", "趋势线破位信号", 4),
-    "MTR_SETUP": ("v4-08", "主要趋势反转 (MTR)", 4),
-    "ICT_LIQUIDITY_SWEEP": ("v5-02", "扫损流动性 = 假突破", 5),
+    "FAILED_BREAKOUT_TRAP": ("v4-05", "假突破与套牢陷阱", 4),
+    "DOUBLE_TOP_BOTTOM": ("v4-07", "双顶 / 双底二次测试", 4),
+    "WEDGE_THREE_PUSH": ("v4-08", "三推楔形结构", 4),
+    "CLIMAX_EXHAUSTION": ("v4-09", "高潮加速与衰竭", 4),
+    "TRENDLINE_BREAK": ("v4-01", "趋势线破位信号", 4),
+    "MTR_SETUP": ("v4-10", "主要趋势反转 (MTR)", 4),
+    "ICT_LIQUIDITY_SWEEP": ("v5-02", "扫过前高或前低后收回", 5),
     "ICT_FVG_RETEST": ("v5-04", "ICT FVG 失衡回测", 5),
     "ICT_MSS_DISPLACEMENT": ("v5-05", "ICT 位移与结构转变", 5),
-    "OPENING_MAGNET_TEST": ("v6-08", "昨日高低点磁力测试", 6),
+    "OPENING_MAGNET_TEST": ("v6-07", "昨日高低点磁力测试", 6),
 }
 
-# Mapping from Original Six-Volume chapter coreIds -> best real-market event kinds for inline liveChart
-CORE_TO_EVENTS: dict[str, list[str]] = {
-    "strength": ["STRONG_TREND_BAR", "SPIKE_LAUNCH"],
-    "signal-bars": ["REVERSAL_BAR", "TWO_BAR_REVERSAL", "II_IOI_MODE"],
-    "always-in": ["ALWAYS_IN_FLIP", "SPIKE_LAUNCH"],
-    "spike-channel": ["SPIKE_LAUNCH", "MICRO_CHANNEL_BREAK"],
-    "channels": ["MICRO_CHANNEL_BREAK", "TRENDLINE_BREAK", "H2_L2_PB"],
-    "ranges": ["TIGHT_TR_BARBWIRE", "FAILED_BREAKOUT_TRAP"],
-    "bar-counting": ["H2_L2_PB", "H1_L1_PB"],
-    "ema": ["TWENTY_GAP_BARS", "EMA_GAP_BAR", "H2_L2_PB"],
-    "breakouts": ["BREAKOUT_FT_OK", "BREAKOUT_FT_WEAK", "STRONG_TREND_BAR"],
-    "gaps": ["MEASURING_GAP", "ICT_FVG_RETEST"],
-    "traps": ["FAILED_BREAKOUT_TRAP", "BREAKOUT_FT_WEAK", "OUTSIDE_BAR"],
-    "tests": ["DOUBLE_TOP_BOTTOM", "MTR_SETUP"],
-    "wedges": ["WEDGE_THREE_PUSH", "CLIMAX_EXHAUSTION"],
-    "climax": ["CLIMAX_EXHAUSTION", "TWO_BAR_REVERSAL"],
-    "lines": ["TRENDLINE_BREAK", "MICRO_CHANNEL_BREAK"],
-    "reversals": ["MTR_SETUP", "DOUBLE_TOP_BOTTOM", "TWO_BAR_REVERSAL"],
-    "measured-moves": ["MEASURING_GAP", "SPIKE_LAUNCH"],
-    "magnets": ["OPENING_MAGNET_TEST", "DOUBLE_TOP_BOTTOM"],
-    "opening": ["OPENING_MAGNET_TEST", "FAILED_BREAKOUT_TRAP"],
-    "sessions": ["OPENING_MAGNET_TEST", "ICT_LIQUIDITY_SWEEP"],
-    "orders": ["H2_L2_PB", "FAILED_BREAKOUT_TRAP", "REVERSAL_BAR"],
-    "equation": ["BREAKOUT_FT_OK", "MTR_SETUP", "H2_L2_PB"],
-    "direction-odds": ["ALWAYS_IN_FLIP", "BREAKOUT_FT_OK", "TIGHT_TR_BARBWIRE"],
-    "day-types": ["SPIKE_LAUNCH", "TIGHT_TR_BARBWIRE", "OPENING_MAGNET_TEST"],
-    "scalp-swing": ["SPIKE_LAUNCH", "MEASURING_GAP", "TIGHT_TR_BARBWIRE"],
-    "scaling": ["H2_L2_PB", "DOUBLE_TOP_BOTTOM", "REVERSAL_BAR"],
-    "sizing-stops": ["OUTSIDE_BAR", "CLIMAX_EXHAUSTION", "MTR_SETUP"],
-    "management": ["BREAKOUT_FT_WEAK", "TWENTY_GAP_BARS", "MTR_SETUP"],
-    "discipline": ["TIGHT_TR_BARBWIRE", "FAILED_BREAKOUT_TRAP", "REVERSAL_BAR"],
-    "timeframes": ["TWENTY_GAP_BARS", "ALWAYS_IN_FLIP", "MTR_SETUP"],
+# An illustration is a case to discuss. Many chapters have no dedicated detector.
+CHAPTER_EVENTS = {
+    "v1-01": ["STRONG_TREND_BAR", "SPIKE_LAUNCH"],
+    "v1-02": ["STRONG_TREND_BAR"], "v1-03": ["REVERSAL_BAR", "OUTSIDE_BAR"],
+    "v1-04": ["REVERSAL_BAR"], "v1-05": ["TWO_BAR_REVERSAL"],
+    "v1-06": ["II_IOI_MODE"], "v1-07": ["OUTSIDE_BAR"],
+    "v1-08": ["BREAKOUT_FT_OK", "BREAKOUT_FT_WEAK"],
+    "v1-09": ["REVERSAL_BAR", "TWO_BAR_REVERSAL"], "v1-10": ["SPIKE_LAUNCH", "STRONG_TREND_BAR"],
+    "v2-01": ["ALWAYS_IN_FLIP", "TIGHT_TR_BARBWIRE"], "v2-02": ["ALWAYS_IN_FLIP"],
+    "v2-03": ["ALWAYS_IN_FLIP", "BREAKOUT_FT_OK"], "v2-04": ["SPIKE_LAUNCH", "MICRO_CHANNEL_BREAK"],
+    "v2-05": ["SPIKE_LAUNCH"], "v2-06": ["MICRO_CHANNEL_BREAK"],
+    "v2-07": ["TRENDLINE_BREAK", "H2_L2_PB"], "v2-08": ["FAILED_BREAKOUT_TRAP", "TIGHT_TR_BARBWIRE"],
+    "v2-09": ["TIGHT_TR_BARBWIRE"], "v2-10": ["II_IOI_MODE", "OUTSIDE_BAR"],
+    "v3-01": ["H1_L1_PB", "H2_L2_PB"], "v3-02": ["H1_L1_PB", "H2_L2_PB"],
+    "v3-03": ["H2_L2_PB"], "v3-04": ["WEDGE_THREE_PUSH", "H2_L2_PB"],
+    "v3-05": ["TWENTY_GAP_BARS", "EMA_GAP_BAR"], "v3-06": ["TWENTY_GAP_BARS"],
+    "v3-07": ["EMA_GAP_BAR"], "v3-08": ["BREAKOUT_FT_OK", "BREAKOUT_FT_WEAK"],
+    "v3-09": ["MEASURING_GAP"], "v3-10": ["BREAKOUT_FT_OK", "ALWAYS_IN_FLIP"],
+    "v4-01": ["TRENDLINE_BREAK"], "v4-02": ["DOUBLE_TOP_BOTTOM", "OPENING_MAGNET_TEST"],
+    "v4-03": ["MEASURING_GAP", "SPIKE_LAUNCH"], "v4-04": ["CLIMAX_EXHAUSTION", "OPENING_MAGNET_TEST"],
+    "v4-05": ["FAILED_BREAKOUT_TRAP"], "v4-06": ["FAILED_BREAKOUT_TRAP", "BREAKOUT_FT_WEAK"],
+    "v4-07": ["DOUBLE_TOP_BOTTOM"], "v4-08": ["WEDGE_THREE_PUSH"],
+    "v4-09": ["CLIMAX_EXHAUSTION"], "v4-10": ["MTR_SETUP"],
+    "v5-01": ["ICT_LIQUIDITY_SWEEP", "FAILED_BREAKOUT_TRAP"], "v5-02": ["ICT_LIQUIDITY_SWEEP"],
+    "v5-03": ["ICT_LIQUIDITY_SWEEP"], "v5-04": ["ICT_FVG_RETEST", "MEASURING_GAP"],
+    "v5-05": ["ICT_MSS_DISPLACEMENT", "ALWAYS_IN_FLIP"], "v5-06": ["H2_L2_PB", "SPIKE_LAUNCH"],
+    "v5-07": ["OPENING_MAGNET_TEST", "ICT_LIQUIDITY_SWEEP"], "v5-08": ["WEDGE_THREE_PUSH", "ICT_LIQUIDITY_SWEEP"],
+    "v5-09": ["TWENTY_GAP_BARS", "ALWAYS_IN_FLIP"], "v5-10": ["ICT_FVG_RETEST", "ICT_LIQUIDITY_SWEEP"],
+    "v6-01": ["BREAKOUT_FT_OK", "BREAKOUT_FT_WEAK"], "v6-02": ["SPIKE_LAUNCH", "TIGHT_TR_BARBWIRE"],
+    "v6-03": ["H2_L2_PB", "FAILED_BREAKOUT_TRAP"], "v6-04": ["OUTSIDE_BAR", "CLIMAX_EXHAUSTION"],
+    "v6-05": ["BREAKOUT_FT_WEAK", "TWENTY_GAP_BARS"], "v6-06": ["H2_L2_PB", "DOUBLE_TOP_BOTTOM"],
+    "v6-07": ["OPENING_MAGNET_TEST"], "v6-08": ["OPENING_MAGNET_TEST", "SPIKE_LAUNCH"],
+    "v6-09": ["TIGHT_TR_BARBWIRE", "OUTSIDE_BAR"], "v6-10": ["TIGHT_TR_BARBWIRE", "FAILED_BREAKOUT_TRAP"],
 }
 
 MARKET_CACHE: dict[str, dict[str, Any]] = {}
@@ -222,6 +195,56 @@ def evaluate_aftermath(
     }
 
 
+def describe_bar(b: dict[str, list[Any]], i: int) -> str:
+    size = b["h"][i] - b["l"][i]
+    if size <= 0:
+        return "这根没有振幅，无法计算收盘位置"
+    body = abs(b["c"][i] - b["o"][i]) / size
+    close = (b["c"][i] - b["l"][i]) / size
+    return f"实体占振幅 {body:.0%}，收盘在从低到高的 {close:.0%} 处"
+
+
+def describe_path(b: dict[str, list[Any]], i: int, n: int) -> tuple[str, str]:
+    """Report both sides, independently of event semantics or trade direction."""
+    a = max(1e-9, b["atr"][i])
+    base = b["c"][i]
+    up = max(0.0, max(b["h"][i + 1:i + n + 1]) - base) / a
+    down = max(0.0, base - min(b["l"][i + 1:i + n + 1])) / a
+    net = (b["c"][i + n] - base) / a
+    return (f"净涨跌 {net:+.2f} ATR",
+            f"从确认棒收盘算起，随后 {n} 根最大上探 {up:.2f} ATR，最大下探 {down:.2f} ATR，"
+            f"最后净涨跌 {net:+.2f} ATR。以确认时的 14 根平均真实波幅为单位，正值向上，负值向下。")
+
+
+def compose_structural_review(ev: dict[str, Any], after: dict[str, Any], post_n: int) -> str:
+    """Summarize post-confirmation price path through Brooks Trader's Equation lens."""
+    fav = after["favAtr"]
+    adv = after["advAtr"]
+    net = after["netAtr"]
+    label = ev["shortLabel"]
+    if after["succeeded"]:
+        return (
+            f"在「{label}」确认后 {post_n} 根内，顺势方向最大推进 {fav:.2f} ATR（净延续 {net:+.2f} ATR）："
+            "延续与结构假设获得跟进支持，顺势持仓者得以顺着结构空间追踪或管理离场。"
+        )
+    if after["failedReverse"]:
+        return (
+            f"「{label}」确认后并未走顺，反向最大扩展至 {adv:.2f} ATR（净变化 {net:+.2f} ATR）："
+            "这也说明任何单 K 线或单一形态都只是概率优势，一旦连续反向实体打破前提，应按止损纪律退出并重估。"
+        )
+    return (
+        f"「{label}」确认后 {post_n} 根呈均衡拉锯（最大顺势 {fav:.2f} ATR、最大回撤 {adv:.2f} ATR，净 {net:+.2f} ATR）："
+        "多空仍在争夺边界，往往需要等待二次确认或更明晰的跟进。"
+    )
+
+
+def timing(ev: dict[str, Any], start: int) -> str:
+    pivot, confirmed = ev["barIdx"] - start + 1, ev["confirmIdx"] - start + 1
+    if pivot == confirmed:
+        return f"第 {confirmed} 根收盘时可以识别。"
+    return f"结构点在第 {pivot} 根，到第 {confirmed} 根收盘才确认。复盘时不能把确认信息移回第 {pivot} 根。"
+
+
 def extract_slice(bundle: dict[str, Any], start: int, end: int) -> tuple[list[list[float]], list[float]]:
     b = bundle["bars"]
     ohlc = [[b["o"][i], b["h"][i], b["l"][i], b["c"][i]] for i in range(start, end + 1)]
@@ -305,23 +328,23 @@ def pick_best_event(
 THEATER_SPECS: list[dict[str, Any]] = [
     # Realm 1 · 识K
     {
-        "id": "th-01", "realm": 1, "bundleId": "spx_5m", "kind": "STRONG_TREND_BAR", "coreId": "strength", "chapterId": "v1-02",
+        "id": "th-01", "realm": 1, "bundleId": "spx_5m", "kind": "STRONG_TREND_BAR",
         "want": "success",
-        "title": "强趋势 K 线：什么样的实体才算机构真金白银入场？",
+        "title": "强趋势 K 线能告诉你什么？",
         "subtitle": "标普 500 真实 5 分钟盘面 · 从大实体紧迫感到跟进验证",
         "tags": ["一境·识K", "强趋势K", "紧迫感", "实体收盘"],
-        "intro": "新手常把任何一根颜色鲜艳的 K 线都当成趋势启动，结果反复被套在半山腰。这场真实标普 5 分钟战例带你逐帧看懂：真正由机构扫单驱动的强趋势 K 线，收盘站位、影线比例和次根跟进究竟长什么样。",
+        "intro": "新手常把任何一根颜色鲜艳的 K 线都当成趋势启动，结果反复被套在半山腰。这场真实标普 5 分钟战例带你逐帧看懂：强趋势 K 线，收盘站位、影线比例和次根跟进究竟长什么样。",
         "cpPrompt": "此刻一根明显大于近十根平均振幅的强趋势 K 线刚刚收盘在极值端，你会怎么判断接下来的节奏？",
         "cpOpts": [
-            "机构已显露明确紧迫感，优先顺这根实体方向观察跟进与浅回调",
-            "涨/跌太快一定是情绪高潮，立刻在收盘反向摸顶或抄底",
-            "单根实体毫无意义，必须等价格回到 20 EMA 另一侧才看方向",
+            "大实体靠近极值收盘，先观察同向跟进和浅回调",
+            "大实体短线偏离过多，优先等待先回到均值附近再看方向",
+            "孤立阳线/阴线缺乏多根均线交叉配合，仍应视作随机波动",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "判断准确！单根强趋势 K 线且收盘贴近极值、几乎没有反向长影线，代表主导方愿意在最差的价格上继续成交。只要不是已经走完 20 根以上的极度加速末端，第一步永远是尊重它的方向并盯紧次根跟进。",
+        "cpFeedback": "实体大小要和附近的 K 线比较。收盘靠近极值说明这一根有方向，但同样的形状在突破初期和长趋势末端可能有不同含义。",
     },
     {
-        "id": "th-02", "realm": 1, "bundleId": "xau_15m", "kind": "REVERSAL_BAR", "coreId": "signal-bars", "chapterId": "v1-04",
+        "id": "th-02", "realm": 1, "bundleId": "xau_15m", "kind": "REVERSAL_BAR",
         "want": "success",
         "title": "反转 K 线解剖：长影线背后，是谁在关键位置被套住？",
         "subtitle": "现货黄金 15 分钟实盘 · 告别黑盒打分，一眼读懂五维解剖",
@@ -329,15 +352,15 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "与其死背模糊的打分数字，不如看清物理本质：一根有分量的反转 K 线，必须在“有趋势可反”的极值或磁力区出现，用清晰影线扫掉追单者，再反手收在有利端。这场黄金 15 分钟实盘完整还原它的诞生与兑现。",
         "cpPrompt": "价格连续推进后，当前这根 K 线拉出明显拒斥影线并反色收在有利端，它最关键的价值是什么？",
         "cpOpts": [
-            "影线证明前一波追单者刚入场就被套牢，若次根确认，他们的止损将推动反抽",
-            "只要出现长影线就必然走出大级别 V 型反转，可以直接满仓押注",
-            "这只是随机噪音，影线越长说明市场越弱、不会有任何波动",
+            "长影显示价格曾被推回，下一根收盘有助于区分反转和停顿",
+            "只要出现长影线反色收盘，无需等确认即可提前按满额波段看反",
+            "影线反映多空分歧较大，说明接下来更可能进入窄幅无序拉锯",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "抓到本质了！反转 K 线不是神奇的蜡烛魔法，而是“被套仓位释放燃料”的物理证据——关键在于后续 K 线是否站过它的信号位，把追单者的保本/止损单真正逼出来。",
+        "cpFeedback": "影线显示极值与收盘之间的距离。仅凭 OHLC 看不出谁在成交，也分不清是平仓还是新开仓。先看反向收盘能否延续。",
     },
     {
-        "id": "th-03", "realm": 1, "bundleId": "btc_1h", "kind": "TWO_BAR_REVERSAL", "coreId": "signal-bars", "chapterId": "v1-05",
+        "id": "th-03", "realm": 1, "bundleId": "btc_1h", "kind": "TWO_BAR_REVERSAL",
         "want": "success",
         "title": "双 K 反转：把相邻两根合成一根来看的盘感密码",
         "subtitle": "比特币 1 小时实盘 · 拆解跨周期的隐形巨型反转棒",
@@ -345,15 +368,15 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "很多时候市场在当前周期并没有给你标准单根长影线，而是先走一根大趋势 K 线诱敌深入，紧接着下一根同等体量的反向实体把整根吞掉。把这两根拼在一起，在 2 倍周期图上其实就是一根完美的反转 K 线。",
         "cpPrompt": "前一根大趋势 K 线刚收完，当前 K 线立刻用同等幅度的反向强实体收复失地，盘面语言是什么？",
         "cpOpts": [
-            "构成标准双 K 反转：刚追进去的一方全部陷入亏损，短期动量已瞬间易手",
-            "两根方向相反互相抵消，市场一定会横盘睡着",
-            "第一根才是主力真实意图，第二根只是假动作诱盘",
+            "两根反向实体形成反转候选，观察能否脱离原结构",
+            "两根力度接近互相抵消，市场短线缺乏单边延续的动力",
+            "第一根顺势方向仍占背景优势，第二根更倾向于单根获利了结",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "非常敏锐！双 K 反转的威力正来自“剧烈失望”——刚在第一根收盘追进的人以为稳了，下一根就被彻底反包，惊慌平仓叠加对手盘进场，常直接催生一段干脆的反向波段。",
+        "cpFeedback": "把两根合成一根，用第一根开盘、第二根收盘和两根的最高最低价重读。若合并后仍在区间中部，交易空间可能很小。",
     },
     {
-        "id": "th-04", "realm": 1, "bundleId": "ndx_15m", "kind": "II_IOI_MODE", "coreId": "signal-bars", "chapterId": "v1-06",
+        "id": "th-04", "realm": 1, "bundleId": "ndx_15m", "kind": "II_IOI_MODE",
         "want": "any",
         "title": "ii 压缩蓄能：两条内包 K 线里藏着的微型三角形",
         "subtitle": "纳指 100 真实 15 分钟 · 波动率极致收敛后的突破模式",
@@ -361,17 +384,17 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "当后一根 K 线完全躲进前一根的怀里、连着两根缩成极小的 ii 结构时，放到 3 分钟小图上就是一个清晰收敛的三角形。多空都在这里把筹码压紧，一旦冲破窄箱边界，风险分母天然极小。",
         "cpPrompt": "在清晰的趋势推进或回调边缘出现连续内包 ii 结构时，最稳妥的读盘思路是？",
         "cpOpts": [
-            "把它当成突破模式（Breakout Mode）：不猜方向，看哪一侧先收出强势实体脱离窄箱",
-            "内包代表行情永远结束了，今天不会再有突破",
-            "只管闭眼反向做空或做多，因为 ii 一定是大顶或大底",
+            "把它视为突破模式，等待价格从压缩区间向一侧收出",
+            "波幅收窄表明单边趋势已近尾声，随后更易转向相反方向波段",
+            "原趋势结构并未遭到破坏，在箱体内部提前顺势挂单优于等突破",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "完全正确！ii 的核心魅力在于风险距离极短，同时给双边提供了清晰的参考边界；在强趋势中途它常作旗形延续，在趋势末端则可能触发最后旗形反转——等市场自己亮牌，再跟随胜出方。",
+        "cpFeedback": "收缩说明可见的分歧暂时变小。突破一侧后若很快收回，检查另一侧被测试的可能性。",
     },
 
     # Realm 2 · 辨势
     {
-        "id": "th-05", "realm": 2, "bundleId": "spx_1d", "kind": "ALWAYS_IN_FLIP", "coreId": "always-in", "chapterId": "v2-01",
+        "id": "th-05", "realm": 2, "bundleId": "spx_1d", "kind": "ALWAYS_IN_FLIP",
         "want": "success",
         "title": "一根意外大 K 翻转全场：Always In 方向易手的瞬间",
         "subtitle": "标普 500 20 年日线实盘 · 感受大级别多空主导权切换",
@@ -379,15 +402,15 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "Al Brooks 最核心的罗盘叫 Always In：假设你此刻必须持有多单或空单，选哪边睡得更安稳？在这段真实的标普日线行情里，你将亲眼看见一根出乎所有人意料的强实体 K 线如何一举改写全场情绪。",
         "cpPrompt": "原本占优的一方刚刚被这根反向强突破 K 线打了个措手不及，此时 Always In 状态发生了什么变化？",
         "cpOpts": [
-            "Always In 正式发生翻转：顺着新表态方找浅回调或第二次顺势信号，不再执着旧方向",
-            "一根 K 线说明不了什么，至少等 30 根后再考虑是否换边",
-            "立刻逆着这根大实体反向抄底或摸顶，赌它会马上跌回原位",
+            "重新评估被迫持仓的方向，再单独考虑有没有合理入场位",
+            "一根 K 线还不足以改变左侧大背景，仍须按旧方向回调处理",
+            "大实体往往伴随情绪宣泄，接下来更倾向迅速回补缺口回到均线",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "抓住了 Always In 的精髓！当一根强实体突破关键 20 根极值并伴随连续同色力量时，市场已经用真金白银投票换边。固执留在旧剧本里，是绝大多数深套亏损的根源。",
+        "cpFeedback": "如果此刻必须持仓，哪一边的证据更强？有方向偏好仍可以空仓，尤其是已经接近前高或前低时。",
     },
     {
-        "id": "th-06", "realm": 2, "bundleId": "xau_1h", "kind": "SPIKE_LAUNCH", "coreId": "spike-channel", "chapterId": "v2-05",
+        "id": "th-06", "realm": 2, "bundleId": "xau_1h", "kind": "SPIKE_LAUNCH",
         "want": "success",
         "title": "脉冲与通道的宿命：强爆发之后走势将如何演变？",
         "subtitle": "现货黄金 1 小时实盘 · 市场周期从 Spike 迈向 Channel 的全景",
@@ -395,31 +418,31 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "几乎所有大波段都逃不开同一首四乐章交响曲：强突破脉冲（Spike）→ 放缓为通道（Channel）→ 演变为震荡区间（Trading Range）→ 最终回测通道起点。这场黄金 1 小时实盘带你见证脉冲启动后的优雅推进。",
         "cpPrompt": "连续三根强趋势 K 线拉出清晰脉冲（Spike）后，接下来最常见、最符合市场周期规律的演变是？",
         "cpOpts": [
-            "从陡峭脉冲过渡为斜率稍缓的顺势通道（Channel），期间回调浅而急，不宜过早逆势",
-            "三连大实体一定立刻 V 型暴跌回起点，马上重仓反手",
-            "永远保持同样陡峭的角度直线拉升到无限远，绝不回调",
+            "先检验脉冲能否过渡成同向通道，暂缓逆势判断",
+            "三连强实体已经透支短线买/卖压，通常先回吐一半起点再震荡",
+            "强脉冲代表持续单边推力，因此只有等不到回调时再考虑入场",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "节奏感极佳！强脉冲之后最常见的不是立刻反转，而是速度稍缓、开始出现零星影线与小回调的顺势通道。明白“脉冲之后往往还有通道段”，你就能拿住主升/主跌浪，不再被第一根反色 K 线吓跑。",
+        "cpFeedback": "比较前后的实体大小、重叠和回调深度。推进减速可以先转成通道，只有反向也开始连续收在极值附近，才需要提高反转权重。",
     },
     {
-        "id": "th-07", "realm": 2, "bundleId": "jpy_15m", "kind": "MICRO_CHANNEL_BREAK", "coreId": "channels", "chapterId": "v2-07",
+        "id": "th-07", "realm": 2, "bundleId": "jpy_15m", "kind": "MICRO_CHANNEL_BREAK",
         "want": "success",
-        "title": "微型通道首次破位：为什么第一次回调反而是绝佳顺势位？",
+        "title": "微型通道首次破位后，顺势机会还在吗？",
         "subtitle": "美元/日元 15 分钟实盘 · 拆解连续 6 根不破前极值的极端紧迫感",
         "tags": ["二境·辨势", "微型通道", "首次破位", "顺势接力"],
         "intro": "当连续 5–8 根 K 线一根比一根抬高低点（或压低高点），连一次像样的回调都不给时，这就叫微型通道（Micro Channel）。很多交易者错把微型通道的第一次破位当成见顶/见底信号，却不知那往往是踏空资金等了半天的第一次上车机会。",
         "cpPrompt": "一条紧贴推进的微型通道终于出现第一次跌破前 K 低点（或突破前 K 高点），最有经验的 PA 读盘者会怎么看？",
         "cpOpts": [
-            "微型通道代表极强单边压力，首次破位多半只有 1–3 根浅回调，很快吸引顺势资金再度推向原极值",
-            "微型通道破位等于大级别反转确立，立刻逆势重仓做波段",
-            "通道已经彻底破坏，市场接下来一定会横盘一整天",
+            "首次破位先按回调候选观察，检查能否再测原极值",
+            "微型通道连续性被破坏，标志着主导结构已转为反转向下/向上",
+            "首次跌破说明顺势买盘耗尽，接下来更可能直接演变为长时间横盘",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "太透彻了！这正是 Al Brooks 反复强调的铁律：微型通道的首次回调，买方（或卖方）的紧迫感依然滚烫，踏空者在挂限价单抢着上车。想要真正反转微型通道，至少要经历一次强动能测试或双顶/双底二次确认。",
+        "cpFeedback": "数清连续多少根没有破前低或前高。首次破坏这串关系只证明节奏改变，回调后的再测试更能区分趋势延续与失速。",
     },
     {
-        "id": "th-08", "realm": 2, "bundleId": "eur_15m", "kind": "TIGHT_TR_BARBWIRE", "coreId": "ranges", "chapterId": "v2-09",
+        "id": "th-08", "realm": 2, "bundleId": "eur_15m", "kind": "TIGHT_TR_BARBWIRE",
         "want": "any",
         "title": "铁丝网与紧密区间：一眼识破专吃止损单的拉锯泥潭",
         "subtitle": "欧元/美元 15 分钟实盘 · 学会在无序重叠区主动管住双手",
@@ -427,17 +450,17 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "交易最大的成长之一，不是多做多少笔，而是能一眼认出“铁丝网（Barbwire）”——三四根以上高度重叠、夹杂十字星与长影线的 K 线挤在 20 EMA 上下。在欧美的实盘里，你能清晰看到用止损单追突破的人如何左右挨耳光。",
         "cpPrompt": "面对眼前高度重叠、十字星扎堆、20 EMA 横穿其中的紧密区间/铁丝网，最理性的应对姿态是？",
         "cpOpts": [
-            "退后观望，绝不在区间中轴用止损单追涨杀跌，静等强实体真正脱离箱体并有跟进再说",
-            "区间越窄说明爆发越近，在每根 K 线高低点都挂满止损单反复博弈",
-            "随便选一个方向加仓摊平，反正横盘迟早会走出来",
+            "区间中部暂缓追价，等价格离开重叠区并出现跟进",
+            "窄幅盘整蓄积了方向能量，应当提前在高低点双边埋伏止损单",
+            "均线穿过中间证明多空即将摊牌，先按前波段方向持仓等待突破",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "最值钱的肌肉记忆就是“认出铁丝网并稳稳坐住”。在 50/50 抛硬币区域里频繁出手，只会把精力与信心耗光；把子弹留给清晰的趋势通道与区间边界二次测试。",
+        "cpFeedback": "多根重叠、十字星和反复穿越均线会让两侧突破都容易回到原地。先量到箱体边界的空间，再比较止损距离。",
     },
 
     # Realm 3 · 数浪
     {
-        "id": "th-09", "realm": 3, "bundleId": "ndx_1d", "kind": "H1_L1_PB", "coreId": "bar-counting", "chapterId": "v3-02",
+        "id": "th-09", "realm": 3, "bundleId": "ndx_1d", "kind": "H1_L1_PB",
         "want": "success",
         "title": "强趋势里的 H1 / L1：不等深回撤的一段顺势节拍",
         "subtitle": "纳指 100 20 年日线实盘 · 感受强动量背景下的一推回调恢复",
@@ -445,31 +468,31 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "教科书常把 High 2 / Low 2 奉为金科玉律，但当你打开强趋势真实图表就会发现：真正凶猛的单边大浪里，市场常常只给一根到三根 K 线的短暂停顿，就在 H1（或 L1）直接恢复冲锋，根本不给等深回调的人机会。",
         "cpPrompt": "在价格稳站 20 EMA 同侧的强势单边趋势里，短暂回撤后首次恢复突破前 K 极值（H1/L1），说明了什么？",
         "cpOpts": [
-            "趋势太强以至于第一批回调买盘/卖盘就已消化掉获利回吐，顺势动能正在重启",
-            "一定要强迫自己等到 H3 才看，H1 永远是不可靠的假信号",
-            "出现 H1 代表趋势即将结束，应当立刻反手做逆势单",
+            "强趋势中可观察首次顺势触发，仍需检查前方空间",
+            "单段回调往往不够消化获利盘，稳妥起见仍需等第三次尝试确认",
+            "首次恢复突破只代表短线反弹/回抽，原推动多已接近极限位置",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "读懂了语境的差别！在强脉冲或紧通道里，H1 / L1 是高胜算顺势接力；而在宽通道或震荡区间里，才更需要耐心等待两次尝试（H2 / L2）来提高把握度。",
+        "cpFeedback": "H1 看回调后第一次越过前一根的高点，L1 方向相反。在强趋势里，第一次尝试可能已经足够。宽通道里要防更深的第二段。",
     },
     {
-        "id": "th-10", "realm": 3, "bundleId": "spx_5m", "kind": "H2_L2_PB", "coreId": "bar-counting", "chapterId": "v3-03",
+        "id": "th-10", "realm": 3, "bundleId": "spx_5m", "kind": "H2_L2_PB",
         "want": "success",
-        "title": "经典 H2 / L2 回调：为什么“第二次尝试”胜算陡增？",
+        "title": "H2 / L2 回调中的第二次尝试值得跟吗？",
         "subtitle": "标普 500 5 分钟实盘 · ABC 双腿回调回踩 20 EMA 全流程",
         "tags": ["三境·数浪", "H2/L2计数", "ABC双腿", "20EMA回踩"],
         "intro": "人类与算法对“两次尝试”有天然的共识：第一次回调恢复（H1/L1）没能立刻刷新极值，引来逆势盘再打一脚；当这第二脚在 20 EMA 附近踩稳并再度触发顺势恢复（H2/L2）时，双腿修正恰好圆满收官。",
         "cpPrompt": "顺势背景中走出清晰的两段 ABC 回调，并在 20 EMA 附近触发第二次顺势恢复（H2/L2），此时盘面优势在哪一方？",
         "cpOpts": [
-            "顺势方占据概率与结构双重优势：逆势盘两次试探都未能改写趋势，回补盘与新顺势盘形成共振",
+            "同一回调中出现第二次顺势尝试，先看原趋势是否完整",
             "回调了两段说明原趋势已经彻底死去，接下来必然转为反向单边",
             "H2/L2 只在 4 小时以上大周期有效，5 分钟图上毫无规律",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "漂亮！H2/L2 之所以成为 Al Brooks 体系最经典的顺势形态，是因为它等价于小周期上的双底牛旗（或双顶熊旗）——两脚踩实，结构扎实，保护止损清晰。",
+        "cpFeedback": "先标出第一次越界，再找两次尝试之间的回撤。H2 和 L2 指第二次尝试，不能直接推断它有两次均线触碰或必有两段利润。",
     },
     {
-        "id": "th-11", "realm": 3, "bundleId": "xau_1d", "kind": "TWENTY_GAP_BARS", "coreId": "ema", "chapterId": "v3-06",
+        "id": "th-11", "realm": 3, "bundleId": "xau_1d", "kind": "TWENTY_GAP_BARS",
         "want": "success",
         "title": "20 缺口均线回踩：长期强势后的首次 20 EMA 保卫战",
         "subtitle": "现货黄金 20 年日线实盘 · 连续 20 根不碰均线后的机构挂单区",
@@ -477,15 +500,15 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "当一个品种连续超过 20 根 K 线都没有碰过一次 20 EMA，意味着整整一段大趋势里无数机构都没能以“平均价格”买到筹码。因此当价格终于第一次回踩到 20 EMA 时，蓄积已久的限价单往往瞬间涌出。",
         "cpPrompt": "价格连续二十多根 K 线远离 20 EMA 之后，首次深度回踩触及均线，最合乎 PA 概率的预期是？",
         "cpOpts": [
-            "首次碰均线大概率迎来强劲的顺势支撑/阻挡，至少再测试一次前期趋势极值",
+            "第一次回到均线时观察能否守住，再判断有没有条件重测极值",
             "只要碰到 20 EMA 就意味着整轮大趋势彻底终结，立刻反手抄底或做空",
             "均线只是事后画出来的曲线，对真实订单流没有任何参考价值",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "精准命中！20 缺口均线买/卖点（20 Gap Bars）背后是极简的行为金融学：太久没给回踩的强趋势里，踏空机构一直在均线下方/上方排队等筹码；即便后面真的见顶，也极少在第一次碰均线就一步到位崩塌。",
+        "cpFeedback": "连续多根 K 线与均线留有距离，是前段趋势强的证据。第一次触线后如果反向大实体连续收过均线，原来的强势前提会减弱。",
     },
     {
-        "id": "th-12", "realm": 3, "bundleId": "btc_15m", "kind": "BREAKOUT_FT_OK", "coreId": "breakouts", "chapterId": "v3-08",
+        "id": "th-12", "realm": 3, "bundleId": "btc_15m", "kind": "BREAKOUT_FT_OK",
         "want": "success",
         "title": "真突破的试金石：看懂决定胜负的“跟进 K 线”",
         "subtitle": "比特币 15 分钟实盘 · 为什么高手宁等第二根确认也不抢跑",
@@ -493,33 +516,33 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "区间里 80% 的突破都会失败，那剩下的 20% 真突破靠什么认出来？答案不在第一根突破 K 线本身有多长，而在紧随其后的“跟进 K 线（Follow-Through）”——能否继续同色实体远离旧箱沿，是真假突破的分水岭。",
         "cpPrompt": "突破前 20 根极值后，紧跟着出现一根收在同侧有利端、实体饱满的跟进 K 线，这意味着什么？",
         "cpOpts": [
-            "突破获得机构持续接力确认，价格走出等距延展（Measured Move）的概率显著抬升",
-            "连着两根大实体已经透支全部空间，应该立刻反手押注回归区间",
-            "跟进 K 线不重要，第一根突破只要刺破 1 跳就算成功",
+            "后续收盘支持突破，可投射等距目标并核对中间阻力",
+            "连着两根大实体耗尽了短期推动力，优先看回归突破起点的回补",
+            "只要第一根收盘已越过旧极值，跟进 K 线大小本身并不影响判断",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "抓到要害了！好突破 + 好跟进，意味着套牢盘正在认输、观望资金正在市价追进，市场从 50/50 区间正式迈入 60%+ 顺势概率区间。",
+        "cpFeedback": "先看收盘是否留在旧边界外，再量起点到终点的价差。目标是观察价格反应的位置，途中可能先遇到更近的阻力或支撑。",
     },
 
     # Realm 4 · 猎反
     {
-        "id": "th-13", "realm": 4, "bundleId": "gbp_5m", "kind": "FAILED_BREAKOUT_TRAP", "coreId": "traps", "chapterId": "v4-02",
+        "id": "th-13", "realm": 4, "bundleId": "gbp_5m", "kind": "FAILED_BREAKOUT_TRAP",
         "want": "success",
-        "title": "区间边缘的假突破陷阱：80% 法则如何收割追单者？",
+        "title": "价格越过边界后，为什么又收回区间？",
         "subtitle": "英镑/美元 5 分钟实盘 · 刺穿边界后火速拉回的双边猎杀",
         "tags": ["四境·猎反", "假突破陷阱", "80%法则", "英镑扫荡"],
         "intro": "在外汇与区间盘整里，最常上演的一幕就是“扫荡区间边界再火速收回”。新手看见突破前高/前低兴奋追单，正好接住对手盘的高位限价单；一旦价格拉回区间内，这些追单者就成了推着行情反向奔向区间另一端的燃料。",
         "cpPrompt": "震荡盘面刚刺破近期极值就被一根强反向实体狠狠拉回区间内部，此时最可能的发展方向是？",
         "cpOpts": [
-            "典型失败突破陷阱：追单盘被迫止损离场，价格大概率向区间中轴甚至另一侧边界测试",
-            "只要刺破过一次就一定会立刻再破一次，闭眼顺着刚刺破的方向加仓",
-            "刺破失败说明市场完全没有流动性，价格会停在原地不动",
+            "价格退回区间，先观察能否持续向中轴推进",
+            "价格刚突破过重要边界，回调只是回踩确认，随后仍占优延续突破",
+            "影线刺破说明上方/下方存在强阻挡，盘面将收窄为微幅停顿",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "洞察力很强！区间里 80% 的突破尝试以失败告终。越是看似诱人的边界刺穿，一旦缺少跟进、迅速被反向实体拉回，反而是往区间另一端看的高赔率结构。",
+        "cpFeedback": "突破后收回区间会让追价者承压。若下一根又站回突破方向，失败突破的解释也要撤回。",
     },
     {
-        "id": "th-14", "realm": 4, "bundleId": "eth_15m", "kind": "DOUBLE_TOP_BOTTOM", "coreId": "tests", "chapterId": "v4-03",
+        "id": "th-14", "realm": 4, "bundleId": "eth_15m", "kind": "DOUBLE_TOP_BOTTOM",
         "want": "success",
         "title": "双顶双底与二次测试：市场为何很少一次就 V 型掉头？",
         "subtitle": "以太坊 15 分钟实盘 · 从首次遇阻到二次确认的结构演进",
@@ -527,15 +550,15 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "真正靠得住的反转，很少靠第一脚猜出来。机构习惯让市场再去测试一次前极值（哪怕略高几跳或略低几跳），确认原主导方确实推不动了，再扣动反转扳机。这就是双顶（DT）与双底（DB）成为最高频反转底座的原因。",
         "cpPrompt": "价格第二次回到前期重要极值附近，却再度出现受阻/企稳信号形成双顶或双底，它的结构意义在于？",
         "cpOpts": [
-            "二次测试失败证明主导方动能已竭，且提供了清晰的颈线与保护止损参考位",
-            "必须两脚价格一分不差才算双顶双底，稍微差几跳就彻底不算",
-            "第二次测试一定会突破过去，双顶双底只是过时的图形",
+            "旧极值附近出现拒绝，先看颈线能否被有效突破",
+            "两脚高低存在几跳误差，无法视作严格对称的双顶或双底",
+            "二次测试往往是继续突破前的蓄势回踩，大概率直接创出新极值",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "非常专业！真实市场里“完美平齐”的双顶双底反而是少数；无论是略高一点的假突破双顶、还是略低一点的更低高点双顶，本质都是原趋势二次冲锋失败的清晰证据。",
+        "cpFeedback": "两个极值不必完全等高或等低。第二次测试后的反向推进若仍困在颈线之内，原趋势仍有恢复的可能。",
     },
     {
-        "id": "th-15", "realm": 4, "bundleId": "xau_15m", "kind": "WEDGE_THREE_PUSH", "coreId": "wedges", "chapterId": "v4-04",
+        "id": "th-15", "realm": 4, "bundleId": "xau_15m", "kind": "WEDGE_THREE_PUSH",
         "want": "success",
         "title": "三推楔形（Wedge）：三次努力耗尽后的方向切换",
         "subtitle": "现货黄金 15 分钟实盘 · 拆解三段推进与斜率衰减",
@@ -543,15 +566,15 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "市场像人一样：一鼓作气、再而衰、三而竭。当价格沿着倾斜通道连续做出三次推进（三推楔形），每一次创新高/新低后的回撤都越来越深、推进幅度越来越短时，主导方已经显露疲态，至少十根 K 线两段式反向修正（TBTL）一触即发。",
         "cpPrompt": "连续走出三段推进形成楔形结构并在第三推末端出现反向反转信号，最合理的基准预期是什么？",
         "cpOpts": [
-            "预期至少走出一波 TBTL（约 10 根 K 线、两段式）的反向修正，先测楔形起点或 20 EMA",
-            "三推楔形之后必定立刻反转成持续一整年的相反大单边",
-            "三推说明动能一次比一次强，应当在第三推极值处重仓追单",
+            "先把三推当成回调警报，观察反向能否走出两段",
+            "只要三推形态收出反向信号 K，即可直接押注长期单边大反转",
+            "连续三次创新极值证明主导动能依然稳健，回调后仍优先顺推",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "拿捏得极其克制且精准！记住 Brooks 的务实预期：三推楔形首先高概率触发 TBTL 两段式修正（回归通道起点）；至于能不能升级成整轮主要反转，要看那两段修正的动能强度。",
+        "cpFeedback": "三推既能出现在趋势末端，也能组成顺势旗形。十根两段是观察修正持续性的经验尺度，不能从第三推直接推断幅度。",
     },
     {
-        "id": "th-16", "realm": 4, "bundleId": "spx_15m", "kind": "MTR_SETUP", "coreId": "reversals", "chapterId": "v4-08",
+        "id": "th-16", "realm": 4, "bundleId": "spx_15m", "kind": "MTR_SETUP",
         "want": "success",
         "title": "主要趋势反转（MTR）：先破线，再等二次测试的完整剧本",
         "subtitle": "标普 500 15 分钟实盘 · 反转交易里赔率与胜算的黄金平衡",
@@ -559,83 +582,83 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "绝大多数新手死在“第一次摸顶抄底”，而职业 PA 交易者耐心等的是 MTR（主要趋势反转）：第一步必须先看见强动能打破原趋势线，第二步等原趋势反扑二次测试前极值却无力延续，才在二次测试点顺新动能切入。",
         "cpPrompt": "在原趋势线已被清晰突破后，价格回测前极值附近（形成更高低点或更低高点）并再次给出反向信号，这就是 MTR。它的交易者方程特点是？",
         "cpOpts": [
-            "胜率约 40% 左右并非极高，但一旦成功往往能走出 2 倍以上大波段回报，数学期望为正",
-            "MTR 胜率高达 95%，只要出现就绝不会失败",
-            "MTR 只能剥极小的头皮，绝不适合拿波段",
+            "先核对破线和再测试，再按实际空间估计试错代价",
+            "趋势线破位配合二次测试已是高胜率信号，即便窄目标也占优",
+            "反转初期空间难料，先落袋半倍风险剥头皮比留仓等波段稳健",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "真正读懂了交易者方程！MTR 不是靠“百发百中”赢钱，而是靠“清晰的紧凑止损 + 一旦反转成功的丰厚波段空间（R ≥ 2L）”拿到稳健正期望——这也是你必须保持冷静接受正常失败试错的原因。",
+        "cpFeedback": "假设平均赢 2R、平均亏 1R、胜率 40%，毛期望为 0.2R。若只能兑现 1R，毛期望降到负 0.2R。两种都是假设，不能用形态名称代入胜率。",
     },
 
     # Realm 5 · 透视（PA × ICT 实证对照）
     {
-        "id": "th-17", "realm": 5, "bundleId": "gbp_5m", "kind": "ICT_LIQUIDITY_SWEEP", "coreId": "ict-liquidity", "chapterId": "v5-02",
+        "id": "th-17", "realm": 5, "bundleId": "gbp_5m", "kind": "ICT_LIQUIDITY_SWEEP",
         "want": "success",
-        "title": "扫损流动性 = Brooks 失败突破：同一场猎杀的两种语言",
+        "title": "扫过前高或前低后，怎样判断突破失败？",
         "subtitle": "英镑/美元 5 分钟实盘 · 去魅 ICT 术语，直击订单簿真相",
         "tags": ["五境·透视", "流动性扫荡", "PA×ICT对照", "订单簿"],
         "intro": "ICT 学员常惊叹“主力精准扫了前高/前低流动性（Liquidity Sweep）再反转”，其实 Al Brooks 二十年前就给它起过朴素的名字：失败突破（Failed Breakout）与止损池测试。去掉神秘色彩，看清盘面物理机制，两套体系瞬间贯通。",
         "cpPrompt": "价格刺穿前期波段高/低点触发密集止损单后迅速收回原区间内部，从 PA 与 ICT 共同视角看，最关键的确认是什么？",
         "cpOpts": [
-            "单看刺穿影线不够，必须看收回后的反向实体收盘与紧随其后的位移/跟进确认",
-            "只要出现任何 1 跳刺穿前高/前低，机构就已经秘密锁死方向，闭眼反手即可",
-            "这是神秘算法人为画线，和止损单聚集毫无物理关系",
+            "观察刺穿后能否收回，再找反向实体和持续跟进",
+            "只要极值外侧已被触及，流动性目标达成便标志着结构立刻反转",
+            "影线刺穿属于随机波动噪声，与场内止损分布没有结构上的联系",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "通透！无论叫 Liquidity Sweep 还是 Failed Breakout，背后都是同一回事：前波段极值外天然堆着保护止损与突破追单，大资金利用那里的密集流动性完成对手盘撮合——但唯有收盘收回加后续位移，才证明扫损真正引发了反转。",
+        "cpFeedback": "扫过极值只说明那个价位成交过。收回和后续反向延伸支持失败突破的解读，无法从图上确认谁主动扫了止损。",
     },
     {
-        "id": "th-18", "realm": 5, "bundleId": "ndx_5m", "kind": "ICT_FVG_RETEST", "coreId": "ict-fvg", "chapterId": "v5-04",
+        "id": "th-18", "realm": 5, "bundleId": "ndx_5m", "kind": "ICT_FVG_RETEST",
         "want": "success",
-        "title": "FVG 公允价值缺口 vs Brooks 测量缺口：强位移留下的真空",
+        "title": "FVG 回测与测量缺口有哪些区别？",
         "subtitle": "纳指 100 5 分钟实盘 · 辨析真正有价值的强位移失衡区",
         "tags": ["五境·透视", "FVG缺口", "测量缺口", "纳指5m"],
         "intro": "很多初学者满屏画满几百个 FVG 格子，却发现大多数根本守不住。其实只有诞生于强位移脉冲中、第 1 根与第 3 根影线互不触碰的真空区（正是 Brooks 的微型测量缺口），在价格回踩测试并守住外沿时，才具备真实的顺势支撑/阻挡价值。",
         "cpPrompt": "价格回踩到前期强位移留下的 FVG 缺口区域并重新收出顺势实体，为什么这里常出现 PA 与 ICT 的强共振？",
         "cpOpts": [
-            "因为强位移缺口同时是 Brooks 的突破回调区与测量缺口中点，回踩守住外沿证明主导方仍在护盘",
-            "因为任何三根 K 线之间留出的缝隙都有神秘磁力，100% 必然反弹",
-            "因为价格绝不允许碰到缺口中点，一碰就说明趋势彻底反转",
+            "回测守住是延续线索，能否作测量缺口需要另外验证",
+            "只要出现三 K 不重叠区间，就足以构成独立的顺势强支撑依据",
+            "价格一旦进入缺口范围，说明原始失衡已被填平，原有推力即告失效",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "非常客观理性！去掉玄学滤镜后，优质 FVG = 强位移脉冲 + 突破回调 + 缺口未破，它在实盘里有效的真正前提是“大背景顺势 + 缺口诞生于强实体位移”，而非画框本身。",
+        "cpFeedback": "三根 K 线的局部不重叠定义了 FVG。要拿它做等距推演，还需明确趋势起点、突破位置和测量依据。",
     },
     {
-        "id": "th-19", "realm": 5, "bundleId": "btc_1h", "kind": "ICT_MSS_DISPLACEMENT", "coreId": "ict-mss", "chapterId": "v5-05",
+        "id": "th-19", "realm": 5, "bundleId": "btc_1h", "kind": "ICT_MSS_DISPLACEMENT",
         "want": "success",
-        "title": "位移 + MSS 破结构：机构表态与 Always In 翻转的共振",
+        "title": "位移突破结构后，Always In 方向变了吗？",
         "subtitle": "比特币 1 小时实盘 · 为什么没有强实体的结构突破不算数？",
         "tags": ["五境·透视", "位移MSS", "Always In", "BTC 1H"],
         "intro": "在 ICT 语境里，只有一根长实体、低重叠的“位移 K 线（Displacement）”击穿关键波段点，才叫真正的市场结构转变（MSS）。换回 Al Brooks 的话，这恰好就是强趋势 K 线打破波段结构、驱动 Always In 翻面的那一刻。",
         "cpPrompt": "同样是突破前期波段极值，为什么“强实体收盘远离（位移 + MSS）”比“细长影线勉强刺破”分量重得多？",
         "cpOpts": [
-            "强实体收盘证明主导方在极值之外依然持续扫单、对手盘已无力防守，属于真突破而非假刺穿",
-            "因为影线突破不被交易所记录在成交量里",
-            "其实完全没有区别，只要最高/最低价越过 1 跳就代表结构彻底反转",
+            "收盘越过波段点提供初步证据，等下一根检验突破质量",
+            "决定性影线刺穿与实体收盘穿透在本质上表达同样强度的供需变化",
+            "一旦单根突破了前摆动极值，右侧就不再需要二次回测验证结构",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "一针见血！把两派术语翻译到一起，核心永远只有一条物理真相：实体收盘代表双方博弈后的最终结算态度，影线只是盘中试探。",
+        "cpFeedback": "强收盘比单纯刺穿提供更多信息，但结构被突破后仍可能立刻失败。被迫持仓的方向还要综合前面的趋势和反向压力。",
     },
     {
-        "id": "th-20", "realm": 5, "bundleId": "btc_1d", "kind": "CLIMAX_EXHAUSTION", "coreId": "climax", "chapterId": "v4-06",
+        "id": "th-20", "realm": 5, "bundleId": "btc_1d", "kind": "CLIMAX_EXHAUSTION",
         "want": "any",
         "title": "高潮加速与衰竭：当最肥大的 K 线反而是盛极而衰的警钟",
         "subtitle": "比特币历史日线实盘 · 识破牛熊末端的抛物线陷阱",
         "tags": ["五境·透视", "高潮衰竭", "历史日线", "情绪极值"],
-        "intro": "最反直觉却也最珍贵的一堂 PA 课：在一段已经走了二三十根 K 线的漫长趋势末端，突然爆出全场最大、最震撼的加速巨棒，新手热泪盈眶冲进去追单，老手却开始悄悄收紧保护——因为那往往是最后一批踏空者的集中投降（Exhaustion Climax）。",
+        "intro": "最反直觉却也最珍贵的一堂 PA 课：在一段已经走了二三十根 K 线的漫长趋势末端，突然爆出全场最大、最震撼的加速巨棒，新手热泪盈眶冲进去追单，老手却开始逐步收紧止损——因为那往往是最后一批踏空者的集中投降（Exhaustion Climax）。",
         "cpPrompt": "在持续运行很久的单边大浪末端，突然拉出远超平均振幅的加速巨棒（高潮），最清醒的认知是？",
         "cpOpts": [
-            "极可能是衰竭高潮：即便不立刻反转，风险收益比已严重失衡，高度警惕随后出现暂停与 TBTL 深度修正",
-            "最大 K 线代表新一轮十年超级大行情刚刚起步，立刻满仓追进",
-            "高潮一定在下一根瞬间跌回起点，不看信号直接闭眼重仓反手",
+            "趋势末端追价的风险上升，先观察停顿或修正",
+            "全天最大实体说明机构买/卖力仍在爆发，后续仍看同向大空间延伸",
+            "高潮大棒出现后常伴随直接对称的反向剧烈拉回，宜提前反向入场",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "极佳的风险直觉！识别高潮有两个层次：第一层是不在情绪最沸腾的末班车上追单；第二层是等出现明确暂停与反向突破确认，而不是对着高速列车伸手去挡。",
+        "cpFeedback": "大实体离均线很远时，比较剩余空间与结构止损。高潮之后可以横盘，也可以再冲一段，逆向入场还需要独立信号。",
     },
 
     # Realm 6 · 方程
     {
-        "id": "th-21", "realm": 6, "bundleId": "spx_5m", "kind": "OPENING_MAGNET_TEST", "coreId": "opening", "chapterId": "v6-08",
+        "id": "th-21", "realm": 6, "bundleId": "spx_5m", "kind": "OPENING_MAGNET_TEST",
         "want": "any",
         "title": "昨日高低点磁力效应：开盘后价格为何总爱先去碰它？",
         "subtitle": "标普 500 5 分钟实盘 · 昨日极值（PDH/PDL）的双重角色",
@@ -643,15 +666,15 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "无论你是 Brooks 派还是 ICT 派，每天开盘前最值得留在图上的两条水平线都是昨日高点（PDH）与昨日低点（PDL）。当价格逼近它们时，常因真空效应加速吸过去；真正决定后续方向的，是碰线之后那两根 K 线的表态。",
         "cpPrompt": "日内价格快速奔向昨日高点或昨日低点并触及该水平线时，正确的盘面解读方式是？",
         "cpOpts": [
-            "磁力位只说明“价格爱来这里”，不预设反转或突破——紧盯触线后的收盘表态与二次测试",
-            "昨日高点是不可逾越的铁顶，碰到必须无脑做空",
-            "只要碰到昨日极值就必然直接加速穿越，绝不会回落",
+            "先把昨日高低当作观察位置，等触线后的收盘与再测试",
+            "昨日极值构成天然隔夜压制/托底，首次抵达通常适合逆边高抛低吸",
+            "触及隔夜重要高/低点后触发止损盘，常顺着刺破方向直推而过",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "非常成熟！把磁力位当成“观察决战的舞台”，而不是机械预判方向的算命线，能帮你避开无数逆势摸顶和假突破追高的坑。",
+        "cpFeedback": "同一价位既能吸引价格靠近，也可能被突破。比较触线后的收盘位置、下一次测试的深度和回到区间内的速度。",
     },
     {
-        "id": "th-22", "realm": 6, "bundleId": "xau_1h", "kind": "TRENDLINE_BREAK", "coreId": "lines", "chapterId": "v4-07",
+        "id": "th-22", "realm": 6, "bundleId": "xau_1h", "kind": "TRENDLINE_BREAK",
         "want": "any",
         "title": "趋势线破位不等于立刻反转：拿稳反转的第一张门票",
         "subtitle": "现货黄金 1 小时实盘 · 理解破线后的惯性回测与耐心",
@@ -659,15 +682,15 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "很多交易者一旦画好趋势线、看到价格收盘跌破就冲动反手，结果被原趋势最后一次回测前高/前低直接扫掉。在 Brooks 的规则里，趋势线有效破位只是反转的第一张入场券——它告诉你“原趋势不再无懈可击”，但真正舒服的出手点常在随后的二次测试。",
         "cpPrompt": "一条运行许久的趋势线首次被实体有效打破，此刻最务实的盘面期待是什么？",
         "cpOpts": [
-            "趋势线破位发出重要预警，但原趋势大概率还会再反扑测试一次旧极值，耐心等二次测试确认",
-            "趋势线一破就 100% 直线反转，绝不会再回到旧高点附近",
-            "趋势线破位完全没用，继续无脑按强单边满仓顺势追单",
+            "趋势线突破是预警，观察原趋势是否再测试旧极值",
+            "趋势线既已被实体击穿，通常直接走向对侧边界而不必再回测旧极值",
+            "单一趋势线属于主观画线，突破并不影响原本紧密通道的顺势逻辑",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "稳健且有章法！这就是区分“猜反转”和“等反转”的核心界线：破趋势线负责打破单边幻想，二次测试负责给出高赔率、低止损的反转结构。",
+        "cpFeedback": "破线说明原斜率受损。若旧方向再次推进却无法延续，才有更多理由考虑主要趋势反转。若突破旧极值并获跟进，则需重新评估。",
     },
     {
-        "id": "th-23", "realm": 6, "bundleId": "eur_5m", "kind": "BREAKOUT_FT_WEAK", "coreId": "management", "chapterId": "v6-04",
+        "id": "th-23", "realm": 6, "bundleId": "eur_5m", "kind": "BREAKOUT_FT_WEAK",
         "want": "any",
         "title": "突破后无跟进的警报：什么时候必须果断怀疑原有前提？",
         "subtitle": "欧元/美元 5 分钟实盘 · 从满怀期待到冷静识别失望 K 线",
@@ -675,15 +698,15 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "交易者方程是动态的。当你看到一根漂亮的突破 K 线，本期待行情一飞冲天，结果下一根却缩成反向阴线或长影十字星——Brooks 把它叫作“令人失望的跟进（Disappointing Follow-Through）”。读懂这根失望 K 线，是保护自己免于深套的护身符。",
         "cpPrompt": "强突破 K 线刚收完，紧接着的跟进 K 线却软弱无力甚至反向吞没大半实体，盘面发出了什么信号？",
         "cpOpts": [
-            "突破前提显著削弱，区间回归或假突破概率飙升，原先指望大波段的预期应立刻降级或离场观望",
-            "这只是主力故意洗盘，闭上眼睛加倍扛单就对了",
-            "说明接下来的突破力度会比原本大十倍",
+            "原突破依据变弱，降低对延伸幅度的预期并检查失效位",
+            "回撤只要尚未收破突破起点，仍属大周期多头/空头的常规震仓整理",
+            "跟进不佳反而积蓄了更强张力，下一波突破的爆发幅面通常会更大",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "极高段位的直觉！高手和新手的分水岭，往往不在入场有多帅，而在看到“令人失望的跟进”时能否诚实承认前提变弱、果断收缩预期，不与市场较劲。",
+        "cpFeedback": "跟进弱与反向突破是两件事。先管好原来的风险。价格若仍留在旧边界外，还可能只是在做突破回调。",
     },
     {
-        "id": "th-24", "realm": 6, "bundleId": "spx_1d", "kind": "EMA_GAP_BAR", "coreId": "ema", "chapterId": "v3-07",
+        "id": "th-24", "realm": 6, "bundleId": "spx_1d", "kind": "EMA_GAP_BAR",
         "want": "any",
         "title": "均线缺口 K 线与终极周期：从强势通道到最后一次极值测试",
         "subtitle": "标普 500 20 年日线实盘 · 综合检阅六境价格行为全景",
@@ -691,12 +714,12 @@ THEATER_SPECS: list[dict[str, Any]] = [
         "intro": "在趋势运行到中后期，首次出现整根 K 线完全落到 20 EMA 另一侧（实体与影线都不再触碰均线），叫做均线缺口 K 线（EMA Gap Bar）。它往往预示原趋势的最后一次测试即将到来——用这场标普 20 年真实日线，为你的六境实盘剧场画上厚重句点。",
         "cpPrompt": "漫长趋势中首次出现整根完全脱离到 20 EMA 另一侧的均线缺口 K 线，Brooks 对它最经典的综合判断是？",
         "cpOpts": [
-            "对手盘首次展现可观反击力量，接下来即便原趋势再次试探旧极值，也很可能是演变为 MTR 反转前的最后一段",
-            "均线缺口 K 线说明原趋势完全没有受伤，接下来还会轻松再涨/再跌一倍",
-            "这只是均线滞后产生的视觉误差，没有任何结构参考价值",
+            "首次整根越过均线说明反压增强，观察旧极值附近的再测试",
+            "只要随后能重新站回均线同侧，说明前段趋势仍处于加速中段",
+            "均线贴近程度容易滞后于实时走势，单根脱离无需过度改变偏好",
         ],
         "cpCorrect": 0,
-        "cpFeedback": "完美收官！均线缺口 K 线把第一境单 K 力度、第二境市场周期、第三境均线关系与第四境 MTR 反转串成了一体——当你能把这四个维度放在同一张真实图表里自然联动，真正的 PA 盘感就已经在你心里扎根了。",
+        "cpFeedback": "先区分触及均线、收盘穿越均线、整根离开均线三种程度。反压增强后，原趋势仍可能再测极值，后续才决定这次回调是否演成反转。",
     },
 ]
 
@@ -720,14 +743,14 @@ def build_theaters(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]]:
                 spec["kind"],
                 used_ranges,
                 pre_bars=28,
-                post_bars=16,
+                post_bars=18,
                 want_outcome="any",
             )
         if not found:
             # Fallback to another timeframe of same symbol or spx_5m
             for fb in ("spx_5m", "xau_15m", "btc_1h", "ndx_15m"):
                 fb_bundle = load_market(fb)
-                found = pick_best_event(fb_bundle, spec["kind"], used_ranges, 28, 16, "any")
+                found = pick_best_event(fb_bundle, spec["kind"], used_ranges, 28, 18, "any")
                 if found:
                     bundle = fb_bundle
                     meta = bundle["meta"]
@@ -745,74 +768,24 @@ def build_theaters(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]]:
         focus_1b = pre_n + 1  # 1-based index of the key event bar inside `ohlc`
         total_n = len(ohlc)
         side = ev["side"] if ev["side"] != 0 else (1 if ohlc[focus_1b - 1][3] >= ohlc[focus_1b - 1][0] else -1)
-        side_zh = "多头" if side > 0 else "空头"
-        tone = "bull" if side > 0 else "bear"
-        if spec["realm"] == 5:
-            tone = "ict"
-
-        # Compute key contextual levels strictly inside [0 .. focus_1b-1]
-        ctx_slice = ohlc[:focus_1b]
-        ctx_hi = max(x[1] for x in ctx_slice[:-2]) if len(ctx_slice) > 4 else max(x[1] for x in ctx_slice)
-        ctx_lo = min(x[2] for x in ctx_slice[:-2]) if len(ctx_slice) > 4 else min(x[2] for x in ctx_slice)
-        ev_bar = ohlc[focus_1b - 1]
-        ev_hi, ev_lo, ev_close = ev_bar[1], ev_bar[2], ev_bar[3]
+        tone = "ict" if spec["realm"] == 5 else ("bull" if side > 0 else "bear")
+        ev_hi, ev_lo = ohlc[focus_1b - 1][1:3]
         dp = meta["digits"]
-
-        # Realized outcome description matching ACTUAL future bars!
-        best_1b = aft["bestBar"] - start + 1
-        worst_1b = aft["worstBar"] - start + 1
-        end_close = ohlc[-1][3]
-        if aft["succeeded"]:
-            act3_title = f"跟进兑现：顺势动量迅速脱离成本区（最大推进约 {aft['favAtr']:.1f} 根 K 线）"
-            act3_narr = (
-                f"第 {focus_1b} 根关键 K 线定型后，市场没有拖泥带水。接下来的数根 K 线顺着{side_zh}方向接力推进，"
-                f"对手盘的止损单与观望资金的顺势追单合流，价格平稳脱离 20 EMA 与信号位。"
-            )
-            act4_title = f"实盘验证收官：净推进约 {aft['netAtr']:+.1f} 根 K 线，结构与纪律同频"
-            act4_narr = (
-                f"走完后续 {post_n} 根真实 K 线，本波最大顺势延展达到约 {aft['favAtr']:.1f} 根平均 K 线（极值出现在第 {best_1b} 根附近）。"
-                f"回头看第 {focus_1b} 根信号本身并不神秘——真正发挥作用的是“背景 + 位置 + 清晰收盘”的共振。"
-            )
-            act4_marks = [
-                {"t": "tag", "i": focus_1b, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
-                {"t": "hline", "p": round(ev_hi if side > 0 else ev_lo, dp), "from": focus_1b, "to": total_n, "label": "关键信号触发位", "tone": "accent", "dash": True},
-                {"t": "tag", "i": max(focus_1b + 2, min(total_n, best_1b)), "text": f"顺势推进 +{aft['favAtr']:.1f}K", "pos": "above" if side > 0 else "below", "tone": "bull" if side > 0 else "bear"},
-            ]
-        elif aft["failedReverse"]:
-            act3_title = f"盘面反转教学：缺乏跟进引发反向清洗（逆向约 {aft['advAtr']:.1f} 根 K 线）"
-            act3_narr = (
-                f"注意看第 {focus_1b} 根之后的真实反应！市场并未按单边剧本走远，反而在数根之内掉头突破信号另一端。"
-                f"这恰恰是 PA 最宝贵的实盘真相：任何形态都不是 100% 确定成立，跟进无力时立刻承认前提失效，才是正期望的基石。"
-            )
-            act4_title = f"真实市场无滤镜：用小代价避开情绪扛单"
-            act4_narr = (
-                f"后续行情反向移动了约 {aft['advAtr']:.1f} 根平均 K 线（极值见第 {worst_1b} 根）。如果你在第 {focus_1b} 根学会盯住跟进质量与结构失效位，"
-                f"不仅能及时抽身，甚至还能看懂反向套牢盘推动的新波段。"
-            )
-            act4_marks = [
-                {"t": "tag", "i": focus_1b, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
-                {"t": "hline", "p": round(ev_lo if side > 0 else ev_hi, dp), "from": focus_1b, "to": total_n, "label": "前提失效警戒线", "tone": "bear" if side > 0 else "bull", "dash": True},
-                {"t": "tag", "i": max(focus_1b + 2, min(total_n, worst_1b)), "text": "前提失效·反向推进", "pos": "below" if side > 0 else "above", "tone": "bear" if side > 0 else "bull"},
-            ]
-        else:
-            act3_title = f"真实拉锯推演：双边换手与区间呼吸"
-            act3_narr = (
-                f"第 {focus_1b} 根信号出现后，市场先走出一段试探（顺向极值约 {aft['favAtr']:.1f} 根 K 线），随后进入双边换手消化。"
-                f"实盘中大约一半的机会并非直线暴走，而是在小幅推进后转入震荡重估——识别这种节奏能让你把波段预期及时切换为谨慎管理。"
-            )
-            act4_title = f"客观复盘收官：收盘 {round(end_close, dp)}，看懂盘面的耐心博弈"
-            act4_narr = (
-                f"完整走完 {post_n} 根真实 K 线后，盘面展现了机构在关键位附近耐心的双边撮合。真正成熟的 PA 眼力，既能认出流畅单边，也能坦然接受平缓换手。"
-            )
-            act4_marks = [
-                {"t": "tag", "i": focus_1b, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
-                {"t": "zone", "from": focus_1b + 1, "to": total_n, "tone": "accent"},
-                {"t": "hline", "p": round(ev_close, dp), "from": focus_1b, "to": total_n, "label": "锚定收盘参考线", "tone": "muted", "dash": True},
-            ]
-
         act1_end = max(14, focus_1b - 12)
         act2_end = max(act1_end + 4, focus_1b - 3)
         act3_end = min(total_n - 5, focus_1b + 7)
+        ctx_hi = max(x[1] for x in ohlc[:act1_end])
+        ctx_lo = min(x[2] for x in ohlc[:act1_end])
+        init_n = act3_end - focus_1b
+        act3_title, act3_narr = describe_path(bundle["bars"], ci, init_n)
+        act4_title, act4_narr = describe_path(bundle["bars"], ci, post_n)
+        aftermath = evaluate_aftermath(bundle["bars"], ci, side, post_n)
+        act5_review = compose_structural_review(ev, aftermath, post_n)
+        pivot = ev["barIdx"] - start + 1
+        act4_marks = [
+            {"t": "tag", "i": pivot, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
+            {"t": "hline", "p": ohlc[focus_1b - 1][3], "from": focus_1b, "to": total_n, "label": "确认棒收盘", "tone": "muted", "dash": True},
+        ]
 
         cp_rot = (idx * 2 + stable_hash_int(spec["id"])) % 3
         cp_order = [(0 + cp_rot) % 3, (1 + cp_rot) % 3, (2 + cp_rot) % 3]
@@ -823,7 +796,7 @@ def build_theaters(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]]:
             {
                 "endBar": act1_end,
                 "stageTag": "第一幕 · 背景定调",
-                "title": f"先读左半屏：{meta['displayName']} 的前期节奏与 20 EMA 锚点",
+                "title": f"先读左半屏：{meta['displayName']} 的前期走势及价格与 20 EMA 的位置关系",
                 "narration": (
                     f"镜头切入 {meta['displayName']} 真实盘面（{fmt_date_range(bundle['bars']['t'], start, end, meta['tfMinutes'])}）。"
                     f"先读左半屏的背景结构：观察价格与 20 EMA 的相对位置、K 线重叠度与波段边界，再等待关键转折信号。"
@@ -837,9 +810,9 @@ def build_theaters(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]]:
             {
                 "endBar": act2_end,
                 "stageTag": "第二幕 · 矛盾蓄积",
-                "title": "价格逼近关键测试区，多空博弈进入决胜前夜",
+                "title": "价格在区间里的什么位置？",
                 "narration": (
-                    "价格逐步逼近关键测试边界，筹码开始收拢。原方向持仓者、获利了结盘与等待反击的对手盘正在同一区域正面交锋。"
+                    "以第一幕的高低点为参照。如果价格越过边界，数一数有几根能收在外侧。如果仍在区间内，估算到另一侧还有多远。"
                 ),
                 "keyInsight": "高赔率结构多诞生于多空矛盾集中的边界，而非区间中轴。",
                 "marks": [
@@ -851,44 +824,34 @@ def build_theaters(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]]:
             {
                 "endBar": focus_1b,
                 "stageTag": "第三幕 · 定格抉择",
-                "title": f"关键转折出现：{ev['shortLabel']}（第 {focus_1b} 根）",
-                "narration": (
-                    f"第 {focus_1b} 根真实 K 线收定：实体约 {ev.get('bodyAtr', 0.6):.1f} 倍均幅，收盘落于全幅 "
-                    f"{round(ev.get('closePos', 0.5) * 100)}% 处。结合左侧背景与均线位置，作出此刻的盘面判断。"
-                ),
-                "keyInsight": "在右侧尚未发生的盲区落子判断，才能把理论沉淀为直觉。",
-                "marks": [
-                    {"t": "tag", "i": focus_1b, "text": f"决策点 · {ev['shortLabel']}", "pos": "below" if side > 0 else "above", "tone": tone},
-                    {"t": "hline", "p": round(ev_hi if side > 0 else ev_lo, dp), "from": max(1, focus_1b - 4), "to": focus_1b + 3, "label": "信号关键价位", "tone": "accent", "dash": True},
-                ],
+                "title": f"停在第 {focus_1b} 根，给出你的判断",
+                "narration": describe_bar(bundle["bars"], ci) + "。比较前两根，哪一方获得了跟进？",
+                "keyInsight": "说出一个能改变你判断的价格，再选择答案。",
+                "marks": [{"t": "hline", "p": ohlc[focus_1b - 1][3], "from": focus_1b - 4, "to": focus_1b, "label": "参考收盘价", "tone": "muted", "dash": True}],
                 "checkpoint": {
                     "prompt": spec["cpPrompt"],
                     "options": cp_opts_shuffled,
                     "correctIdx": cp_correct_shuffled,
-                    "feedback": spec["cpFeedback"],
+                    "feedback": timing(ev, start) + spec["cpFeedback"],
                 },
             },
             {
                 "endBar": act3_end,
                 "stageTag": "第四幕 · 实盘展开",
-                "title": act3_title,
-                "narration": act3_narr,
-                "keyInsight": "触发后的第 1–3 根跟进 K 线，最诚实地反馈了机构是否持续接力。",
+                "title": f"前 {init_n} 根初步跟进 · {act3_title}",
+                "narration": act3_narr + "\n重点核对触发后最初数根：是否出现同向收盘远离边界，还是立刻回撤吞没信号？",
+                "keyInsight": "初段跟进验证市场是否立即认同方向，是判断真突破还是区间拉锯的第一道试纸。",
                 "marks": [
-                    {"t": "tag", "i": focus_1b, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
+                    {"t": "tag", "i": pivot, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
                     {"t": "hline", "p": round(ev_hi if side > 0 else ev_lo, dp), "from": focus_1b, "to": act3_end, "label": "触发线", "tone": "accent", "dash": True},
                 ],
             },
             {
                 "endBar": total_n,
                 "stageTag": "第五幕 · 全景复盘",
-                "title": act4_title,
-                "narration": act4_narr,
-                "keyInsight": (
-                    f"「{ev['shortLabel']}」是否走出流畅位移，核心不在单根外观，而在左侧语境与次根跟进的共振。"
-                    if aft["succeeded"]
-                    else f"即使结构标准，市场仍常以深度回撤或拉锯换手收尾——敬畏概率分布，始终把风控放在预测之前。"
-                ),
+                "title": f"{post_n} 根完整复盘 · {act4_title}",
+                "narration": f"{act4_narr}\n\n{act5_review}",
+                "keyInsight": timing(ev, start) + "注：本场为按教学代表性挑选的历史片段，单个案例仅演示结构演变逻辑，不能直接估算长期胜率。",
                 "marks": act4_marks,
             },
         ]
@@ -897,8 +860,8 @@ def build_theaters(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]]:
             "id": spec["id"],
             "episodeNo": idx,
             "realm": spec["realm"],
-            "coreId": spec["coreId"],
-            "chapterId": spec["chapterId"],
+            "coreId": ev["coreId"],
+            "chapterId": EVENT_CHAPTER_MAP[spec["kind"]][0],
             "bundleId": meta["id"],
             "symbolLabel": meta["displayName"],
             "dateLabel": fmt_date_range(bundle["bars"]["t"], start, end, meta["tfMinutes"]),
@@ -910,7 +873,7 @@ def build_theaters(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]]:
             "bars": ohlc,
             "ema20": ema,
             "acts": acts,
-            "epilogue": f"本场真实战例取材于 {meta['displayName']}（{fmt_date_range(bundle['bars']['t'], start, end, meta['tfMinutes'])}），全程零事后剪辑，完整呈现「{ev['shortLabel']}」从孕育、定格抉择到真实兑现的完整闭环。",
+            "epilogue": f"本场真实战例取材于 {meta['displayName']}（{fmt_date_range(bundle['bars']['t'], start, end, meta['tfMinutes'])}），按后续表现选取，供观察「{ev['shortLabel']}」的形成与后续变化。",
         })
     return episodes
 
@@ -1078,12 +1041,12 @@ BLIND_TEMPLATES: dict[str, dict[str, Any]] = {
     "TWENTY_GAP_BARS": {
         "prompt": "价格此前连续二十余根远离 20 EMA，此刻终于首次回踩触碰均线。市场最常出现什么反应？",
         "bull": [
-            "踏空机构在均线排队承接，首次回踩大概率支撑并再测前高",
+            "首次回测均线，观察是否出现买盘承接并尝试再测前高",
             "长期离均线后首次回碰常标志多头终结，宜直接顺势转空",
             "首次碰均线后通常会直接跌穿 20 EMA 进入漫长深度回调",
         ],
         "bear": [
-            "踏空空头在均线排队抛售，首次反弹大概率受阻并再测前低",
+            "首次反弹到均线，观察是否遇到卖压并尝试再测前低",
             "长期离均线后首次回碰常标志空头终结，宜直接顺势转多",
             "首次碰均线后通常会直接涨穿 20 EMA 进入漫长深度反弹",
         ],
@@ -1218,16 +1181,16 @@ BLIND_TEMPLATES: dict[str, dict[str, Any]] = {
     "MTR_SETUP": {
         "prompt": "此前已有强动能打破原趋势线，如今二次测试前极值附近再现反向信号。如何评估这笔 MTR？",
         "bull": [
-            "看涨 MTR 候选：胜率约四成但波段赔率优，需配 ≥2R 空间",
+            "看涨 MTR 候选，先核对反向跟进和到最近阻力的空间",
             "破线加二次测试已将胜率推至八成，可按短线剥头皮快进快出",
             "既然左侧曾经是空头趋势，二次测试低点时仍只宜顺旧势看空",
         ],
         "bear": [
-            "看跌 MTR 候选：胜率约四成但波段赔率优，需配 ≥2R 空间",
+            "看跌 MTR 候选，先核对反向跟进和到最近支撑的空间",
             "破线加二次测试已将胜率推至八成，可按短线剥头皮快进快出",
             "既然左侧曾经是多头趋势，二次测试高点时仍只宜顺旧势看多",
         ],
-        "takeaway": "MTR 靠“高赔率 × 合理胜率”拿到正期望，接受正常试错是做反转的必修课。",
+        "takeaway": "破线和再测试只定义候选。能否覆盖试错成本，取决于实际胜率、平均盈亏及成本。",
     },
     "ICT_LIQUIDITY_SWEEP": {
         "prompt": "价格刺穿前期波段极值后迅速拉回收盘。结合 PA 与 ICT 双重视角，最克制的解读是？",
@@ -1315,7 +1278,7 @@ def build_blind_drills(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]
             want = "success" if mined_for_kind < 4 else "any"
             found = pick_best_event(bundle, kind, used_ranges, pre_bars=28, post_bars=15, want_outcome=want)
             if not found:
-                found = pick_best_event(bundle, kind, used_ranges, pre_bars=26, post_bars=14, want_outcome="any")
+                found = pick_best_event(bundle, kind, used_ranges, pre_bars=26, post_bars=15, want_outcome="any")
             if not found:
                 continue
             ev, aft = found
@@ -1339,7 +1302,7 @@ def build_blind_drills(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]
             opts = [raw_opts[i] for i in order]
             correct_idx = order.index(0)
 
-            ev_bar = ohlc[anchor_1b - 1]
+            ev_bar = ohlc[cut_1b - 1]
             ctx_hi = max(x[1] for x in ohlc[: max(2, cut_1b - 2)])
             ctx_lo = min(x[2] for x in ohlc[: max(2, cut_1b - 2)])
 
@@ -1367,27 +1330,19 @@ def build_blind_drills(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]
                 })
 
             tone = "ict" if realm == 5 else ("bull" if side > 0 else "bear")
-            best_1b = max(cut_1b + 1, min(len(ohlc), aft["bestBar"] - start + 1))
-            worst_1b = max(cut_1b + 1, min(len(ohlc), aft["worstBar"] - start + 1))
-
-            if aft["succeeded"]:
-                outcome_note = f"实盘揭晓：后续 {post_n} 根顺势最大推进约 +{aft['favAtr']:.1f} 根 K 线（净变 {aft['netAtr']:+.1f} 根 K 线），结构与背景形成清晰共振。"
-                after_tag = {"t": "tag", "i": best_1b, "text": f"顺势 +{aft['favAtr']:.1f}K", "pos": "above" if side > 0 else "below", "tone": "bull" if side > 0 else "bear"}
-            elif aft["failedReverse"]:
-                outcome_note = f"实盘揭晓：后续 {post_n} 根并未如愿延续，反而反向走出约 {aft['advAtr']:.1f} 根 K 线——这正好验证 PA 铁律：没有任何信号 100% 必成，盯紧跟进并在失效位果断认错才是正期望核心。"
-                after_tag = {"t": "tag", "i": worst_1b, "text": "未获跟进·反向运行", "pos": "below" if side > 0 else "above", "tone": "bear" if side > 0 else "bull"}
-            else:
-                outcome_note = f"实盘揭晓：后续 {post_n} 根先小幅试探（约 +{aft['favAtr']:.1f} 根 K 线）后转入双边换手整理。真实盘面常在推进与震荡间切换，顺应结构而非强求单边。"
-                after_tag = {"t": "tag", "i": len(ohlc), "text": "双边换手整理", "pos": "above" if side > 0 else "below", "tone": "accent"}
+            result_label, outcome_note = describe_path(bundle["bars"], ci, post_n)
+            drill_after = evaluate_aftermath(bundle["bars"], ci, side, post_n)
+            drill_review = compose_structural_review(ev, drill_after, post_n)
+            after_tag = {"t": "tag", "i": len(ohlc), "text": result_label, "pos": "above", "tone": "accent"}
 
             reveal_marks: list[dict[str, Any]] = [
                 {"t": "tag", "i": anchor_1b, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
                 {
                     "t": "hline",
-                    "p": round(ev_bar[1] if side > 0 else ev_bar[2], dp),
-                    "from": anchor_1b,
+                    "p": round(ev_bar[3], dp),
+                    "from": cut_1b,
                     "to": len(ohlc),
-                    "label": "决策锚定位",
+                    "label": "确认棒收盘",
                     "tone": "accent",
                     "dash": True,
                 },
@@ -1413,7 +1368,7 @@ def build_blind_drills(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any]
                 "prompt": tpl["prompt"],
                 "options": opts,
                 "correctIdx": correct_idx,
-                "explanation": f"【{ev['shortLabel']}】{raw_opts[0]}。{outcome_note}",
+                "explanation": f"【{ev['shortLabel']}】{timing(ev, start)}{raw_opts[0]}。{outcome_note} {drill_review}",
                 "takeaway": tpl["takeaway"],
             })
             drill_no += 1
@@ -1455,7 +1410,7 @@ HUNTER_SPECS: list[tuple[str, str, str, str, int]] = [
         "H2_L2_PB",
         "请直接在图上点击顺势回调中完成「第二次顺势恢复（H2 / L2）」的触发 K 线",
         "提示：先数清趋势里的第一段回撤与短暂恢复（H1/L1），再点出第二脚踩稳后恢复的那一根。",
-        "这正是标准的双腿回调第二次顺势恢复点（H2 / L2），逆势方两次试探均告失败。",
+        "程序把这里标为第二次顺势尝试。H2 看再次上破前高，L2 看再次下破前低。触发和最终成功是两件事。",
         1,
     ),
     (
@@ -1476,7 +1431,7 @@ HUNTER_SPECS: list[tuple[str, str, str, str, int]] = [
         "MTR_SETUP",
         "请直接在图上点击在趋势线已破之后、二次测试极值处触发「MTR 反转」的那根关键 K 线",
         "提示：先找打破原趋势的那波反击，再点出随后回测旧极值却失败掉头的二次确认点。",
-        "趋势线破位给出门票，二次测试处的反击 K 线正式确立主要趋势反转（MTR）结构。",
+        "趋势线突破后，旧极值附近的再测试提供 MTR 候选。还应观察有没有足够强的反向跟进，市场也可能转成区间。",
         1,
     ),
     (
@@ -1490,7 +1445,7 @@ HUNTER_SPECS: list[tuple[str, str, str, str, int]] = [
         "ICT_FVG_RETEST",
         "请直接在图上点击回踩强位移 FVG 失衡缺口后、重新顺势表态的那根测试 K 线",
         "提示：先找到强位移留下的不重叠缺口带，再点出价格回踩缺口并企稳转强的那一根。",
-        "价格精准回测前期强位移留下的 FVG / 测量缺口并守住外沿，PA 与 ICT 在此共振。",
+        "这里测试了三根 K 线形成的 FVG。要把它用作测量缺口，还得单独论证它在趋势中的位置及突破强度。",
         1,
     ),
     (
@@ -1596,7 +1551,7 @@ def build_hunter_drills(used_ranges: set[tuple[str, int]]) -> list[dict[str, Any
                 "prompt": prompt,
                 "hint": hint,
                 "revealMarks": reveal_marks,
-                "explanation": f"{exp_core}（目标位于第 {primary_1b} 根 · {ev['shortLabel']}；右侧已自动展开后续真实行情演变，可直观核验该关键 K 线的威力。）",
+                "explanation": f"{ev['shortLabel']}。{timing(ev, start)}{exp_core}",
             })
             h_no += 1
             mined += 1
@@ -1643,19 +1598,9 @@ def upgrade_curriculum_and_build_cards(used_ranges: set[tuple[str, int]]) -> lis
             ch_id = ch["id"]
             ch_realm = ch["realm"]
             ch_title = ch["title"]
-            ch_cores = ch.get("coreIds") or ["strength"]
-            primary_core = ch_cores[0]
-            core_name = CORE_META.get(primary_core, (ch_id, ch_title, ch_realm))[1]
-
-            # 1) Upgrade every section figure to a 100% Pure-Chinese real-market interactive `liveChart`
-            #    and drop legacy English `enc/*.webp` paths!
-            candidate_kinds: list[str] = []
-            for cid in ch_cores:
-                for ek in CORE_TO_EVENTS.get(cid, []):
-                    if ek not in candidate_kinds:
-                        candidate_kinds.append(ek)
-            if not candidate_kinds:
-                candidate_kinds = ["STRONG_TREND_BAR", "H2_L2_PB", "MTR_SETUP"]
+            primary_core = ch["coreIds"][0]
+            core_name = ch_title.split("：")[0]
+            candidate_kinds = CHAPTER_EVENTS[ch_id]
 
             sec_fig_idx = 0
             for sec in ch.get("sections", []):
@@ -1674,18 +1619,13 @@ def upgrade_curriculum_and_build_cards(used_ranges: set[tuple[str, int]]) -> lis
                         if ek == "OPENING_MAGNET_TEST" and alt_bid.endswith("_1d"):
                             continue
                         alt_b = load_market(alt_bid)
-                        found = pick_best_event(alt_b, ek, used_ranges, pre_bars=22, post_bars=12, want_outcome="any")
+                        found = pick_best_event(alt_b, ek, used_ranges, pre_bars=22, post_bars=14, want_outcome="any")
                         if found:
                             bundle = alt_b
                             bid = alt_bid
                             break
                 if not found:
-                    # Fallback to a fresh unused bucket with strongest available kind
-                    bundle = load_market("spx_5m")
-                    bid = "spx_5m"
-                    ev = bundle["events"][min(len(bundle["events"]) - 1, 80 + fig_counter * 17)]
-                    aft = evaluate_aftermath(bundle["bars"], ev["confirmIdx"], ev["side"] or 1, 12)
-                    found = (ev, aft)
+                    raise ValueError(f"No example for {ch_id} / {ek}. Do not substitute an unrelated pattern.")
 
                 ev, aft = found
                 meta = bundle["meta"]
@@ -1699,11 +1639,9 @@ def upgrade_curriculum_and_build_cards(used_ranges: set[tuple[str, int]]) -> lis
                 focus_1b = pre_n + 1
                 side = ev["side"] if ev["side"] != 0 else 1
                 tone = "ict" if ch_realm == 5 else ("bull" if side > 0 else "bear")
-                ev_bar = ohlc[focus_1b - 1]
-                ctx_hi = max(x[1] for x in ohlc[: max(2, focus_1b - 2)])
-                ctx_lo = min(x[2] for x in ohlc[: max(2, focus_1b - 2)])
-                best_1b = max(focus_1b + 1, min(len(ohlc), aft["bestBar"] - start + 1))
-
+                pivot = ev["barIdx"] - start + 1
+                ctx_hi = max(x[1] for x in ohlc[:focus_1b - 1])
+                ctx_lo = min(x[2] for x in ohlc[:focus_1b - 1])
                 pre_marks = [
                     {
                         "t": "hline",
@@ -1716,57 +1654,21 @@ def upgrade_curriculum_and_build_cards(used_ranges: set[tuple[str, int]]) -> lis
                         "labelBelow": side < 0,
                     }
                 ]
-                price_dir_net = side * aft["netAtr"]
-                after_tone = "bull" if price_dir_net >= 0 else "bear"
-                dir_zh = "多头" if side > 0 else "空头"
-                if aft["succeeded"]:
-                    after_lbl = f"顺势延续 +{aft['favAtr']:.1f}K"
-                    after_desc = (
-                        f"随后 {post_n} 根真实行情顺着{dir_zh}方向干脆推进（最大延展约 {aft['favAtr']:.1f} 根 K 线，净变 {aft['netAtr']:+.1f} 根 K 线），"
-                        f"清晰印证了「{ch_title}」在真实盘面里的结构威力。"
-                    )
-                elif aft["failedReverse"]:
-                    after_lbl = f"未获跟进·反向 {aft['advAtr']:.1f}K"
-                    after_desc = (
-                        f"随后 {post_n} 根真实行情并未顺着单边走远，反而反向推进了约 {aft['advAtr']:.1f} 根 K 线——"
-                        f"恰恰提醒我们：任何单一信号都须紧盯次根跟进质量，一旦前提失效须果断修正预期。"
-                    )
-                else:
-                    after_lbl = f"双边换手整理"
-                    after_desc = (
-                        f"随后 {post_n} 根先试探推进（顺向极值约 {aft['favAtr']:.1f} 根 K 线），随后转入双边换手呼吸。"
-                        f"实盘中并非每次结构都走出直线单边，学会读懂节奏转换正是成熟盘感的一环。"
-                    )
-
+                after_lbl, after_desc = describe_path(bundle["bars"], ci, post_n)
+                fig_after = evaluate_aftermath(bundle["bars"], ci, side, post_n)
+                fig_review = compose_structural_review(ev, fig_after, post_n)
                 post_marks = [
-                    {"t": "tag", "i": focus_1b, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
-                    {
-                        "t": "hline",
-                        "p": round(ev_bar[1] if side > 0 else ev_bar[2], dp),
-                        "from": focus_1b,
-                        "to": len(ohlc),
-                        "label": "关键观察价位",
-                        "tone": "accent",
-                        "dash": True,
-                    },
-                    {
-                        "t": "tag",
-                        "i": best_1b if aft["succeeded"] else len(ohlc),
-                        "text": after_lbl,
-                        "pos": "above" if price_dir_net >= 0 else "below",
-                        "tone": after_tone,
-                    },
+                    {"t": "tag", "i": pivot, "text": ev["shortLabel"], "pos": "below" if side > 0 else "above", "tone": tone},
+                    {"t": "hline", "p": ohlc[focus_1b - 1][3], "from": focus_1b, "to": len(ohlc),
+                     "label": "确认棒收盘", "tone": "accent", "dash": True},
+                    {"t": "tag", "i": len(ohlc), "text": after_lbl, "pos": "above", "tone": "accent"},
                 ]
-
-                # Remove old English enc/*.webp image references completely AND sync caption/walkthrough 100% with the actual real chart!
                 fig.pop("imgPath", None)
                 fig.pop("blindPath", None)
-                fig["caption"] = f"{ev['shortLabel']}实盘对照 · {meta['displayName']}"
+                fig["caption"] = f"{ev['shortLabel']} · {meta['displayName']}"
                 fig["walkthrough"] = (
-                    f"本图截取自真实 {meta['displayName']} 盘面（{fmt_date_range(bundle['bars']['t'], start, end, meta['tfMinutes'])}），"
-                    f"先在盲图定格态观察第 1–{focus_1b} 根的前期背景与 20 EMA 位置：第 {focus_1b} 根收出「{ev['shortLabel']}」"
-                    f"（实体约 {ev.get('bodyAtr', 0.7):.1f} 倍均幅，收盘位于全幅 {round(ev.get('closePos', 0.5) * 100)}%）。"
-                    f"点击右上角「动态播放后续实盘」核验演变：{after_desc}"
+                    timing(ev, start) + f"第 {focus_1b} 根" + describe_bar(bundle["bars"], ci) + "。"
+                    + after_desc + " " + fig_review + " 对照左侧关键价位，观察哪一次越界收盘确认或改变了原假设？"
                 )
                 fig["liveChart"] = {
                     "bundleId": bid,

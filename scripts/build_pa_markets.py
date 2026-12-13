@@ -41,10 +41,10 @@ KLINE_RAW_DIR = os.path.join(os.path.expanduser("~"), "kline-all-day", "data-raw
 OUT_DIR = os.path.join(PA_ROOT, "pa-all-day", "public", "data", "markets")
 
 DAILY_20Y_CONFIGS = [
-    ("spx_1d", "SPX", "标普 500 · 20年日线", "SPX 1D", "ES_F_1d_20y.csv", 2, 0.25, True, 1),
-    ("xau_1d", "XAU", "现货黄金 · 20年日线", "黄金 1D", "GC_F_1d_20y.csv", 2, 0.1, False, 1),
-    ("btc_1d", "BTC", "比特币 · 历史日线", "BTC 1D", "BTCUSDT_1d_20y.csv", 2, 1.0, False, 1),
-    ("ndx_1d", "NDX", "纳指 100 · 20年日线", "NDX 1D", "NQ_F_1d_20y.csv", 2, 0.25, True, 2),
+    ("spx_1d", "SPX", "标普期货 ES · 日线", "SPX 1D", "ES_F_1d_20y.csv", 2, 0.25, True, 1),
+    ("xau_1d", "XAU", "黄金期货 GC · 日线", "黄金 1D", "GC_F_1d_20y.csv", 2, 0.1, False, 1),
+    ("btc_1d", "BTC", "比特币 · 历史日线", "BTC 1D", "BTCUSDT_1d_20y.csv", 2, 0.01, False, 1),
+    ("ndx_1d", "NDX", "纳指期货 NQ · 日线", "NDX 1D", "NQ_F_1d_20y.csv", 2, 0.25, True, 2),
 ]
 
 B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -603,9 +603,11 @@ def run_causal_pa_engine(
             ai = 0
         always_in[i] = ai
 
-        # H1-H4 / L1-L4 Canonical Brooks Bar Counting (Ranges Ch.17)
+        # Mechanical approximation. A lower high re-arms H, a higher low re-arms L.
+        # A lower low alone on an outside bar cannot establish intrabar order.
         h_tag = 0
         l_tag = 0
+        h_start, l_start = pb_start_h, pb_start_l
         if i > 0:
             # Bull pullback counting
             if ai == -1 or (ready and ci < ll20_prev):
@@ -617,7 +619,7 @@ def run_causal_pa_engine(
             else:
                 if leg_hi is None:
                     leg_hi = hi
-                if not h_in_pb and (li < l[i - 1] or (hi < h[i - 1] and is_bear)):
+                if not h_in_pb and (hi < h[i - 1] or (hi == h[i - 1] and li < l[i - 1])):
                     h_in_pb = True
                     h_armed = True
                     pb_start_h = i
@@ -626,11 +628,12 @@ def run_causal_pa_engine(
                         h_cnt += 1
                         h_tag = h_cnt
                         h_armed = False
-                    elif not h_armed and (li < l[i - 1] or (hi < h[i - 1] and is_bear)):
+                    elif not h_armed and (hi < h[i - 1] or (hi == h[i - 1] and li < l[i - 1])):
                         h_armed = True
                 if leg_hi is not None and hi > leg_hi:
+                    prior_peak = leg_hi
                     leg_hi = hi
-                    if h_tag == 0 or h_tag >= 2:
+                    if h_tag == 0 or ci > prior_peak:
                         h_cnt = 0
                         h_in_pb = False
                         h_armed = False
@@ -646,7 +649,7 @@ def run_causal_pa_engine(
             else:
                 if leg_lo is None:
                     leg_lo = li
-                if not l_in_pb and (hi > h[i - 1] or (li > l[i - 1] and is_bull)):
+                if not l_in_pb and (li > l[i - 1] or (li == l[i - 1] and hi > h[i - 1])):
                     l_in_pb = True
                     l_armed = True
                     pb_start_l = i
@@ -655,11 +658,12 @@ def run_causal_pa_engine(
                         l_cnt += 1
                         l_tag = l_cnt
                         l_armed = False
-                    elif not l_armed and (hi > h[i - 1] or (li > l[i - 1] and is_bull)):
+                    elif not l_armed and (li > l[i - 1] or (li == l[i - 1] and hi > h[i - 1])):
                         l_armed = True
                 if leg_lo is not None and li < leg_lo:
+                    prior_trough = leg_lo
                     leg_lo = li
-                    if l_tag == 0 or l_tag >= 2:
+                    if l_tag == 0 or ci < prior_trough:
                         l_cnt = 0
                         l_in_pb = False
                         l_armed = False
@@ -902,7 +906,7 @@ def run_causal_pa_engine(
                     cooldown=10, count=1, bodyAtr=body_atr, closePos=c_pos, emaDistAtr=e_dist,
                 )
             elif h_tag == 2 and ai == 1 and reg in (1, 2, 3):
-                pb_s = pb_start_h if pb_start_h is not None else max(0, i - 8)
+                pb_s = h_start if h_start is not None else max(0, i - 8)
                 pb_lo = min(l[pb_s : i + 1])
                 pb_depth = (leg_hi - pb_lo) if leg_hi is not None else 0.0
                 constructive = (is_bull and close_pos >= 0.52) or (c[i - 1] > o[i - 1] and close_pos >= 0.50)
@@ -918,7 +922,7 @@ def run_causal_pa_engine(
                     cooldown=10, count=1, bodyAtr=body_atr, closePos=c_pos, emaDistAtr=e_dist,
                 )
             elif l_tag == 2 and ai == -1 and reg in (-1, -2, -3):
-                pb_s = pb_start_l if pb_start_l is not None else max(0, i - 8)
+                pb_s = l_start if l_start is not None else max(0, i - 8)
                 pb_hi = max(h[pb_s : i + 1])
                 pb_depth = (pb_hi - leg_lo) if leg_lo is not None else 0.0
                 constructive = (is_bear and close_pos <= 0.48) or (c[i - 1] < o[i - 1] and close_pos <= 0.50)

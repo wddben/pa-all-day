@@ -1,8 +1,11 @@
+import { appendRound } from './contrastPractice';
 import {
   resolveValidMarketId,
   type BookmarkItem,
+  type ContrastRound,
   type CoreMasteryRecord,
   type DailyPracticeEntry,
+  type ForwardReading,
   type MarketBundleId,
   type PARealm,
   type ReflexQuizKind,
@@ -68,6 +71,8 @@ const EMPTY_REFLEX_BY_TYPE: Record<ReflexQuizKind, { total: number; correct: num
 };
 
 export function createDefaultProgress(): UserProgressState {
+  const defaultHtfLens =
+    typeof window !== 'undefined' && window.innerWidth < 640 ? 'OFF' : 'PRIMARY';
   return {
     version: 1,
     theme: 'obsidian',
@@ -102,6 +107,7 @@ export function createDefaultProgress(): UserProgressState {
       showEma200: false,
       showOverlays: true,
       pureNakedChart: true,
+      htfLens: defaultHtfLens,
       showBubbles: true,
       showSubtitles: true,
       ictLensEnabled: false,
@@ -126,50 +132,84 @@ export function applyThemeToDocument(theme: ThemeId): void {
   }
 }
 
+const VALID_THEMES = new Set<ThemeId>(['obsidian', 'gallery', 'paper', 'sovereign']);
+
+function normalizeProgressState(
+  parsed: Partial<UserProgressState> & { decisionBook?: unknown },
+  def: UserProgressState,
+): UserProgressState {
+  const { decisionBook: _drop, ...cleanParsed } = parsed;
+  const theme: ThemeId =
+    parsed.theme && VALID_THEMES.has(parsed.theme) ? parsed.theme : def.theme;
+  const unlockedNum = Number(parsed.unlockedRealm);
+  const unlockedRealm: PARealm =
+    Number.isInteger(unlockedNum) && unlockedNum >= 1 && unlockedNum <= 6
+      ? (unlockedNum as PARealm)
+      : def.unlockedRealm;
+
+  return {
+    ...def,
+    ...cleanParsed,
+    version: 1,
+    theme,
+    unlockedRealm,
+    forwardReadings: Array.isArray(parsed.forwardReadings) ? parsed.forwardReadings : [],
+    contrastRounds: Array.isArray(parsed.contrastRounds) ? parsed.contrastRounds : [],
+    lastBundleId: resolveValidMarketId(parsed.lastBundleId),
+    reflexByType: {
+      ...structuredClone(EMPTY_REFLEX_BY_TYPE),
+      ...(parsed.reflexByType && typeof parsed.reflexByType === 'object' ? parsed.reflexByType : {}),
+    },
+    coreMastery: parsed.coreMastery && typeof parsed.coreMastery === 'object' ? parsed.coreMastery : {},
+    lastCursorByBundle:
+      parsed.lastCursorByBundle && typeof parsed.lastCursorByBundle === 'object' ? parsed.lastCursorByBundle : {},
+    completedKChartIds: Array.isArray(parsed.completedKChartIds) ? parsed.completedKChartIds : [],
+    completedCaseIds: Array.isArray(parsed.completedCaseIds) ? parsed.completedCaseIds : [],
+    masteredCardIds: Array.isArray(parsed.masteredCardIds) ? parsed.masteredCardIds : [],
+    readUnitIds: Array.isArray(parsed.readUnitIds) ? parsed.readUnitIds : [],
+    answeredQuizIds:
+      parsed.answeredQuizIds && typeof parsed.answeredQuizIds === 'object' ? parsed.answeredQuizIds : {},
+    bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
+    srsCards: parsed.srsCards && typeof parsed.srsCards === 'object' ? parsed.srsCards : {},
+    srsCases: parsed.srsCases && typeof parsed.srsCases === 'object' ? parsed.srsCases : {},
+    dailyLog: parsed.dailyLog && typeof parsed.dailyLog === 'object' ? parsed.dailyLog : {},
+    intuitionStats: {
+      ...def.intuitionStats,
+      ...(parsed.intuitionStats && typeof parsed.intuitionStats === 'object' ? parsed.intuitionStats : {}),
+    },
+    blitzStats: {
+      ...def.blitzStats,
+      ...(parsed.blitzStats && typeof parsed.blitzStats === 'object' ? parsed.blitzStats : {}),
+    },
+    seenCelebrations: Array.isArray(parsed.seenCelebrations) ? parsed.seenCelebrations : [],
+    preferences: {
+      ...def.preferences,
+      ...(parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : {}),
+      pureNakedChart: parsed.preferences?.pureNakedChart ?? true,
+      htfLens:
+        typeof window !== 'undefined' && window.innerWidth < 640
+          ? 'OFF'
+          : parsed.preferences?.htfLens === 'OFF' ||
+            parsed.preferences?.htfLens === 'PRIMARY' ||
+            parsed.preferences?.htfLens === 'SECONDARY'
+          ? parsed.preferences.htfLens
+          : def.preferences.htfLens,
+      speed:
+        parsed.preferences?.speed && [0.25, 0.5, 1, 2, 4].includes(parsed.preferences.speed)
+          ? parsed.preferences.speed
+          : 1,
+    },
+  };
+}
+
 export function loadProgress(): UserProgressState {
   const def = createDefaultProgress();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return def;
-    const parsed = JSON.parse(raw) as Partial<UserProgressState>;
-    return {
-      ...def,
-      ...parsed,
-      lastBundleId: resolveValidMarketId(parsed.lastBundleId),
-      reflexByType: {
-        ...structuredClone(EMPTY_REFLEX_BY_TYPE),
-        ...(parsed.reflexByType ?? {}),
-      },
-      coreMastery: parsed.coreMastery ?? {},
-      lastCursorByBundle: parsed.lastCursorByBundle ?? {},
-      completedKChartIds: parsed.completedKChartIds ?? [],
-      completedCaseIds: parsed.completedCaseIds ?? [],
-      masteredCardIds: parsed.masteredCardIds ?? [],
-      readUnitIds: parsed.readUnitIds ?? [],
-      answeredQuizIds: parsed.answeredQuizIds ?? {},
-      bookmarks: parsed.bookmarks ?? [],
-      srsCards: parsed.srsCards ?? {},
-      srsCases: parsed.srsCases ?? {},
-      dailyLog: parsed.dailyLog ?? {},
-      intuitionStats: {
-        ...def.intuitionStats,
-        ...(parsed.intuitionStats ?? {}),
-      },
-      blitzStats: {
-        ...def.blitzStats,
-        ...(parsed.blitzStats ?? {}),
-      },
-      seenCelebrations: parsed.seenCelebrations ?? [],
-      preferences: {
-        ...def.preferences,
-        ...(parsed.preferences ?? {}),
-        pureNakedChart: parsed.preferences?.pureNakedChart ?? true,
-        speed:
-          parsed.preferences?.speed && [0.25, 0.5, 1, 2, 4].includes(parsed.preferences.speed)
-            ? parsed.preferences.speed
-            : 1,
-      },
-    };
+    const parsed = JSON.parse(raw) as Partial<UserProgressState> & { decisionBook?: unknown };
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return def;
+    return normalizeProgressState(parsed, def);
   } catch {
     return def;
   }
@@ -297,7 +337,6 @@ export function rateSrsItem(
   kind: 'card' | 'case',
   itemId: string,
   rating: 0 | 1 | 2,
-  coreId?: string,
 ): UserProgressState {
   const now = Date.now();
   const map = kind === 'card' ? p.srsCards : p.srsCases;
@@ -346,41 +385,42 @@ export function rateSrsItem(
     };
   }
 
-  const completed = p.completedCaseIds.includes(itemId) ? p.completedCaseIds : [...p.completedCaseIds, itemId];
-  return {
-    ...p,
-    completedCaseIds: completed,
-    srsCases: { ...p.srsCases, [itemId]: nextRec },
-    coreMastery: coreId
-      ? bumpCore(p.coreMastery, coreId, {
-          attempts: 1,
-          correct: rating === 2 ? 1 : 0,
-          casesDone: p.completedCaseIds.includes(itemId) ? 0 : 1,
-        })
-      : p.coreMastery,
-    dailyLog: bumpDaily(p.dailyLog, { cases: 1 }),
-  };
+  // The graded response already updated practice counts. A self-rating only
+  // schedules the next review, it is not a second right or wrong answer.
+  return { ...p, srsCases: { ...p.srsCases, [itemId]: nextRec } };
 }
 
-export function recordIntuitionPulse(
+export function recordContrast(p: UserProgressState, item: ContrastRound): UserProgressState {
+  const previous = Array.isArray(p.contrastRounds) ? p.contrastRounds : [];
+  const next = appendRound(previous, item);
+  if (next === previous) return p;
+  return { ...p, contrastRounds: next, dailyLog: bumpDaily(p.dailyLog, { intuition: item.plans.length }) };
+}
+
+export function updateContrastReflection(
   p: UserProgressState,
-  aligned: boolean,
-  coreId: string,
+  at: number,
+  id: string,
+  reflection: string,
 ): UserProgressState {
-  const prev = p.intuitionStats;
-  const nextStreak = aligned ? prev.streak + 1 : 0;
+  const previous = Array.isArray(p.contrastRounds) ? p.contrastRounds : [];
+  let changed = false;
+  const next = previous.map((r) => {
+    if (r.at === at && r.id === id) {
+      changed = true;
+      return { ...r, reflection };
+    }
+    return r;
+  });
+  return changed ? { ...p, contrastRounds: next } : p;
+}
+
+export function recordReading(p: UserProgressState, item: ForwardReading): UserProgressState {
+  const previous = Array.isArray(p.forwardReadings) ? p.forwardReadings : [];
+  if (previous.some((x) => x.market === item.market && x.timestamp === item.timestamp)) return p;
   return {
     ...p,
-    intuitionStats: {
-      total: prev.total + 1,
-      aligned: prev.aligned + (aligned ? 1 : 0),
-      streak: nextStreak,
-      bestStreak: Math.max(prev.bestStreak, nextStreak),
-    },
-    coreMastery: bumpCore(p.coreMastery, coreId, {
-      attempts: 1,
-      correct: aligned ? 1 : 0,
-    }),
+    forwardReadings: [...previous, item],
     dailyLog: bumpDaily(p.dailyLog, { intuition: 1 }),
   };
 }
@@ -422,21 +462,16 @@ export function exportProgressJson(p: UserProgressState): string {
 
 export function importProgressJson(raw: string): UserProgressState | null {
   try {
-    const parsed = JSON.parse(raw) as Partial<UserProgressState>;
-    if (!parsed || typeof parsed !== 'object') return null;
-    const def = createDefaultProgress();
-    const merged: UserProgressState = {
-      ...def,
-      ...parsed,
-      reflexByType: { ...def.reflexByType, ...(parsed.reflexByType ?? {}) },
-      intuitionStats: { ...def.intuitionStats, ...(parsed.intuitionStats ?? {}) },
-      blitzStats: { ...def.blitzStats, ...(parsed.blitzStats ?? {}) },
-      preferences: {
-        ...def.preferences,
-        ...(parsed.preferences ?? {}),
-        pureNakedChart: parsed.preferences?.pureNakedChart ?? true,
-      },
-    };
+    const parsed = JSON.parse(raw) as Partial<UserProgressState> & { decisionBook?: unknown };
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const hasProgressShape =
+      parsed.version === 1 ||
+      typeof parsed.preferences === 'object' ||
+      typeof parsed.totalBarsWatched === 'number' ||
+      Array.isArray(parsed.readUnitIds) ||
+      Array.isArray(parsed.forwardReadings);
+    if (!hasProgressShape) return null;
+    const merged = normalizeProgressState(parsed, createDefaultProgress());
     saveProgress(merged);
     return merged;
   } catch {
@@ -454,7 +489,7 @@ export function recordCaseFlashcard(
   return {
     ...p,
     completedCaseIds: already ? p.completedCaseIds : [...p.completedCaseIds, caseId],
-    answeredQuizIds: { ...p.answeredQuizIds, [caseId]: isCorrect },
+    dailyLog: bumpDaily(p.dailyLog, { cases: 1 }),
     coreMastery: bumpCore(p.coreMastery, coreId, {
       attempts: 1,
       correct: isCorrect ? 1 : 0,

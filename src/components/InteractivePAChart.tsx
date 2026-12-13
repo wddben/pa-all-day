@@ -19,8 +19,14 @@ export interface InteractivePAChartProps {
   theme: ThemeId;
   showEma20?: boolean;
   marks?: V4ChartMark[];
+  /** Keep stop, target and support/resistance labels clear of the last candle. */
+  planLabels?: boolean;
   /** Optional vertical decision divider at 1-based bar index (shown when blind or post-reveal) */
   decisionBar?: number;
+  /** Extra context on the left, keeps the original axis and hover numbers stable. */
+  prefixLength?: number;
+  /** One-based first candle after each break in the intraday recording. */
+  breakBefore?: number[];
   /** True while future bars are hidden behind decision cut */
   blindEdgeActive?: boolean;
   /** Click-Hunter interactive picking mode */
@@ -65,7 +71,10 @@ export function InteractivePAChart({
   theme,
   showEma20 = true,
   marks = [],
+  planLabels = false,
   decisionBar,
+  prefixLength = 0,
+  breakBefore,
   blindEdgeActive = false,
   clickSelectEnabled = false,
   pickedBar = null,
@@ -172,12 +181,24 @@ export function InteractivePAChart({
         bars.length + 5,
         Math.max(20, Math.ceil(plotW / idealMaxSlotW)),
       );
+      let planLabelPad = 0;
+      if (planLabels) {
+        ctx.font = '600 11px Inter, "PingFang SC", sans-serif';
+        for (const m of marks) {
+          if (m.t === 'hline' && m.label) {
+            planLabelPad = Math.max(planLabelPad, Math.ceil(ctx.measureText(m.label).width) + 26);
+          }
+        }
+        planLabelPad = Math.min(130, Math.max(66, planLabelPad));
+      }
       const rightPadSlots = blindEdgeActive ? 4.2 : 2.5;
       const slots = Math.max(densityMinSlots, Math.min(bars.length + 2.5, shownF + rightPadSlots));
-      const slotW = plotW / slots;
+      const slotW = planLabels
+        ? Math.min(plotW / slots, Math.max(40, plotW - planLabelPad - 8) / bars.length)
+        : plotW / slots;
       const bw = Math.max(3.5, Math.min(22, slotW * 0.62));
       const xOf = (i1: number) => pL + (i1 - 0.5) * slotW;
-      geomRef.current = { pL, slotW, maxIdx: visCount, W, H };
+      geomRef.current = { pL, slotW, maxIdx: full, W, H };
 
       // Strictly causal Y bounds using ONLY closed bars + live forming bar's current H/L
       let rawLo = Infinity;
@@ -202,11 +223,23 @@ export function InteractivePAChart({
         if (m.from && m.from > shownF + 0.12) return false;
         return true;
       });
+      const baseSpan = Number.isFinite(rawLo) && rawHi > rawLo ? rawHi - rawLo : 1;
+      const inMargin = (val: number) =>
+        val >= rawLo - baseSpan * 0.35 && val <= rawHi + baseSpan * 0.35;
       activeMarks.forEach((m) => {
-        if (m.t === 'hline' && typeof m.p === 'number') {
-          if (m.p >= rawLo - (rawHi - rawLo) * 0.35 && m.p <= rawHi + (rawHi - rawLo) * 0.35) {
-            rawLo = Math.min(rawLo, m.p);
-            rawHi = Math.max(rawHi, m.p);
+        if (m.t === 'hline' && typeof m.p === 'number' && inMargin(m.p)) {
+          rawLo = Math.min(rawLo, m.p);
+          rawHi = Math.max(rawHi, m.p);
+        } else if (
+          (m.t === 'zone' || m.t === 'box') &&
+          typeof m.p === 'number' &&
+          typeof m.p2 === 'number'
+        ) {
+          const topP = Math.max(m.p, m.p2);
+          const botP = Math.min(m.p, m.p2);
+          if (inMargin(topP) && inMargin(botP)) {
+            rawLo = Math.min(rawLo, botP);
+            rawHi = Math.max(rawHi, topP);
           }
         }
       });
@@ -218,7 +251,7 @@ export function InteractivePAChart({
       const tgtLo = rawLo - span * 0.14;
       const tgtHi = rawHi + span * 0.16;
 
-      if (!yCamRef.current.init) {
+      if (!yCamRef.current.init || (!isStreaming && shownF === targetN)) {
         yCamRef.current = { lo: tgtLo, hi: tgtHi, init: true };
       } else {
         const damp = isStreaming ? 0.12 : 0.24;
@@ -255,19 +288,30 @@ export function InteractivePAChart({
         ctx.fillText(formatPrice(p, digits), W - pR + 7, y);
       }
 
-      // Highlight zones (smoothly sweep right edge as candles unfold!)
+      if (breakBefore?.length) {
+        ctx.save();
+        ctx.strokeStyle = pal.inkMuted;
+        ctx.setLineDash([3, 5]);
+        for (const bar of breakBefore) {
+          if (bar > full) continue;
+          const x = xOf(bar) - slotW * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(x, pT);
+          ctx.lineTo(x, pT + plotH);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Highlight zones (vertical strip OR horizontal trapped-trader cost band!)
       activeMarks
-        .filter((m) => m.t === 'zone' && m.from && m.to)
+        .filter((m) => m.t === 'zone' && m.from && (m.to || m.extend))
         .forEach((m) => {
           const zFrom = m.from!;
-          const zTo = Math.min(shownF, m.to!);
+          const zTo = m.extend ? shownF : Math.min(shownF, m.to ?? shownF);
           if (zTo < zFrom - 0.1) return;
           const alpha = clamp01((shownF - zFrom + 0.4) / 0.8);
-          const x1 = xOf(zFrom) - bw * 0.72;
-          const x2 = xOf(zTo) + bw * 0.72;
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle =
+          const fillCol =
             m.tone === 'bull'
               ? pal.bullSoft
               : m.tone === 'bear'
@@ -275,7 +319,67 @@ export function InteractivePAChart({
               : m.tone === 'ict'
               ? pal.ictSoft
               : pal.accentSoft;
-          ctx.fillRect(x1, pT, Math.max(4, x2 - x1), plotH);
+
+          ctx.save();
+          ctx.fillStyle = fillCol;
+
+          if (typeof m.p === 'number' && typeof m.p2 === 'number') {
+            const topP = Math.max(m.p, m.p2);
+            const botP = Math.min(m.p, m.p2);
+            let y1 = Math.max(pT, Math.min(pT + plotH - 6, yOf(topP)));
+            let y2 = Math.max(y1 + 6, Math.min(pT + plotH, yOf(botP)));
+            if (y2 - y1 < 6) {
+              const mid = (y1 + y2) * 0.5;
+              y1 = Math.max(pT, mid - 3);
+              y2 = Math.min(pT + plotH, y1 + 6);
+            }
+            const rightCap = m.extend ? W - pR - (planLabels ? planLabelPad : 4) : W - pR - 4;
+            const bx1 = Math.max(pL + 2, xOf(zFrom) - bw * 0.55);
+            const bx2 = m.extend
+              ? rightCap
+              : Math.min(rightCap, Math.max(bx1 + 8, xOf(zTo) + bw * 0.65));
+            const bandW = Math.max(8, bx2 - bx1);
+            const strokeCol = mapTone(m.tone);
+
+            ctx.globalAlpha = 0.72 * alpha;
+            ctx.fillRect(bx1, y1, bandW, y2 - y1);
+
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = 1;
+            ctx.globalAlpha = 0.55 * alpha;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(bx1, y1 + 0.5);
+            ctx.lineTo(bx1 + bandW, y1 + 0.5);
+            ctx.moveTo(bx1, y2 - 0.5);
+            ctx.lineTo(bx1 + bandW, y2 - 0.5);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            if (m.label && alpha > 0.25 && bandW > 44) {
+              ctx.font = '600 10.5px Inter, "PingFang SC", sans-serif';
+              const tw = ctx.measureText(m.label).width + 10;
+              const lh = 15;
+              const lx = Math.max(bx1 + 4, bx1 + bandW - tw - 4);
+              const ly = y1 >= pT + lh + 2 ? y1 - lh - 2 : y1 + 3;
+              ctx.fillStyle = pal.bgSurface;
+              ctx.globalAlpha = 0.88 * alpha;
+              ctx.beginPath();
+              ctx.roundRect(lx, ly, tw, lh, 4);
+              ctx.fill();
+              ctx.fillStyle = strokeCol;
+              ctx.globalAlpha = alpha;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(m.label, lx + 5, ly + lh * 0.5 + 0.5);
+            }
+          } else {
+            const x1 = xOf(zFrom) - bw * 0.72;
+            const x2 = xOf(zTo) + bw * 0.72;
+            ctx.globalAlpha = alpha;
+            ctx.fillRect(x1, pT, Math.max(4, x2 - x1), plotH);
+          }
+
           ctx.restore();
         });
 
@@ -297,7 +401,7 @@ export function InteractivePAChart({
           ctx.stroke();
           ctx.setLineDash([]);
 
-          if (W - pR - edgeX > 64) {
+          if (!planLabels && W - pR - edgeX > 64) {
             ctx.fillStyle = pal.accent;
             ctx.globalAlpha = 0.82;
             ctx.font = '600 11px Inter, "PingFang SC", sans-serif';
@@ -374,6 +478,7 @@ export function InteractivePAChart({
       }
 
       // Organic Real Candlesticks
+      const priority = [hoverIdx, pickedBar, decisionBar].filter((v): v is number => v != null && v <= visCount);
       for (let i1 = 1; i1 <= visCount; i1++) {
         let o: number;
         let curH: number;
@@ -437,22 +542,35 @@ export function InteractivePAChart({
           ctx.restore();
         }
 
-        // X-axis bar numbers every 5 bars — suppress multiple-of-5 when within ±1 of highlighted special bars
-        const isSpecial = i1 === hoverIdx || i1 === decisionBar || i1 === pickedBar;
-        const nearSpecial =
-          (decisionBar !== undefined && Math.abs(i1 - decisionBar) <= 1 && i1 !== decisionBar) ||
-          (hoverIdx !== null && Math.abs(i1 - hoverIdx) <= 1 && i1 !== hoverIdx) ||
-          (pickedBar !== null && Math.abs(i1 - pickedBar) <= 1 && i1 !== pickedBar);
-        if (isSpecial || (!nearSpecial && (i1 === 1 || i1 % 5 === 0))) {
+        // On narrow plots two adjacent numbers may need several slots of clearance.
+        const nearest = priority.find(v => Math.abs(i1-v)*slotW < 17);
+        const isSpecial = nearest === i1;
+        const nearSpecial = nearest !== undefined;
+        const original = i1 - prefixLength;
+        const tickMatch = original > 0 ? (original === 1 || original % 5 === 0) : (1 - original) % 5 === 0;
+        if (isSpecial || (!nearSpecial && tickMatch)) {
           ctx.fillStyle = isSpecial ? pal.accent : pal.inkMuted;
           ctx.font = isSpecial ? '700 10px Inter, sans-serif' : '500 10px Inter, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(String(i1), X, H - pB + 12);
+          ctx.fillText(original > 0 ? String(original) : '前'+(1-original), X, H - pB + 12);
         }
       }
 
       // Smoothly fading Vector Chinese Overlays (lines, hlines, tags — ZERO pop-in flicker!)
       const placedTags: { x: number; y: number; w: number; h: number }[] = [];
+      // Preserve price order even when all three plan levels are within a few pixels.
+      const labelY = new Map<V4ChartMark, number>();
+      if (planLabels) {
+        const lines = activeMarks.filter(m => m.t === 'hline' && m.label && m.p !== undefined
+          && yOf(m.p) >= pT - 2 && yOf(m.p) <= pT + plotH + 2).sort((a,b) => b.p! - a.p!);
+        let nextY = pT + 6;
+        lines.forEach((mark, i) => {
+          const lastY = pT + plotH - 6 - (lines.length - i - 1) * 18;
+          const y = Math.min(lastY, Math.max(nextY, yOf(mark.p!)));
+          labelY.set(mark, y);
+          nextY = y + 18;
+        });
+      }
 
       activeMarks.forEach((m) => {
         const col = mapTone(m.tone);
@@ -463,7 +581,8 @@ export function InteractivePAChart({
           const alpha = clamp01((shownF - startI + 0.6) / 0.75);
           const x1 = xOf(startI) - bw * 0.5;
           const maxRightI = m.to ? Math.min(shownF, m.to) : shownF;
-          const x2 = m.to ? xOf(maxRightI) + bw * 0.5 : W - pR - 2;
+          const planY = labelY.get(m);
+          const x2 = m.to ? xOf(maxRightI) + bw * 0.5 : W - pR - (planY === undefined ? 2 : planLabelPad);
           if (x2 <= x1 + 4) return;
 
           ctx.save();
@@ -479,8 +598,15 @@ export function InteractivePAChart({
           if (m.label && alpha > 0.25) {
             ctx.font = '600 11px Inter, "PingFang SC", sans-serif';
             const tw = ctx.measureText(m.label).width + 10;
-            const lx = Math.min(W - pR - tw - 2, Math.max(pL + 2, x2 - tw));
-            const ly = m.labelBelow ? y + 11 : y - 11;
+            const lx = planY === undefined ? Math.min(W - pR - tw - 2, Math.max(pL + 2, x2 - tw)) : W - pR - tw - 2;
+            const ly = planY ?? (m.labelBelow ? y + 11 : y - 11);
+            if (planY !== undefined) {
+              ctx.beginPath();
+              ctx.moveTo(x2, y);
+              ctx.lineTo(x2 + 12, ly);
+              ctx.lineTo(lx, ly);
+              ctx.stroke();
+            }
             ctx.fillStyle = pal.bgSurface;
             ctx.globalAlpha = 0.9 * alpha;
             ctx.fillRect(lx, ly - 8, tw, 16);
@@ -603,7 +729,10 @@ export function InteractivePAChart({
     theme,
     showEma20,
     marks,
+    planLabels,
     decisionBar,
+    prefixLength,
+    breakBefore,
     blindEdgeActive,
     clickSelectEnabled,
     pickedBar,
@@ -650,6 +779,11 @@ export function InteractivePAChart({
       });
     }
   };
+
+  useEffect(() => {
+    setHoverInfo(null);
+    setHoverIdx(null);
+  }, [bars]);
 
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!clickSelectEnabled || !onPickBar) return;
@@ -702,7 +836,7 @@ export function InteractivePAChart({
               {dateLabel ? ` · ${dateLabel}` : ''}
             </span>
           )}
-          {hoverInfo && (
+          {hoverInfo && hoverInfo.idx1 <= Math.floor(streamFloat ?? visibleCount) && (
             <span
               className="type-meta num-tabular"
               style={{
@@ -715,7 +849,7 @@ export function InteractivePAChart({
               }}
             >
               <strong style={{ color: hoverInfo.isBull ? 'var(--bull)' : 'var(--bear)' }}>
-                #{hoverInfo.idx1} {hoverInfo.isBull ? '阳线' : '阴线'}
+                {hoverInfo.idx1 > prefixLength ? '#'+(hoverInfo.idx1-prefixLength) : '图前第'+(prefixLength+1-hoverInfo.idx1)+'根'} {hoverInfo.isBull ? '阳线' : '阴线'}
               </strong>{' '}
               · 实体 {hoverInfo.bodyPct}% · 收盘 {hoverInfo.closePosPct}% ·{' '}
               {hoverInfo.aboveEma ? 'EMA上' : 'EMA下'}

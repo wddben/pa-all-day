@@ -34,11 +34,11 @@ export const REALM_DEFS: RealmDef[] = [
     requiredScore: 0,
     mentorDirective: '先忘掉复杂形态：盯紧收盘位置、实体与影线比例、以及相对 20 EMA 的远近，体会谁赢下了这一根。',
     mentorLetter:
-      '欢迎进入第一境「识 K」（48 小时精修第 1–5 小时）。价格行为的地基就是单根 K 线的买卖压力与 20 EMA 锚点。画布已为你保留 20 EMA 均线，并点亮强趋势 K、反转 K、两 K 反转、外包 K 与 ii/ioi 突破模式。',
+      '欢迎进入第一境「识 K」（48 小时精修第 1–5 小时）。价格行为的地基就是单根 K 线的买卖压力及价格与 20 EMA 的位置关系。画布已为你保留 20 EMA 均线，并点亮强趋势 K、反转 K、两 K 反转、外包 K 与 ii/ioi 突破模式。',
     unlockBullets: [
       '全程配备 20 EMA / 200 EMA 自由开关，从第一根 K 线建立均线空间感',
       '10 大经典日内与 20 年日线战场全部直达（SPX / NDX / 黄金 / 欧美 / BTC）',
-      '全量开放大师 20 年实盘思考足迹、24 场交互剧场与原创独立六卷（60 篇）',
+      '全量开放历史数据模拟交易、24 场交互剧场与原创独立六卷（60 篇）',
     ],
   },
   {
@@ -55,8 +55,8 @@ export const REALM_DEFS: RealmDef[] = [
       '进入第二境「辨势」（第 6–12 小时）。同一根漂亮的反转 K，在紧通道里是逆势冒险，在震荡区间边界却可能是高赔率线索。现在点亮市场周期背景带、Always In 翻转、微型通道首破与铁丝网停手提示。',
     unlockBullets: [
       '点亮 Always In 翻转、多空脉冲、微通道首破与铁丝网停手区',
-      '配合大师「左侧关注区间」标尺，直观对照趋势通道与震荡箱体',
-      '实盘影院可选开启「师徒同频」在大师出手处温和对照直觉',
+      '配合模拟「左侧关注区间」标尺，直观对照趋势通道与震荡箱体',
+      '实盘影院可开启「先判断」，在计划和观望节点对照规则',
     ],
   },
   {
@@ -73,8 +73,8 @@ export const REALM_DEFS: RealmDef[] = [
       '进入第三境「数浪」（第 13–21 小时）。本阶段点亮 Al Brooks 最具辨识度的顺势工具：H1/H2 与 L1/L2 回调计数、20 根均线缺口（20GB）、均线缺口 K（MAG）与突破跟进验真。',
     unlockBullets: [
       '点亮 H1/H2·L1/L2 回调计数、20GB、均线缺口 K 与突破跟进验真',
-      '点亮 Brooks 测量缺口与大师实盘突破缺口防守线',
-      '在大师交割单中重点精看「M2B/M2S」与「缺口接力」战例',
+      '点亮 Brooks 测量缺口与模拟交易突破缺口防守线',
+      '在模拟交易中重点精看「均线回调」与「缺口接力」战例',
     ],
   },
   {
@@ -86,13 +86,13 @@ export const REALM_DEFS: RealmDef[] = [
     budgetHours: 10,
     hourRangeLabel: '第 22–31 小时',
     requiredScore: 750,
-    mentorDirective: '80% 的趋势反转尝试会失败。牢记 MTR 两次投票：先破趋势线，再等二次测试失败。',
+    mentorDirective: '逆势尝试可能只带来一段回调。牢记 MTR 两次投票：先破趋势线，再等二次测试失败。',
     mentorLetter:
       '进入第四境「猎反」（第 22–31 小时）。画布正式点亮波段结构（HH/HL/LH/LL）、双顶双底、楔形三推、高潮衰竭、自动趋势线、等距运动目标 MM、失败突破陷阱与 MTR 顶部/底部。',
     unlockBullets: [
       '点亮失败突破陷阱、双顶双底、楔形三推、高潮衰竭与 MTR 二次投票',
       '点亮自动趋势线与等距运动（MM）目标投影',
-      '在大师实盘足迹中专题回看「多等 1–2 根确认」与「躲过陷阱」',
+      '在模拟交易足迹中专题回看「多等 1–2 根确认」与「躲过陷阱」',
     ],
   },
   {
@@ -104,7 +104,7 @@ export const REALM_DEFS: RealmDef[] = [
     budgetHours: 9,
     hourRangeLabel: '第 32–40 小时',
     requiredScore: 1250,
-    mentorDirective: '开启「ICT 滤镜」，在同一根 K 线上体会：扫流动性 = 失败突破、FVG = 测量缺口、MSS = Always In 易手。',
+    mentorDirective: '开启「ICT 滤镜」，在同一根 K 线上体会：扫流动性后是否收回？FVG 是否具备测量条件？MSS 后的跟进足以改变持仓方向吗？',
     mentorLetter:
       '进入第五境「透视」（第 32–40 小时）。打牢纯正 Al Brooks 地基后，再叠加 ICT 对照视角不会混淆概念：只保留可检验结构（扫流动性、FVG、位移 MSS），并用实盘统计保持清醒。',
     unlockBullets: [
@@ -124,7 +124,7 @@ export const REALM_DEFS: RealmDef[] = [
     requiredScore: 1800,
     mentorDirective: '不追求单笔输赢，只守护正期望方程：40% 胜率配 ≥ 2R，60% 胜率顺势拿一段，铁丝网里坦然空仓。',
     mentorLetter:
-      '欢迎进入终境「方程」（第 41–48 小时收官阶段）。全部 10 大经典日内与 20 年日线实盘战场、大师 999 笔纯 A+ 裸 K 实盘足迹、26 类 PA+ICT 结构与尊享黑金皮肤已完整开放。完成最后 8 小时沉浸复盘，即可圆满收官 48 小时精修。',
+      '欢迎进入终境「方程」（第 41–48 小时收官阶段）。全部 10 大经典日内与 20 年日线实盘战场、历史行情模拟案例、26 类 PA+ICT 结构与尊享黑金皮肤已完整开放。完成最后 8 小时沉浸复盘，即可圆满收官 48 小时精修。',
     unlockBullets: [
       '解锁「交易者方程」与止损单/限价单执行校准',
       '点亮前日高低开（PDH/PDL/Open）日内磁力位交互',
@@ -138,6 +138,8 @@ export interface MuscleScoreBreakdown {
   fromBars: number;
   fromEvents: number;
   fromReflex: number;
+  fromForward: number;
+  fromContrast: number;
   fromCases: number;
   fromKCharts: number;
   fromUnits: number;
@@ -154,17 +156,21 @@ export function computeMuscleScore(p: UserProgressState): MuscleScoreBreakdown {
     rWrong += Math.max(0, st.total - st.correct);
   }
   const fromReflex = rCorrect * 10 + rWrong * 3;
+  const fromForward = Math.min(400, (Array.isArray(p.forwardReadings) ? p.forwardReadings.length : 0) * 15);
+  const fromContrast = Math.min(500, (Array.isArray(p.contrastRounds) ? p.contrastRounds.length : 0) * 25);
   const fromCases = p.completedCaseIds.length * 6;
   const fromKCharts = p.completedKChartIds.length * 14;
   const fromUnits = p.readUnitIds.length * 10;
-  const bankAnswered = Object.keys(p.answeredQuizIds).length;
+  const bankAnswered = Object.keys(p.answeredQuizIds).filter(id => !/^(bd|ht)-/.test(id)).length;
   const fromQuizzes = Math.round(bankAnswered * 2);
 
   return {
-    total: fromBars + fromEvents + fromReflex + fromCases + fromKCharts + fromUnits + fromQuizzes,
+    total: fromBars + fromEvents + fromReflex + fromForward + fromContrast + fromCases + fromKCharts + fromUnits + fromQuizzes,
     fromBars,
     fromEvents,
     fromReflex,
+    fromForward,
+    fromContrast,
     fromCases,
     fromKCharts,
     fromUnits,

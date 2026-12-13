@@ -141,6 +141,7 @@ export function TopMasthead({
               <path d="M5.5 17.2 Q12 14.2 18.8 10.6" fill="none" stroke="var(--accent)" strokeWidth="1.35" strokeLinecap="round" />
             </svg>
             <span
+              className="masthead-brand-text"
               style={{
                 fontFamily: 'var(--font-serif)',
                 fontSize: '16.5px',
@@ -199,7 +200,7 @@ export function TopMasthead({
           )}
         </div>
 
-        {/* Center Nav on Tablet / Desktop (>= 768px) — Mathematically Pinned Center! */}
+        {/* Wide screens keep all five sections on the same row. */}
         <nav aria-label="主功能视图切换" className="masthead-nav">
           {navItems.map((it) => {
             const active = activeView === it.id;
@@ -262,7 +263,7 @@ export function TopMasthead({
               {progress.preferences.sandboxMode ? '沙盒' : realmDef.badge}
             </span>
             <span
-              className="hidden sm:inline-flex"
+              className="hidden sm:inline-flex masthead-hours"
               style={{
                 alignItems: 'center',
                 gap: '6px',
@@ -492,10 +493,10 @@ export function TopMasthead({
         </div>
       </div>
 
-      {/* Clean Row 2 Nav Bar on Mobile (< 768px) */}
+      {/* Narrow windows use a separate row to keep the controls clickable. */}
       <nav
         aria-label="移动端主功能导航"
-        className="flex md:hidden"
+        className="flex lg:hidden"
         style={{
           padding: '0 10px 7px',
           gap: '4px',

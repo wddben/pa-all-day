@@ -246,6 +246,7 @@ export function mapMasterSetupToCoreId(setup: MasterSetupKind): string {
     case 'TR_EDGE_BLSHS':
       return 'ranges';
     case 'H1_L1_SCALP':
+      return 'pullbacks';
     default:
       return 'bar-count';
   }
@@ -364,7 +365,23 @@ export interface MasterTrade {
   exitBasis?: string;
 }
 
+/** Signal-bar information. Resolution belongs to a later candle. */
+export interface OrderPlan {
+  signalIdx: number;
+  validUntil: number;
+  setup: MasterSetupKind;
+  setupLabel: string;
+  side: 1 | -1;
+  orderStyle: 'STOP' | 'LIMIT';
+  plannedEntry: number;
+  stopPx: number;
+  targetPx: number;
+  stalkNote?: string;
+  reasons?: string[];
+}
+
 export interface PAMasterLedger {
+  plans?: (OrderPlan & { resolvedIdx?: number; filled?: boolean })[];
   version: 1;
   stats: {
     totalTrades: number;
@@ -941,6 +958,7 @@ export interface UserPreferences {
   showEma200: boolean;
   showOverlays: boolean;
   pureNakedChart?: boolean;
+  htfLens?: 'OFF' | 'PRIMARY' | 'SECONDARY';
   showBubbles: boolean;
   showSubtitles: boolean;
   ictLensEnabled: boolean;
@@ -954,7 +972,52 @@ export interface UserPreferences {
   sandboxMode: boolean; // false = Six-Realm focused progression; true = all realms unlocked freely
 }
 
+export type ForwardContext = '趋势延续' | '区间来回' | '反转尝试' | '尚不明确';
+export type ForwardOutcome = '上移' | '小变动' | '下移';
+export type ForwardAction = '等突破' | '等回调' | '先观望';
+export type ForwardConfidence = 40 | 60 | 80;
+
+export interface ForwardReading {
+  context: ForwardContext;
+  prediction: ForwardOutcome;
+  action: ForwardAction;
+  confidence: ForwardConfidence;
+  market: MarketBundleId;
+  timestamp: number;
+  actual: ForwardOutcome;
+  madeAt: number;
+}
+
+export type ContrastSide = 1 | -1;
+export type ContrastRegimeKey = 'U' | 'D' | 'R' | 'V' | 'X';
+export type ContrastReason = '顺势回调' | '突破延续' | '边缘反转' | '逆势太强' | '空间受限' | '区间混战';
+export type ContrastInvalidation = '收破锚点' | '两收逆向' | '两根无跟进';
+export type ContrastDecision = '按计划做' | '等确认' | '放弃';
+export type ContrastProbability = 30 | 50 | 70;
+
+export interface ContrastPlan {
+  side: ContrastSide;
+  regime: ContrastRegimeKey;
+  reason: ContrastReason;
+  stop: number;
+  barrier: number;
+  goal: 1 | 2;
+  thesis: ContrastInvalidation;
+  decision: ContrastDecision;
+  probability: ContrastProbability;
+}
+
+export interface ContrastRound {
+  id: string;
+  at: number;
+  plans: ContrastPlan[];
+  retry?: boolean;
+  reflection?: string;
+}
+
 export interface UserProgressState {
+  forwardReadings?: ForwardReading[];
+  contrastRounds?: ContrastRound[];
   version: 1;
   theme: ThemeId;
   lastBundleId: MarketBundleId;
@@ -1005,20 +1068,20 @@ export interface MarketCatalogItem {
 
 export const MARKET_CATALOG: MarketCatalogItem[] = [
   // Intraday Classics (5m / 15m — Brooks & Institutional Price Action Home Arenas)
-  { id: 'spx_5m', symbol: 'SPX', assetClass: '日内经典', displayName: '标普 500 · 5m 日内', shortLabel: 'SPX 5m', timeframe: '5m', tfMinutes: 5, minRealm: 1, characterNote: 'Al Brooks 一生最核心的主场周期：开盘博弈、M2B/M2S 与通道节拍最纯正' },
+  { id: 'spx_5m', symbol: 'SPX', assetClass: '日内经典', displayName: '标普 500 · 5m 日内', shortLabel: 'SPX 5m', timeframe: '5m', tfMinutes: 5, minRealm: 1, characterNote: 'Al Brooks 一生最核心的主场周期：开盘博弈、均线回调与通道节拍最纯正' },
   { id: 'ndx_5m', symbol: 'NDX', assetClass: '日内经典', displayName: '纳指 100 · 5m 日内', shortLabel: 'NDX 5m', timeframe: '5m', tfMinutes: 5, minRealm: 1, characterNote: '高弹性指数日内战场：突破缺口、强脉冲跟进与三推楔形清晰锐利' },
   { id: 'xau_15m', symbol: 'XAU', assetClass: '日内经典', displayName: '现货黄金 · 15m 日内', shortLabel: '黄金 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '实体饱满、通道舒展，极佳的回调二次入场与假突破陷阱样本' },
   { id: 'eur_15m', symbol: 'EUR', assetClass: '日内经典', displayName: '欧元/美元 · 15m 日内', shortLabel: 'EUR 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '经典外汇震荡箱体与通道转换，最能体会箱体中段空仓、外沿 1R 紧损高抛低吸与突破回踩' },
   { id: 'btc_15m', symbol: 'BTC', assetClass: '日内经典', displayName: '比特币 · 15m 日内', shortLabel: 'BTC 15m', timeframe: '15m', tfMinutes: 15, minRealm: 1, characterNote: '24/7 高动能与深回撤交替，锤炼 Always In 翻转与结构止损定力' },
 
   // 20-Year Historic Daily Chronicles (Master's 20-Year Swing Archive)
-  { id: 'spx_1d', symbol: 'SPX', assetClass: '20年长河', displayName: '标普 500 · 20年日线', shortLabel: 'SPX 20年日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2006–2026 二十年波段长河：次贷危机、熔断深V、加息通道与牛市主升，同步财经电报' },
-  { id: 'ndx_1d', symbol: 'NDX', assetClass: '20年长河', displayName: '纳指 100 · 20年日线', shortLabel: 'NDX 20年日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2006–2026 科技指数二十年长卷：单边趋势、深度回调与大级别 MTR 典范' },
-  { id: 'xau_1d', symbol: 'XAU', assetClass: '20年长河', displayName: '现货黄金 · 20年日线', shortLabel: '黄金 20年日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2006–2026 黄金二十年大周期：十年宽幅大箱体与突破缺口主升浪全景' },
+  { id: 'spx_1d', symbol: 'SPX', assetClass: '20年长河', displayName: '标普期货 ES · 日线', shortLabel: 'ES 日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2006–2026 二十年波段长河：次贷危机、熔断深V、加息通道与牛市主升，同步财经电报' },
+  { id: 'ndx_1d', symbol: 'NDX', assetClass: '20年长河', displayName: '纳指期货 NQ · 日线', shortLabel: 'NQ 日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2006–2026 科技指数二十年长卷：单边趋势、深度回调与大级别 MTR 典范' },
+  { id: 'xau_1d', symbol: 'XAU', assetClass: '20年长河', displayName: '黄金期货 GC · 日线', shortLabel: 'GC 日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2006–2026 黄金二十年大周期：十年宽幅大箱体与突破缺口主升浪全景' },
   { id: 'btc_1d', symbol: 'BTC', assetClass: '20年长河', displayName: '比特币 · 14年日线', shortLabel: 'BTC 14年日线', timeframe: '1D', tfMinutes: 1440, minRealm: 1, characterNote: '2013–2026 完整牛熊编年史：买卖高潮、测量缺口与大型双底反转实录' },
 
   // Classic FX Swing
-  { id: 'eur_1h', symbol: 'EUR', assetClass: '波段经典', displayName: '欧元/美元 · 1H 波段', shortLabel: 'EUR 1H', timeframe: '1H', tfMinutes: 60, minRealm: 1, characterNote: '跨日温和通道与大型震荡边界，适合慢节奏品味大师持仓管理' },
+  { id: 'eur_1h', symbol: 'EUR', assetClass: '波段经典', displayName: '欧元/美元 · 1H 波段', shortLabel: 'EUR 1H', timeframe: '1H', tfMinutes: 60, minRealm: 1, characterNote: '跨日温和通道与大型震荡边界，适合慢节奏品味模拟持仓管理' },
 ];
 
 const ACTIVE_MARKET_SET = new Set<string>(MARKET_CATALOG.map((m) => m.id));

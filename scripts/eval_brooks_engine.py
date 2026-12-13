@@ -7,9 +7,9 @@ Read-only evaluator across CLASSIC_10 markets:
      Same-Bar Stop %, and Avg Wait Bars.
   2. Grand totals + 1st-half vs 2nd-half chronological split stability.
   3. Breakdowns by setup, orderStyle, tradeStyle, stop type, targetBasis, and mmKind.
-  4. Strict Zero-Lookahead Prefix-Invariance Test on spx_5m & eur_15m (T=1200, 2400).
+  4. Strict Zero-Lookahead Prefix-Invariance Test on CLASSIC_10 (T=1200, 2400).
   5. Structural MM Integrity Audit (causal anchors, LEG1_LEG2 / SYMMETRY_50_100 math,
-     targetPx == mmGuide.dPx immutability, SPIKE_MM <= 30% check).
+     inward price rounding from mmGuide.dPx, SPIKE_MM <= 30% check).
   6. 2-Day Intraday Visual Trace on spx_5m.
 
 NEVER modifies `public/data/markets/*.json`.
@@ -50,7 +50,7 @@ CLASSIC_10 = [
     "eur_1h",
 ]
 
-PREFIX_TEST_MARKETS = ("spx_5m", "eur_15m")
+PREFIX_TEST_MARKETS = tuple(CLASSIC_10)
 PREFIX_CUTOFFS = (1200, 2400)
 PREFIX_TRADE_FIELDS = (
     "signalIdx",
@@ -596,6 +596,20 @@ def run_prefix_invariance_test(
                             gap_diffs.append(f"  First gap diff at [{gi}]: full={gf[gi]} vs slice={gs[gi]}")
                             break
 
+            # Placement and skip decisions must survive a hard cutoff even if
+            # the next candle eventually invalidates or never fills the order.
+            def visible_plans(ledger):
+                return [
+                    {k: v for k, v in p.items() if k not in ("resolvedIdx", "filled") or p.get("resolvedIdx", cutoff_t) < cutoff_t}
+                    for p in ledger.get("plans", []) if p["signalIdx"] < cutoff_t
+                ]
+            if visible_plans(l_full) != visible_plans(l_slice):
+                trade_diffs.append("Order plan mismatch at signal time")
+            if [s for s in l_full["skipped"] if s["signalIdx"] < cutoff_t] != l_slice["skipped"]:
+                trade_diffs.append("Skip decision mismatch")
+            for t_full, t_slice in zip(full_pref, slice_pref):
+                if t_full["exitIdx"] < cutoff_t and t_full != t_slice:
+                    trade_diffs.append(f"Closed review differs at #{t_full['exitIdx']}")
             passed = (not trade_diffs) and (not gap_diffs)
             status = "PASS" if passed else "FAIL"
             print(
@@ -691,10 +705,11 @@ def run_mm_integrity_audit(
                     f"{market_id} #{t['id']} ({mk} {mode}): dPx={mg['dPx']} != expected={expected_d:.{digits+1}f} (tol={tol:.6f})"
                 )
 
-            if abs(t["targetPx"] - mg["dPx"]) > 1e-6 or abs(abs(t["targetPx"] - t["entryPx"]) - abs(mg["dPx"] - t["entryPx"])) > 1e-6:
-                violations.append(
-                    f"{market_id} #{t['id']}: targetPx={t['targetPx']} mutated away from mmGuide.dPx={mg['dPx']}"
-                )
+            # Preserve the exact geometric projection while allowing only the
+            # unique executable tick at or just inside that projection.
+            adjustment = (mg["dPx"] - t["targetPx"]) * t["side"]
+            if not -1e-8 <= adjustment < d["meta"]["tick"] - 1e-8:
+                violations.append(f"{market_id} #{t['id']}: invalid MM tick adjustment {adjustment}")
 
     spike_of_mm = spike_mm_cnt / max(1, mm_trades) * 100.0
     spike_of_all = spike_mm_cnt / max(1, total_trades) * 100.0
@@ -833,12 +848,12 @@ def verify_saved_ledgers(
         same_skipped = saved.get("skipped") == gen.get("skipped")
         same_gaps = saved.get("gaps") == gen.get("gaps")
         same_fz = saved.get("focusZones") == gen.get("focusZones")
-        ok = same_stats and same_trades and same_skipped and same_gaps and same_fz
+        ok = saved == gen
         if not ok:
             all_ok = False
         print(
             f"  [{'PASS' if ok else 'FAIL'}] {market_id:8s} | stats={same_stats} trades={same_trades} "
-            f"({len(gen['trades'])}/{len(saved['trades'])}) skipped={same_skipped} gaps={same_gaps} fz={same_fz}"
+            f"({len(gen['trades'])}/{len(saved['trades'])}) skipped={same_skipped} gaps={same_gaps} fz={same_fz} plans={saved.get('plans') == gen.get('plans')}"
         )
     return all_ok
 

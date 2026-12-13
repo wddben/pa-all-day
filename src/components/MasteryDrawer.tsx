@@ -520,35 +520,34 @@ export function MasteryDrawer({
                                 {c.name}
                               </button>
                               <span className="type-meta num-tabular" style={{ color: 'var(--ink-muted)', fontSize: '12px' }}>
-                                {pct}% · {c.caseCount}真图 · {c.quizCount}题
+                                {pct}% · 演练 {snap?.exposure ?? 0} 次
+                                {snap?.accuracyPct !== null && snap?.accuracyPct !== undefined ? ` · 吻合 ${snap.accuracyPct}%` : ''}
                               </span>
                             </div>
                             <div style={{ height: '4px', marginTop: '5px', borderRadius: '2px', backgroundColor: 'var(--border-hairline)', overflow: 'hidden' }}>
                               <div style={{ height: '100%', width: `${pct}%`, backgroundColor: barCol }} />
                             </div>
                           </div>
-                          {c.eventKinds.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onTargetCore(c.id);
-                                onClose();
-                              }}
-                              title="跳到真实 K 线中专练此项"
-                              className="ui-interactive type-meta"
-                              style={{
-                                padding: '4px 8px',
-                                borderRadius: '6px',
-                                border: '1px solid var(--border-hairline)',
-                                backgroundColor: 'var(--bg-surface)',
-                                color: 'var(--ink-secondary)',
-                                cursor: 'pointer',
-                                flexShrink: 0,
-                              }}
-                            >
-                              靶向
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onTargetCore(c.id);
+                              onClose();
+                            }}
+                            title="跳到真实 K 线中专练此项"
+                            className="ui-interactive type-meta"
+                            style={{
+                              padding: '4px 8px',
+                              borderRadius: '6px',
+                              border: '1px solid var(--border-hairline)',
+                              backgroundColor: 'var(--bg-surface)',
+                              color: 'var(--ink-secondary)',
+                              cursor: 'pointer',
+                              flexShrink: 0,
+                            }}
+                          >
+                            靶向
+                          </button>
                         </div>
                       );
                     })}
