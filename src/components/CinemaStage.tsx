@@ -1128,6 +1128,7 @@ export function CinemaStage({
 
           {/* Zero-Occlusion SVG Callout Bubbles (desktop/iPad only, avoids all pills & candles) */}
           <CinemaBubbleLayer
+            confirmedThrough={snap.barSettled ? snap.cursorIdx : snap.cursorIdx - 1}
             enabled={showBubbles && stageDims.w >= 640}
             suppressed={quizMaskActive || selectedCard !== null}
             isPlaying={isPlaying}

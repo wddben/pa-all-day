@@ -1,21 +1,25 @@
 import {
+  ArrowLeftRight,
   ArrowUpRight,
   Bookmark,
   BookmarkCheck,
   BookOpen,
   ChevronDown,
   ChevronUp,
+  Eye,
   EyeOff,
   Layers,
   Sparkles,
   Target,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { PAEvent, PAMarketBundle, UserProgressState } from '../types/schema';
 import type { ComposedPACommentary } from '../engine/commentaryComposer';
 import { formatPrice } from '../engine/commentaryComposer';
 import type { CausalHtfContext, CausalSessionContext } from '../engine/multiTimeframe';
 import type { CausalPAFrameSnapshot } from '../engine/replayController';
+import { getLiveBarReadingView } from '../engine/barReadingEngine';
+import { getVisibleShadowReviews } from '../engine/shadowReviewEngine';
 import { getProgressToNextRealm } from '../engine/progressionEngine';
 import { RichInlineText } from './RichInlineText';
 
@@ -27,6 +31,8 @@ interface MentorPanelProps {
   progress: UserProgressState;
   htfContext: CausalHtfContext | null;
   sessionContext: CausalSessionContext | null;
+  autoWatch: boolean;
+  onToggleAutoWatch: () => void;
   blindMode: boolean;
   quizMaskActive: boolean;
   mobileQuizSlot?: React.ReactNode;
@@ -46,6 +52,8 @@ export function MentorPanel({
   progress,
   htfContext,
   sessionContext,
+  autoWatch,
+  onToggleAutoWatch,
   blindMode,
   quizMaskActive,
   mobileQuizSlot,
@@ -63,6 +71,17 @@ export function MentorPanel({
   const realmProg = getProgressToNextRealm(progress);
   const ms = snap.masterState;
   const digits = bundle.meta.digits;
+  const confirmedCutoff = snap.barSettled ? snap.cursorIdx : Math.max(0, snap.cursorIdx - 1);
+
+  const readingView = useMemo(
+    () => getLiveBarReadingView(bundle, confirmedCutoff, htfContext),
+    [bundle, confirmedCutoff, htfContext],
+  );
+  const shadowReviews = useMemo(
+    () => getVisibleShadowReviews(bundle, confirmedCutoff, 6),
+    [bundle, confirmedCutoff],
+  );
+  const barPlan = bundle.master?.barPlans?.[String(confirmedCutoff)] ?? null;
 
   const at = ms.activeTrade;
   const sk = ms.activeSkipped;
@@ -114,13 +133,39 @@ export function MentorPanel({
             color: 'var(--ink-primary)',
             fontWeight: 650,
             fontSize: '12.5px',
+            minWidth: 0,
           }}
         >
           <Sparkles size={13} color="var(--accent)" />
-          <span>规则模拟 · 非实盘交割</span>
+          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {autoWatch ? '自动观摩中' : '规则模拟 · 观摩学习'}
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={onToggleAutoWatch}
+            aria-pressed={autoWatch}
+            title="一键纯观摩：自动连续播放、不弹暂停问答，退出后原样恢复偏好 (A)"
+            className="ui-interactive type-meta"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '3px 8px',
+              borderRadius: '99px',
+              border: `1px solid ${autoWatch ? 'var(--accent)' : 'var(--border-hairline)'}`,
+              backgroundColor: autoWatch ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+              color: autoWatch ? 'var(--accent)' : 'var(--ink-secondary)',
+              fontSize: '11px',
+              fontWeight: 650,
+              cursor: 'pointer',
+            }}
+          >
+            <Eye size={12} />
+            <span>{autoWatch ? '退出观摩' : '自动观摩'}</span>
+          </button>
           <button
             type="button"
             onClick={onOpenMastery}
@@ -291,6 +336,136 @@ export function MentorPanel({
                 </div>
               </div>
             )}
+            {/* 0.5. ULTRA-CLEAN 3-LINE CAUSAL LIVE BAR-READING STRIP (Computed Lazily in Memory) */}
+            {readingView && (
+              <div
+                style={{
+                  borderRadius: '11px',
+                  border: '1px solid var(--border-hairline)',
+                  backgroundColor: 'var(--bg-canvas)',
+                  padding: '9px 11px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '7px',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                    <span
+                      className="type-meta"
+                      style={{
+                        padding: '1.5px 7px',
+                        borderRadius: '99px',
+                        fontSize: '10.5px',
+                        fontWeight: 700,
+                        backgroundColor:
+                          readingView.tone === 'bull'
+                            ? 'var(--bull-soft)'
+                            : readingView.tone === 'bear'
+                            ? 'var(--bear-soft)'
+                            : 'var(--bg-surface)',
+                        color:
+                          readingView.tone === 'bull'
+                            ? 'var(--bull)'
+                            : readingView.tone === 'bear'
+                            ? 'var(--bear)'
+                            : 'var(--ink-secondary)',
+                      }}
+                    >
+                      {readingView.phaseLabel}
+                    </span>
+                    <span className="type-meta num-tabular" style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>
+                      #{readingView.barIdx}
+                    </span>
+                    {readingView.phaseTransition && (
+                      <span
+                        className="type-meta"
+                        style={{
+                          padding: '1px 6px',
+                          borderRadius: '99px',
+                          fontSize: '10px',
+                          fontWeight: 650,
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        {readingView.phaseTransition}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 12-bar causal micro pressure tape */}
+                  <div
+                    title={`近 ${readingView.tape.length} 根 K 线多空压力带（压力 ${readingView.frame.pressure > 0 ? '+' : ''}${readingView.frame.pressure}）`}
+                    aria-label="近 12 根 K 线多空压力带"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', flexShrink: 0 }}
+                  >
+                    {readingView.tape.map((cell, ci) => (
+                      <span
+                        key={ci}
+                        style={{
+                          width: '4px',
+                          height: ci === readingView.tape.length - 1 ? '12px' : '9px',
+                          borderRadius: '2px',
+                          backgroundColor:
+                            cell.group > 0
+                              ? 'var(--bull)'
+                              : cell.group < 0
+                              ? 'var(--bear)'
+                              : 'var(--border-strong)',
+                          opacity: cell.group === 0 ? 0.5 : cell.opacity,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div
+                  className="type-meta"
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '32px minmax(0, 1fr)',
+                    gap: '4px 7px',
+                    fontSize: '11.5px',
+                    lineHeight: 1.48,
+                    alignItems: 'baseline',
+                  }}
+                >
+                  <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--ink-muted)' }}>验证</span>
+                  <span style={{ color: 'var(--ink-primary)' }}>{readingView.verifyText}</span>
+                  <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--accent)' }}>预期</span>
+                  <span style={{ color: 'var(--ink-secondary)' }}>{readingView.expectText}</span>
+                  <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--bear)' }}>反证</span>
+                  <span style={{ color: 'var(--ink-secondary)' }}>{readingView.invalidText}</span>
+                </div>
+
+                {readingView.htfDivergenceText && (
+                  <div
+                    className="type-meta"
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '7px',
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent)',
+                      fontSize: '11px',
+                      lineHeight: 1.45,
+                      fontWeight: 550,
+                    }}
+                  >
+                    {readingView.htfDivergenceText}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* 1. MASTER'S LIVE INNER MONOLOGUE CARD (Editorial Craft) */}
             <div
               className="master-status-card"
@@ -509,7 +684,7 @@ export function MentorPanel({
                           </div>
                           <div>
                             <div className="type-meta" style={{ fontSize: '10px', color: 'var(--ink-muted)' }}>
-                              {at.addedOn ? '统一止损' : at.scaledOut ? '保本止损' : at.trailed ? '移动止损' : '止损位'}
+                              {at.addedOn ? '统一止损' : at.scaledOut ? '余仓保护' : at.trailed ? '移动止损' : '止损位'}
                             </div>
                             <div
                               style={{
@@ -712,7 +887,7 @@ export function MentorPanel({
                                 </span>
                               </div>
                               <div className="type-meta" style={{ fontSize: '11.5px', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-                                {at.trade.scaleOutEvent.basis}，余仓止损调整至保本位 {formatPrice(at.trade.scaleOutEvent.newStopPx, digits)}。
+                                {at.trade.scaleOutEvent.basis}，减仓后余仓保护价调整至 {formatPrice(at.trade.scaleOutEvent.newStopPx, digits)}。
                               </div>
                             </div>
                           )}
@@ -750,6 +925,7 @@ export function MentorPanel({
                                 }}
                               >
                                 {at.trade.exitBasis}
+                                {at.trade.ambiguous ? '（棒内先后顺序不明，已按保守路径记账）' : ''}
                               </div>
                             </div>
                           )}
@@ -810,6 +986,271 @@ export function MentorPanel({
                 );
               })()}
             </div>
+
+            {/* 1.2. AUTOMATIC DUAL-PATH SHADOW EXIT REVIEW (Strictly Visible Only After Both Paths Settle) */}
+            {shadowReviews.length > 0 && (
+              <div
+                className="cinema-fade"
+                style={{
+                  borderRadius: '11px',
+                  border: '1px solid var(--border-hairline)',
+                  backgroundColor: 'var(--bg-canvas)',
+                  padding: '9px 11px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                  <span
+                    className="type-meta"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: 'var(--ink-primary)',
+                    }}
+                  >
+                    <ArrowLeftRight size={12} color="var(--accent)" />
+                    <span>动态管理 vs 原计划不动</span>
+                  </span>
+                  <span className="type-meta" style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>
+                    双路径已结清
+                  </span>
+                </div>
+
+                {shadowReviews.slice(0, 2).map((rev) => {
+                  const deltaColor = rev.deltaR > 0 ? 'var(--bull)' : rev.deltaR < 0 ? 'var(--bear)' : 'var(--ink-secondary)';
+                  return (
+                    <div
+                      key={`${rev.tradeId}_${rev.settledIdx}`}
+                      style={{
+                        padding: '8px 9px',
+                        borderRadius: '9px',
+                        backgroundColor: 'var(--bg-surface)',
+                        border: '1px solid var(--border-hairline)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => onJumpToBar(rev.signalIdx)}
+                          className="ui-interactive type-meta num-tabular"
+                          style={{
+                            border: 'none',
+                            background: 'none',
+                            padding: 0,
+                            cursor: 'pointer',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            color: 'var(--ink-primary)',
+                            textAlign: 'left',
+                          }}
+                          title="点击跳回该笔交易信号棒"
+                        >
+                          #{rev.signalIdx} · {rev.setupLabel}
+                        </button>
+                        <span className="type-meta num-tabular" style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>
+                          #{rev.settledIdx} 对照结清
+                        </span>
+                      </div>
+
+                      <div
+                        className="type-meta num-tabular"
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                          gap: '5px',
+                          fontSize: '11.5px',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '10px', color: 'var(--ink-muted)' }}>动态管理 (#{rev.managedExitIdx})</div>
+                          <strong style={{ color: rev.managedR >= 0 ? 'var(--bull)' : 'var(--bear)' }}>
+                            {rev.managedR >= 0 ? '+' : ''}
+                            {rev.managedR.toFixed(2)}R
+                          </strong>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '10px', color: 'var(--ink-muted)' }}>原计划不动 (#{rev.fixedExitIdx})</div>
+                          <strong style={{ color: rev.fixedR >= 0 ? 'var(--bull)' : 'var(--bear)' }}>
+                            {rev.fixedR >= 0 ? '+' : ''}
+                            {rev.fixedR.toFixed(2)}R
+                          </strong>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '10px', color: 'var(--ink-muted)' }}>管理差值</div>
+                          <strong style={{ color: deltaColor }}>
+                            {rev.deltaR >= 0 ? '+' : ''}
+                            {rev.deltaR.toFixed(2)}R
+                          </strong>
+                        </div>
+                      </div>
+
+                      <div className="type-meta" style={{ fontSize: '11.5px', color: 'var(--ink-secondary)', lineHeight: 1.48 }}>
+                        {rev.summary}
+                      </div>
+
+                      {(rev.gapPrice !== undefined || rev.ambiguous) && (
+                        <div className="type-meta num-tabular" style={{ fontSize: '10.5px', color: 'var(--ink-muted)', lineHeight: 1.45 }}>
+                          注：
+                          {rev.gapPrice !== undefined
+                            ? `原计划路径遇跳空按开盘 ${formatPrice(rev.gapPrice, digits)} 结算`
+                            : ''}
+                          {rev.gapPrice !== undefined && rev.ambiguous ? '，且' : ''}
+                          {rev.ambiguous ? '棒内先后顺序不明，按保守路径估算' : ''}。
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 1.3. CONCISE PER-BAR ALTERNATIVES & STRUCTURAL REJECTIONS (Collapsed by Default) */}
+            {barPlan && (barPlan.items.length > 0 || barPlan.rejected.length > 0) && (
+              <details
+                style={{
+                  borderRadius: '11px',
+                  border: '1px solid var(--border-hairline)',
+                  backgroundColor: 'var(--bg-canvas)',
+                  overflow: 'hidden',
+                }}
+              >
+                <summary
+                  className="ui-interactive type-meta"
+                  style={{
+                    padding: '8px 12px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                    fontSize: '11.5px',
+                    fontWeight: 620,
+                    color: 'var(--ink-primary)',
+                    listStyle: 'none',
+                  }}
+                >
+                  <span>
+                    {barPlan.items.length > 0
+                      ? `同棒备选与筛除 · ${barPlan.items.length} 方案${barPlan.rejected.length > 0 ? ` / ${barPlan.rejected.length} 筛除` : ''}`
+                      : `本棒为何观望 · ${barPlan.rejected.length} 项结构筛除`}
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                    {barPlan.blocked && (
+                      <span
+                        style={{
+                          padding: '1px 6px',
+                          borderRadius: '99px',
+                          fontSize: '10px',
+                          fontWeight: 650,
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent)',
+                        }}
+                      >
+                        门控生效
+                      </span>
+                    )}
+                    <span style={{ fontSize: '10.5px', color: 'var(--ink-muted)' }}>展开</span>
+                  </span>
+                </summary>
+
+                <div
+                  style={{
+                    borderTop: '1px solid var(--border-hairline)',
+                    padding: '8px 11px 10px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                  }}
+                >
+                  {barPlan.items.map((opt, oi) => (
+                    <div
+                      key={`opt_${oi}`}
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: '8px',
+                        backgroundColor: 'var(--bg-surface)',
+                        border: `1px solid ${opt.status === 'SELECTED' ? 'var(--accent)' : 'var(--border-hairline)'}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '3px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                        <span className="type-meta" style={{ fontSize: '11px', fontWeight: 680, color: 'var(--ink-primary)' }}>
+                          <span style={{ color: opt.side > 0 ? 'var(--bull)' : 'var(--bear)', marginRight: '4px' }}>
+                            {opt.side > 0 ? '做多' : '做空'}
+                          </span>
+                          {opt.label}
+                        </span>
+                        <span
+                          className="type-meta"
+                          style={{
+                            padding: '0.5px 6px',
+                            borderRadius: '99px',
+                            fontSize: '10px',
+                            fontWeight: 650,
+                            backgroundColor: opt.status === 'SELECTED' ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+                            color: opt.status === 'SELECTED' ? 'var(--accent)' : 'var(--ink-muted)',
+                          }}
+                        >
+                          {opt.status === 'SELECTED' ? '已入选' : '备选'} ·{' '}
+                          {opt.style === 'STOP' ? '突破' : opt.style === 'LIMIT' ? '限价' : '收盘'} ·{' '}
+                          {opt.horizon === 'SCALP' ? '短波' : '波段'}
+                        </span>
+                      </div>
+                      <div className="type-meta num-tabular" style={{ fontSize: '10.5px', color: 'var(--ink-secondary)' }}>
+                        入 {formatPrice(opt.entry, digits)} · 损 {formatPrice(opt.stop, digits)} · 标 {formatPrice(opt.target, digits)} · 盈亏比 {opt.rr.toFixed(1)}R
+                      </div>
+                    </div>
+                  ))}
+
+                  {barPlan.rejected.map((rej, ri) => (
+                    <div
+                      key={`rej_${ri}`}
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: '8px',
+                        backgroundColor: 'var(--bg-surface)',
+                        border: '1px dashed var(--border-strong)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '2px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
+                        <span className="type-meta" style={{ fontSize: '11px', fontWeight: 650, color: 'var(--ink-secondary)' }}>
+                          {rej.side > 0 ? '多' : '空'} · {rej.label}
+                        </span>
+                        <span
+                          className="type-meta"
+                          style={{
+                            padding: '0.5px 6px',
+                            borderRadius: '99px',
+                            fontSize: '10px',
+                            fontWeight: 650,
+                            backgroundColor: 'var(--bear-soft)',
+                            color: 'var(--bear)',
+                          }}
+                        >
+                          {rej.reason}
+                        </span>
+                      </div>
+                      <div className="type-meta" style={{ fontSize: '10.5px', color: 'var(--ink-muted)', lineHeight: 1.45 }}>
+                        {rej.detail}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
 
             {/* 1.5. CAUSAL MULTI-TIMEFRAME & CONTINUOUS SESSION CONTEXT */}
             {(htfContext || sessionContext) && (

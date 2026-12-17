@@ -91,14 +91,14 @@ function ConfluenceBreakdown({
     <>
       <div className={`of-confluence-head ${strengthClass}`}>
         <span className="of-confluence-count num-tabular">
-          {anatomy.confluenceCount > 0 ? `${anatomy.confluenceCount} 重共振` : '拉锯均衡'}
+          {anatomy.confluenceCount > 0 ? `${anatomy.confluenceCount} 类线索` : '拉锯均衡'}
         </span>
         <strong>{anatomy.confluenceHeadline}</strong>
       </div>
 
       {anatomy.confluenceFactors.length > 0 && (
         <section className="of-factor-wrap">
-          <div className="of-factor-heading">为什么这里过不去 · 共振因子拆解</div>
+          <div className="of-factor-heading">同向线索 · 相近价位与同类已合并</div>
           <div className="of-factor-list">
             {anatomy.confluenceFactors.map((f, idx) => (
               <div className="of-factor-item" key={`${f.category}-${idx}`}>
@@ -131,7 +131,7 @@ function ConfluenceBreakdown({
       )}
 
       <section className="of-lens-card">
-        <header>Brooks 视角 · 谁被套 / 为什么平仓</header>
+        <header>Brooks 视角 · 博弈假设（仅凭价格推演）</header>
         <p>{anatomy.brooksNote}</p>
       </section>
 
@@ -756,16 +756,28 @@ function SingleRound({
                 <>
                   <div className="of-metrics num-tabular">
                     <div>
-                      <span>净变化</span>
-                      <b>{signedAtr(reveal.netAtr)}</b>
+                      <span>{stance === 'PASS' ? '价格净变化' : '选定方向净变化'}</span>
+                      <b>{signedAtr(stance === 'PASS' ? (b.c[anchor + step] - entryClose) / atr : reveal.netAtr)}</b>
                     </div>
                     <div>
-                      <span>最大顺向</span>
-                      <b>{signedAtr(reveal.maxFavAtr)}</b>
+                      <span>{stance === 'PASS' ? '最大上行' : '最大顺向'}</span>
+                      <b>
+                        {signedAtr(
+                          stance === 'PASS' && anatomy.trappedZone?.trappedSide === 1
+                            ? reveal.maxAdvAtr
+                            : reveal.maxFavAtr,
+                        )}
+                      </b>
                     </div>
                     <div>
-                      <span>最大逆向</span>
-                      <b>{signedAtr(reveal.maxAdvAtr)}</b>
+                      <span>{stance === 'PASS' ? '最大下行' : '最大逆向'}</span>
+                      <b>
+                        {signedAtr(
+                          stance === 'PASS' && anatomy.trappedZone?.trappedSide === 1
+                            ? reveal.maxFavAtr
+                            : reveal.maxAdvAtr,
+                        )}
+                      </b>
                     </div>
                   </div>
                   <p className="of-muted" style={{ color: 'var(--ink-primary)' }}>
@@ -777,7 +789,7 @@ function SingleRound({
 
               <ConfluenceBreakdown
                 anatomy={anatomy}
-                liquidityHeader="流动性视角 · 止损提取与前方空间"
+                liquidityHeader="流动性假设 · 参考位与前方空间（OHLC 不可见真实挂单）"
               />
 
               <details className="of-history-bar">
@@ -1412,9 +1424,9 @@ function PairRound({
                   <span>{DIAG_SHORT[anatomies[0].primary].split(' / ')[0]}</span>
                   <span>{DIAG_SHORT[anatomies[1].primary].split(' / ')[0]}</span>
 
-                  <span className="hd">共振强度</span>
-                  <span>{anatomies[0].confluenceCount} 重因子</span>
-                  <span>{anatomies[1].confluenceCount} 重因子</span>
+                  <span className="hd">线索类别</span>
+                  <span>{anatomies[0].confluenceCount} 类线索</span>
+                  <span>{anatomies[1].confluenceCount} 类线索</span>
 
                   <span className="hd">前方空间</span>
                   <span>{chartData[0].roomR !== null ? `${chartData[0].roomR.toFixed(2)}R` : '开阔'}</span>

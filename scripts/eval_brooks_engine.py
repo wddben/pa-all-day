@@ -598,6 +598,9 @@ def run_prefix_invariance_test(
 
             # Placement and skip decisions must survive a hard cutoff even if
             # the next candle eventually invalidates or never fills the order.
+            full_bp = {idx: val for idx, val in l_full.get("barPlans", {}).items() if int(idx) < cutoff_t}
+            if full_bp != l_slice.get("barPlans", {}):
+                trade_diffs.append("Per-bar alternatives / rejections (barPlans) changed with future bars")
             def visible_plans(ledger):
                 return [
                     {k: v for k, v in p.items() if k not in ("resolvedIdx", "filled") or p.get("resolvedIdx", cutoff_t) < cutoff_t}
@@ -853,7 +856,7 @@ def verify_saved_ledgers(
             all_ok = False
         print(
             f"  [{'PASS' if ok else 'FAIL'}] {market_id:8s} | stats={same_stats} trades={same_trades} "
-            f"({len(gen['trades'])}/{len(saved['trades'])}) skipped={same_skipped} gaps={same_gaps} fz={same_fz} plans={saved.get('plans') == gen.get('plans')}"
+            f"({len(gen['trades'])}/{len(saved['trades'])}) skipped={same_skipped} gaps={same_gaps} fz={same_fz} plans={saved.get('plans') == gen.get('plans')} barPlans={saved.get('barPlans') == gen.get('barPlans')}"
         )
     return all_ok
 

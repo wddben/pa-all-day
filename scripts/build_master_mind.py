@@ -1299,6 +1299,154 @@ def build_skipped_note(
     }
 
 
+def _count_close_rotations(
+    h: list[float],
+    l: list[float],
+    c: list[float],
+    start: int,
+    end: int,
+) -> int:
+    """Count full high-low-high or low-high-low close rotations inside [start, end)."""
+    hi = max(h[start:end])
+    lo = min(l[start:end])
+    width = max(hi - lo, 1e-10)
+    side = 0
+    turns = 0
+    for price in c[start:end]:
+        loc = (price - lo) / width
+        tag = 1 if loc >= 0.68 else (-1 if loc <= 0.32 else 0)
+        if tag:
+            if side != 0 and tag != side:
+                turns += 1
+            side = tag
+    return turns
+
+
+def compute_causal_discretion_gates(
+    b: dict[str, list[Any]],
+    events: list[dict[str, Any]],
+    tf_min: int,
+) -> list[tuple[int, int]]:
+    """Strictly causal per-bar (locked_breakout_dir, confirmed_box_len) gates.
+    Uses only bars and events confirmed up to bar i; never serialized into market JSON.
+    """
+    t = b["t"]
+    o, h, l, c = b["o"], b["h"], b["l"], b["c"]
+    ema, atr, ai = b["ema20"], b["atr"], b["alwaysIn"]
+    n = len(c)
+    ft_by_bar = {int(e["confirmIdx"]): int(e["side"]) for e in events if e.get("kind") == "BREAKOUT_FT_OK"}
+
+    memory = 0.0
+    thesis = 0
+    origin = 0
+    level = 0.0
+    peak = 0.0
+    gates: list[tuple[int, int]] = []
+
+    for i in range(n):
+        price = c[i]
+        a = max(float(atr[i]), 1e-10)
+        prev = max(0, i - 1)
+        fresh_session = tf_min < 1440 and i > 0 and (t[i] - t[prev]) != tf_min * 60
+        if fresh_session:
+            memory *= 0.45
+            thesis = 0
+
+        p = max(0, i - 6)
+        speed = (price - c[p]) / a
+        path = sum(abs(c[k] - c[k - 1]) for k in range(p + 1, i + 1))
+        efficiency = abs(price - c[p]) / max(path, 1e-10)
+        slope = (ema[i] - ema[max(0, i - 10)]) / a
+        bar_rng = max(h[i] - l[i], 1e-10)
+        body = (price - o[i]) / bar_rng
+        close_loc = 2.0 * (price - l[i]) / bar_rng - 1.0
+        win_hi = max(h[max(0, i - 10) : i]) if i > 0 else h[i]
+        win_lo = min(l[max(0, i - 10) : i]) if i > 0 else l[i]
+
+        shock = ft_by_bar.get(i, 0)
+        if not shock and i >= 10 and abs(body) >= 0.60 and abs(price - o[i]) >= 0.85 * a:
+            if price > win_hi and close_loc > 0.50:
+                shock = 1
+            elif price < win_lo and close_loc < -0.50:
+                shock = -1
+
+        test = 0
+        if thesis:
+            beyond = (price - level) * thesis / a
+            if beyond < -0.10:
+                test = -2
+                memory *= 0.30
+                thesis = 0
+            elif (price - peak) * thesis > 0.08 * a:
+                peak = price
+                test = 2
+            elif (price - peak) * thesis < -0.80 * a or (i - origin >= 3 and beyond < 0.50):
+                test = -1
+            else:
+                test = 1
+            if i - origin >= 10:
+                thesis = 0
+
+        if shock and (shock != thesis or i - origin >= 4):
+            origin = i
+            thesis = shock
+            peak = price
+            start_ref = max(0, i - 1 if i in ft_by_bar else i)
+            if start_ref > 0:
+                boundary = max(h[max(0, start_ref - 10) : start_ref]) if shock > 0 else min(l[max(0, start_ref - 10) : start_ref])
+            else:
+                boundary = price
+            level = min(boundary, price) if shock > 0 else max(boundary, price)
+
+        fast = max(-1.0, min(1.0, speed / 2.5)) * efficiency
+        slow = max(-1.0, min(1.0, slope / 1.5))
+        strength = 0.37 * fast + 0.23 * slow + 0.17 * ai[i] + 0.13 * body + 0.10 * close_loc
+        memory = 0.73 * memory + 0.27 * strength
+        if shock:
+            memory = shock * max(0.53, shock * memory)
+        if test == -1 and shock == 0:
+            memory *= 0.82
+        pressure = max(-1.0, min(1.0, memory + 0.13 * thesis))
+
+        locked = thesis if thesis and test != -2 and (i - origin <= 4 or thesis * pressure >= 0.38) else 0
+        if shock:
+            locked = shock
+
+        confirmed_box = 0
+        if i >= 24 and not locked and abs(pressure) < 0.36 and abs(slope) < 1.25:
+            for win in (24, 18):
+                s_idx = i - win
+                width = max(h[s_idx:i]) - min(l[s_idx:i])
+                if 1.75 * a <= width <= 7.5 * a and _count_close_rotations(h, l, c, s_idx, i) >= 2 and win_lo <= price <= win_hi:
+                    confirmed_box = win
+                    break
+
+        gates.append((locked, confirmed_box))
+
+    return gates
+
+
+def check_discretion_gate(
+    locked: int,
+    confirmed_box: int,
+    side: int,
+    setup: str,
+    order_style: str,
+) -> tuple[str, str] | None:
+    """Explicit structural veto reasons for counter-breakout fades and unconfirmed ranges."""
+    if setup == "TR_EDGE_BLSHS" and not confirmed_box:
+        return (
+            "区间未经收盘折返确认",
+            "前 18–24 根尚未形成收盘价在上下沿至少两次折返的成熟箱体，不把单边停顿误当箱体边界",
+        )
+    if locked == -side and (order_style == "LIMIT" or setup == "TR_EDGE_BLSHS"):
+        return (
+            "逆强突破等待",
+            "反向强突破锚点仍在有效主导期内，等待收回突破位或二次测试，不提前逆势挂单",
+        )
+    return None
+
+
 def generate_master_ledger(
     d: dict[str, Any],
     market_id: str,
@@ -1321,6 +1469,7 @@ def generate_master_ledger(
     is_swing_tf = not is_intra
 
     feat = compute_causal_features(d, b)
+    discretion_gates = compute_causal_discretion_gates(b, d.get("events", []), tf_min)
     o, h, l, c, e20, e200, atr = b["o"], b["h"], b["l"], b["c"], b["ema20"], b["ema200"], b["atr"]
     reg, ai = b["regime"], b["alwaysIn"]
     hc, lc = b["hCount"], b["lCount"]
@@ -1358,6 +1507,7 @@ def generate_master_ledger(
         return round((math.ceil(units - 1e-7) if direction > 0 else math.floor(units + 1e-7)) * tick, digits)
 
     plans: list[dict[str, Any]] = []
+    bar_plans: dict[str, dict[str, Any]] = {}
 
     trades_out: list[dict[str, Any]] = []
     skipped_raw: list[dict[str, Any]] = []
@@ -1457,6 +1607,8 @@ def generate_master_ledger(
         }
         if target_reacted:
             tr_obj["targetReacted"] = True
+        if cand.get("_ambiguous"):
+            tr_obj["ambiguous"] = True
         if cand.get("gapAnchor"):
             tr_obj["gapAnchor"] = cand["gapAnchor"]
         if cand.get("trailEvent"):
@@ -1648,6 +1800,17 @@ def generate_master_ledger(
                     eff_risk = max(step_u, abs(fill_px - p_stop))
                     po["risk"] = eff_risk
 
+                    adverse = l[i] if p_side > 0 else h[i]
+                    favorable = h[i] if p_side > 0 else l[i]
+                    hit_stop = (adverse - p_stop) * p_side <= 0
+                    hit_target = (favorable - p_target) * p_side >= 0
+                    at_open = fill_px == o[i]
+                    po["_ambiguous"] = bool(
+                        (hit_stop and hit_target)
+                        or (not at_open and p_style == "STOP" and hit_stop and (c[i] - p_stop) * p_side > 0)
+                        or (not at_open and p_style == "LIMIT" and hit_target and (c[i] - p_target) * p_side < 0)
+                    )
+
                     if (p_side > 0 and l[i] <= p_stop) or (p_side < 0 and h[i] >= p_stop):
                         finalize_trade(po, i, p_stop, -1.0, "STOP_LOSS", same_bar_stop=True)
                     elif (p_side > 0 and c[i] >= p_target) or (p_side < 0 and c[i] <= p_target):
@@ -1717,6 +1880,8 @@ def generate_master_ledger(
             if (o[i] - p_target) * p_side >= 0:
                 finalize_trade(pos, i, o[i], calc_total_r(o[i]), "TARGET_HIT")
                 continue
+            if (o[i] - cur_stop) * p_side > 0 and l[i] <= min(cur_stop, p_target) and h[i] >= max(cur_stop, p_target):
+                pos["_ambiguous"] = True
             # 1. Stop first if both levels trade and sequence is unknown.
             if (p_side > 0 and l[i] <= cur_stop) or (p_side < 0 and h[i] >= cur_stop):
                 stop_fill = o[i] if (o[i] - cur_stop) * p_side < 0 else cur_stop
@@ -1895,14 +2060,11 @@ def generate_master_ledger(
             ):
                 can_eval_new = True
 
-        if not can_eval_new:
-            continue
-
         # ---------------------------------------------------------------------
-        # PHASE C: Evaluate New Causal Dual-Order Setup at bar i close
+        # PHASE C: Evaluate All Causal Dual-Order Candidates at bar i close
         # ---------------------------------------------------------------------
         if reg[i] == 9:
-            if i >= 1 and reg[i - 1] != 9:
+            if can_eval_new and i >= 1 and reg[i - 1] != 9:
                 add_causal_skip(i, 1 if ai[i] >= 0 else -1, "TR_EDGE_BLSHS", c[i], "铁丝网区间观望", "均线旁窄幅多根重叠，处于铁丝网停手区")
             continue
 
@@ -1929,32 +2091,205 @@ def generate_master_ledger(
         tr_lim_box = float(cfg.get("tr_limit_min_box_atr", 2.4))
         add_out_rev = bool(cfg.get("add_outside_rev", True))
         add_ii_bo = bool(cfg.get("add_ii_bo", True))
+        locked_bo, confirmed_box = discretion_gates[i]
 
-        setup: str | None = None
-        side = 0
-        order_style = "STOP"
-        trade_style = "SWING"
-        focus_kind = "CHANNEL"
-        planned_entry = 0.0
-        lim_desc = ""
-        custom_target: float | None = None
-        custom_alt_target: float | None = None
-        custom_basis: str | None = None
-        gap_anchor: dict[str, Any] | None = None
-        db_dt_info: tuple[int, float, int, float] | None = None
-        bo_origin_stop: float | None = None
-        explicit_stop_px: float | None = None
-        explicit_stop_basis: str | None = None
-        explicit_stop_desc: str | None = None
-        min_risk_atr = 0.72
-        max_risk_atr = 2.40
-        custom_valid_bars: int | None = None
-        origin_floor: float | None = None
-        origin_ceil: float | None = None
         strong_sig_now = (is_swing_tf or "H2_L2_PB" in ek) and (
             (bp >= 0.65 and ((ai[i] == 1 and cp >= 0.80) or (ai[i] == -1 and cp <= 0.20)))
             or "H2_L2_PB" in ek
         )
+        no_bull_knife = not (reg[i] in (-1, -2) and feat["ema_slope10"][i] < -0.16 and dist_e < -1.00)
+        no_bear_knife = not (reg[i] in (1, 2) and feat["ema_slope10"][i] > 0.16 and dist_e > 1.00)
+
+        valid_candidates: list[dict[str, Any]] = []
+        seen_cand_keys: set[tuple[Any, ...]] = set()
+        rejected_items: list[dict[str, Any]] = []
+        seen_reject_keys: set[tuple[Any, ...]] = set()
+
+        def record_rejection(r_setup: str, r_side: int, r_px: float, reason: str, detail: str) -> None:
+            r_label = (
+                "双底二次测试" if r_setup == "DB_DT_TEST" and r_side > 0
+                else "双顶二次测试" if r_setup == "DB_DT_TEST" and r_side < 0
+                else SETUP_LABELS[r_setup]
+            )
+            rkey = (r_setup, r_side, reason)
+            if rkey not in seen_reject_keys:
+                seen_reject_keys.add(rkey)
+                rejected_items.append({
+                    "setup": r_setup,
+                    "label": r_label,
+                    "side": r_side,
+                    "price": r_px,
+                    "reason": reason,
+                    "detail": detail,
+                })
+
+        def propose(
+            c_setup: str,
+            c_side: int,
+            c_order_style: str,
+            c_trade_style: str,
+            c_focus_kind: str,
+            *,
+            planned_entry: float = 0.0,
+            lim_desc: str = "",
+            custom_target: float | None = None,
+            custom_basis: str | None = None,
+            gap_anchor: dict[str, Any] | None = None,
+            db_dt_info: tuple[int, float, int, float] | None = None,
+            bo_origin_stop: float | None = None,
+            explicit_stop_px: float | None = None,
+            explicit_stop_basis: str | None = None,
+            explicit_stop_desc: str | None = None,
+            min_risk_atr: float = 0.72,
+            max_risk_atr: float = 2.40,
+            custom_valid_bars: int | None = None,
+            origin_floor: float | None = None,
+            origin_ceil: float | None = None,
+        ) -> None:
+            gate_veto = check_discretion_gate(locked_bo, confirmed_box, c_side, c_setup, c_order_style)
+            if gate_veto is not None:
+                record_rejection(c_setup, c_side, c[i], gate_veto[0], gate_veto[1])
+                return
+
+            trig_px = 0.0
+            if c_order_style == "STOP":
+                trig_px = grid((h[i] if c_side > 0 else l[i]) + c_side * max(tick, 0.02 * a), c_side)
+                resolved_entry = trig_px
+            elif c_order_style == "LIMIT":
+                resolved_entry = grid(planned_entry, -c_side)
+            else:
+                resolved_entry = round(c[i], digits)
+
+            stop_px = 0.0
+            stop_basis = ""
+            stop_reason = ""
+            stop_short_desc = ""
+
+            if explicit_stop_px is not None:
+                stop_px = grid(explicit_stop_px, -c_side)
+                stop_basis = explicit_stop_basis or "计划 · 结构极值外止损"
+                stop_short_desc = explicit_stop_desc or "结构极值止损"
+                stop_reason = f"止损设在关键结构外侧的 {fmt_px(stop_px, digits)}。若入场逻辑提前失效，按离场规则处理。"
+                if c_order_style == "STOP":
+                    r_chk = (resolved_entry - stop_px) * c_side
+                    if not (min_risk_atr * a <= r_chk <= max_risk_atr * a):
+                        record_rejection(c_setup, c_side, resolved_entry, "止损距离不适", "结构止损过宽或过窄，超出该形态可承受的风险区间")
+                        return
+            elif c_order_style == "LIMIT":
+                sw_start = max(0, i - 8)
+                bo_start = max(0, i - 4)
+                if c_side > 0:
+                    sw_idx = min(range(sw_start, i + 1), key=lambda k: l[k])
+                    sw_stop = round(l[sw_idx] - tick_buf, digits)
+                    bo4_stop = round(min(l[bo_start : i + 1]) - 0.25 * a, digits)
+                    if lim_stop_mode == "SWING" and 0.65 * a <= resolved_entry - sw_stop <= 2.40 * a:
+                        stop_px = sw_stop
+                        stop_basis = "计划 · 左侧结构低点外"
+                        stop_short_desc = "结构低点止损"
+                    elif lim_stop_mode == "BO_ORIGIN" and 0.60 * a <= resolved_entry - bo4_stop <= 2.25 * a:
+                        stop_px = bo4_stop
+                        stop_basis = "计划 · 脉冲起点低点外"
+                        stop_short_desc = "脉冲起点止损"
+                    elif bo_origin_stop is not None and 0.55 * a <= resolved_entry - bo_origin_stop <= 3.60 * a:
+                        stop_px = round(bo_origin_stop, digits)
+                        stop_basis = "计划 · 突破结构止损"
+                        stop_short_desc = "突破结构止损"
+                    else:
+                        stop_px = round(resolved_entry - pb_stop_atr * a, digits)
+                        stop_basis = "计划 · 限价结构止损"
+                        stop_short_desc = "结构止损"
+                else:
+                    sw_idx = max(range(sw_start, i + 1), key=lambda k: h[k])
+                    sw_stop = round(h[sw_idx] + tick_buf, digits)
+                    bo4_stop = round(max(h[bo_start : i + 1]) + 0.25 * a, digits)
+                    if lim_stop_mode == "SWING" and 0.65 * a <= sw_stop - resolved_entry <= 2.40 * a:
+                        stop_px = sw_stop
+                        stop_basis = "计划 · 左侧结构高点外"
+                        stop_short_desc = "结构高点止损"
+                    elif lim_stop_mode == "BO_ORIGIN" and 0.60 * a <= bo4_stop - resolved_entry <= 2.25 * a:
+                        stop_px = bo4_stop
+                        stop_basis = "计划 · 脉冲起点高点外"
+                        stop_short_desc = "脉冲起点止损"
+                    elif bo_origin_stop is not None and 0.55 * a <= bo_origin_stop - resolved_entry <= 3.60 * a:
+                        stop_px = round(bo_origin_stop, digits)
+                        stop_basis = "计划 · 突破结构止损"
+                        stop_short_desc = "突破结构止损"
+                    else:
+                        stop_px = round(resolved_entry + pb_stop_atr * a, digits)
+                        stop_basis = "计划 · 限价结构止损"
+                        stop_short_desc = "结构止损"
+                stop_px = grid(stop_px, -c_side)
+                stop_reason = f"限价单成交后，止损设在 {fmt_px(stop_px, digits)}。"
+
+            planned_risk = round((resolved_entry - stop_px) * c_side, digits)
+            if planned_risk < max(step_u, 0.45 * a):
+                record_rejection(c_setup, c_side, resolved_entry, "止损距离过窄", "止损落在正常噪音波动范围内，极易被扫出")
+                return
+
+            tgt_res = resolve_target_and_mm(
+                i, i, c_side, resolved_entry, planned_risk, a, c_setup, c_trade_style,
+                custom_target, custom_basis, db_dt_info,
+            )
+            if tgt_res is None:
+                record_rejection(
+                    c_setup, c_side, resolved_entry, "盈亏比不足放弃",
+                    "到目标价的盈亏比不足，或途中已有日内" + ("阻力位" if c_side > 0 else "支撑位"),
+                )
+                return
+
+            target_px, target_basis, target_reason, used_mm, tp1_px, tp1_basis = tgt_res
+            if tp1_px is not None:
+                target_reason = f"{target_reason[:-1]}；结构空间充裕，先在 {fmt_px(tp1_px, digits)}（{tp1_basis}）平半仓，余仓保护价同步上移，第二目标 {fmt_px(target_px, digits)}。"
+
+            cand_key = (c_setup, c_side, c_order_style, resolved_entry, stop_px, target_px)
+            if cand_key in seen_cand_keys:
+                return
+            seen_cand_keys.add(cand_key)
+
+            f_start = max(0, i - (20 if c_focus_kind == "RANGE" else 16))
+            focus_range = {
+                "startIdx": f_start,
+                "endIdx": i,
+                "highPx": round(max(h[f_start : i + 1]), digits),
+                "lowPx": round(min(l[f_start : i + 1]), digits),
+                "kind": c_focus_kind,
+                "label": {
+                    "TREND": "左侧推进参考段",
+                    "CHANNEL": "左侧通道参考段",
+                    "RANGE": "左侧震荡箱体",
+                    "WEDGE": "左侧楔形/反转段",
+                }[c_focus_kind],
+                "criteria": compute_focus_criteria(b, f_start, i, c_focus_kind, c_side, gap_anchor["price"] if gap_anchor else None),
+            }
+
+            val_bars = custom_valid_bars if custom_valid_bars is not None else (lim_exp if c_order_style == "LIMIT" else 1)
+            valid_candidates.append({
+                "market": market_id,
+                "signalIdx": i,
+                "setup": c_setup,
+                "tradeStyle": c_trade_style,
+                "side": c_side,
+                "orderStyle": c_order_style,
+                "plannedEntry": resolved_entry,
+                "trigPx": trig_px,
+                "stopPx": stop_px,
+                "targetPx": target_px,
+                "risk": planned_risk,
+                "tp1Px": tp1_px,
+                "tp1Basis": tp1_basis,
+                "mmGuide": used_mm,
+                "gapAnchor": gap_anchor,
+                "focusRange": focus_range,
+                "stopBasis": stop_basis,
+                "stopReason": stop_reason,
+                "stopShortDesc": stop_short_desc,
+                "targetBasis": target_basis,
+                "targetReason": target_reason,
+                "limitLevelDesc": lim_desc,
+                "validUntil": i + val_bars,
+                "originFloor": origin_floor,
+                "originCeil": origin_ceil,
+            })
 
         # -----------------------------------------------------------------
         # 1. BREAKOUT FOLLOW-THROUGH (DIRECT_CLOSE)
@@ -1964,148 +2299,172 @@ def generate_master_ledger(
             if ev["side"] == 1 and is_bull and bp >= 0.48 and cp >= 0.72 and dist_e <= 2.30 and (is_intra or c[i] > e200[i] - 0.50 * a):
                 st = round(min(l[i], l[i - 1]) - 0.35 * a, digits)
                 if 0.72 * a <= c[i] - st <= 2.80 * a:
-                    setup, side, order_style, trade_style, focus_kind = "BO_FOLLOW_THROUGH", 1, "DIRECT_CLOSE", "SWING", "TREND"
-                    planned_entry = round(c[i], digits)
-                    explicit_stop_px = st
-                    explicit_stop_basis = "计划 · 跟进组合极值低点外"
-                    explicit_stop_desc = "跟进低点止损"
+                    propose(
+                        "BO_FOLLOW_THROUGH", 1, "DIRECT_CLOSE", "SWING", "TREND",
+                        planned_entry=round(c[i], digits),
+                        explicit_stop_px=st,
+                        explicit_stop_basis="计划 · 跟进组合极值低点外",
+                        explicit_stop_desc="跟进低点止损",
+                    )
             elif ev["side"] == -1 and is_bear and bp >= 0.48 and cp <= 0.28 and dist_e >= -2.30 and (is_intra or c[i] < e200[i] + 0.50 * a):
                 st = round(max(h[i], h[i - 1]) + 0.35 * a, digits)
                 if 0.72 * a <= st - c[i] <= 2.80 * a:
-                    setup, side, order_style, trade_style, focus_kind = "BO_FOLLOW_THROUGH", -1, "DIRECT_CLOSE", "SWING", "TREND"
-                    planned_entry = round(c[i], digits)
-                    explicit_stop_px = st
-                    explicit_stop_basis = "计划 · 跟进组合极值高点外"
-                    explicit_stop_desc = "跟进高点止损"
+                    propose(
+                        "BO_FOLLOW_THROUGH", -1, "DIRECT_CLOSE", "SWING", "TREND",
+                        planned_entry=round(c[i], digits),
+                        explicit_stop_px=st,
+                        explicit_stop_basis="计划 · 跟进组合极值高点外",
+                        explicit_stop_desc="跟进高点止损",
+                    )
 
         # -----------------------------------------------------------------
         # 2. H1_L1_SCALP LIMIT (50% Pullback of Fresh 2-Bar Strong Impulse Spike)
         # -----------------------------------------------------------------
-        if not setup and enable_limit:
+        if enable_limit:
             if ai[i] == 1 and is_bull and c[i - 1] > o[i - 1] and (c[i] - o[i - 1]) >= 1.50 * a and dist_e <= 2.35 and (not is_intra or reg[i] in (1, 2, 3)):
                 sp_lo = min(l[i], l[i - 1])
                 mid50 = 0.5 * (sp_lo + h[i])
                 if mid50 < c[i] - 0.10 * a:
-                    setup, side, order_style, trade_style, focus_kind = "H1_L1_SCALP", 1, "LIMIT", "SWING", "TREND"
-                    planned_entry = round(mid50, digits)
-                    lim_desc = f"双K强脉冲 50% 回踩位 {fmt_px(mid50, digits)}"
-                    bo_origin_stop = min(sp_lo - 0.25 * a, planned_entry - pb_stop_atr * 0.91 * a)
-                    origin_floor = sp_lo
+                    pe = round(mid50, digits)
+                    propose(
+                        "H1_L1_SCALP", 1, "LIMIT", "SWING", "TREND",
+                        planned_entry=pe,
+                        lim_desc=f"双K强脉冲 50% 回踩位 {fmt_px(mid50, digits)}",
+                        bo_origin_stop=min(sp_lo - 0.25 * a, pe - pb_stop_atr * 0.91 * a),
+                        origin_floor=sp_lo,
+                    )
             elif ai[i] == -1 and is_bear and c[i - 1] < o[i - 1] and (o[i - 1] - c[i]) >= 1.55 * a and dist_e >= -2.35 and c[i] < e200[i] + (0.40 * a if is_intra else 0.0) and (not is_intra or reg[i] in (-1, -2, -3)):
                 sp_hi = max(h[i], h[i - 1])
                 mid50 = 0.5 * (sp_hi + l[i])
                 if mid50 > c[i] + 0.10 * a:
-                    setup, side, order_style, trade_style, focus_kind = "H1_L1_SCALP", -1, "LIMIT", "SWING", "TREND"
-                    planned_entry = round(mid50, digits)
-                    lim_desc = f"双K强脉冲 50% 反抽位 {fmt_px(mid50, digits)}"
-                    bo_origin_stop = max(sp_hi + 0.25 * a, planned_entry + pb_stop_atr * 0.91 * a)
-                    origin_ceil = sp_hi
+                    pe = round(mid50, digits)
+                    propose(
+                        "H1_L1_SCALP", -1, "LIMIT", "SWING", "TREND",
+                        planned_entry=pe,
+                        lim_desc=f"双K强脉冲 50% 反抽位 {fmt_px(mid50, digits)}",
+                        bo_origin_stop=max(sp_hi + 0.25 * a, pe + pb_stop_atr * 0.91 * a),
+                        origin_ceil=sp_hi,
+                    )
 
         # -----------------------------------------------------------------
         # 3. WITH-TREND LIMIT PULLBACKS (GAP_HOLD, BO_PULLBACK, MICRO_CH_PB, TWENTY_GB, EMA_BOUNCE)
         # -----------------------------------------------------------------
-        if not setup and enable_limit:
+        if enable_limit:
             bg = next((g for g in reversed(og) if g["side"] == 1 and g["closedIdx"] is None and i - g["createdIdx"] <= 8), None)
             if bg and strong_macro_bull and ai[i] == 1 and reg[i] in (2, 3) and feat["ema_slope10"][i] > 0.12 and not (is_bear and bp >= 0.55):
                 lim_cand = round(bg["level"] + fr, digits)
                 if lim_cand < c[i] and c[i] - lim_cand <= 1.25 * a and not (strong_sig_now and c[i] - lim_cand > 0.45 * a):
                     gi = bg["createdIdx"]
                     ol = min(l[max(0, gi - 3) : gi + 1])
-                    setup, side, order_style, trade_style, focus_kind = "GAP_HOLD", 1, "LIMIT", "SWING", "TREND"
-                    planned_entry = lim_cand
-                    lim_desc = f"未补突破缺口 {fmt_px(bg['level'], digits)}"
-                    gap_anchor = {"idx": gi, "price": bg["level"]}
-                    bo_origin_stop = min(ol - 0.25 * a, lim_cand - pb_stop_atr * a)
-                    origin_floor = ol
-        if not setup and enable_limit:
+                    propose(
+                        "GAP_HOLD", 1, "LIMIT", "SWING", "TREND",
+                        planned_entry=lim_cand,
+                        lim_desc=f"未补突破缺口 {fmt_px(bg['level'], digits)}",
+                        gap_anchor={"idx": gi, "price": bg["level"]},
+                        bo_origin_stop=min(ol - 0.25 * a, lim_cand - pb_stop_atr * a),
+                        origin_floor=ol,
+                    )
             sg = next((g for g in reversed(og) if g["side"] == -1 and g["closedIdx"] is None and i - g["createdIdx"] <= 9), None)
             if sg and is_intra and ai[i] == -1 and reg[i] in (-2, -3) and feat["ema_slope10"][i] < -0.16 and feat["below_ema12"][i] >= 7 and (is_rth or e200_slp < -0.05) and not (is_bull and bp >= 0.55):
                 lim_cand = round(sg["level"] - fr, digits)
                 if lim_cand > c[i] and lim_cand - c[i] <= 1.25 * a and not (strong_sig_now and lim_cand - c[i] > 0.45 * a):
                     gi = sg["createdIdx"]
                     oh = max(h[max(0, gi - 3) : gi + 1])
-                    setup, side, order_style, trade_style, focus_kind = "GAP_HOLD", -1, "LIMIT", "SWING", "TREND"
-                    planned_entry = lim_cand
-                    lim_desc = f"未补跌破缺口 {fmt_px(sg['level'], digits)}"
-                    gap_anchor = {"idx": gi, "price": sg["level"]}
-                    bo_origin_stop = max(oh + 0.25 * a, lim_cand + pb_stop_atr * a)
-                    origin_ceil = oh
+                    propose(
+                        "GAP_HOLD", -1, "LIMIT", "SWING", "TREND",
+                        planned_entry=lim_cand,
+                        lim_desc=f"未补跌破缺口 {fmt_px(sg['level'], digits)}",
+                        gap_anchor={"idx": gi, "price": sg["level"]},
+                        bo_origin_stop=max(oh + 0.25 * a, lim_cand + pb_stop_atr * a),
+                        origin_ceil=oh,
+                    )
 
-        if not setup and enable_limit:
             if strong_macro_bull and feat["bo_up_meta"][i] is not None and ai[i] == 1 and reg[i] in (2, 3) and feat["ema_slope10"][i] > 0.14:
                 bi, lv, ol = feat["bo_up_meta"][i]
                 if (c[bi] - lv) >= 0.30 * a and (c[bi] - o[bi]) >= 0.85 * a and i - bi <= 4 and lv < c[i] and c[i] - lv <= 1.20 * a:
                     lim_cand = round(lv + fr, digits)
                     if not (strong_sig_now and c[i] - lim_cand > 0.45 * a):
-                        setup, side, order_style, trade_style, focus_kind = "BO_PULLBACK", 1, "LIMIT", "SWING", "TREND"
-                        planned_entry = lim_cand
-                        lim_desc = f"前有效突破位 {fmt_px(lv, digits)}"
-                        bo_origin_stop = min(ol - 0.20 * a, lim_cand - pb_stop_atr * a)
-                        origin_floor = ol
+                        propose(
+                            "BO_PULLBACK", 1, "LIMIT", "SWING", "TREND",
+                            planned_entry=lim_cand,
+                            lim_desc=f"前有效突破位 {fmt_px(lv, digits)}",
+                            bo_origin_stop=min(ol - 0.20 * a, lim_cand - pb_stop_atr * a),
+                            origin_floor=ol,
+                        )
             elif is_intra and feat["bo_dn_meta"][i] is not None and ai[i] == -1 and reg[i] in (-2, -3) and feat["ema_slope10"][i] < -0.14 and not (is_bull and bp >= 0.55):
                 bi, lv, oh = feat["bo_dn_meta"][i]
                 if (lv - c[bi]) >= 0.28 * a and (o[bi] - c[bi]) >= 0.80 * a and i - bi <= 6 and lv > c[i] and lv - c[i] <= 1.25 * a:
                     lim_cand = round(lv - fr, digits)
                     if not (strong_sig_now and lim_cand - c[i] > 0.45 * a):
-                        setup, side, order_style, trade_style, focus_kind = "BO_PULLBACK", -1, "LIMIT", "SWING", "TREND"
-                        planned_entry = lim_cand
-                        lim_desc = f"前有效跌破位 {fmt_px(lv, digits)}"
-                        bo_origin_stop = max(oh + 0.25 * a, lim_cand + pb_stop_atr * a)
-                        origin_ceil = oh
+                        propose(
+                            "BO_PULLBACK", -1, "LIMIT", "SWING", "TREND",
+                            planned_entry=lim_cand,
+                            lim_desc=f"前有效跌破位 {fmt_px(lv, digits)}",
+                            bo_origin_stop=max(oh + 0.25 * a, lim_cand + pb_stop_atr * a),
+                            origin_ceil=oh,
+                        )
 
-        if not setup and enable_limit and is_swing_tf and feat["bull_mc"][i] >= 3 and ai[i] == 1 and reg[i] in (2, 3) and dist_e <= 2.20 and not (is_bear and bp >= 0.55):
-            lim_cand = round(l[i] + 0.04 * a, digits)
-            if lim_cand < c[i] and 0.28 * a <= c[i] - lim_cand <= 1.25 * a:
-                st = round(min(l[max(0, i - 4) : i + 1]) - 0.50 * a, digits)
-                if lim_cand - st >= 0.80 * a:
-                    setup, side, order_style, trade_style, focus_kind = "MICRO_CH_PB", 1, "LIMIT", "SCALP", "TREND"
-                    planned_entry = lim_cand
-                    lim_desc = f"紧密多头微通道前低 {fmt_px(l[i], digits)}"
-                    bo_origin_stop = st
-                    origin_floor = lim_cand - 1.40 * a
-                    custom_valid_bars = 1
+            if is_swing_tf and feat["bull_mc"][i] >= 3 and ai[i] == 1 and reg[i] in (2, 3) and dist_e <= 2.20 and not (is_bear and bp >= 0.55):
+                lim_cand = round(l[i] + 0.04 * a, digits)
+                if lim_cand < c[i] and 0.28 * a <= c[i] - lim_cand <= 1.25 * a:
+                    st = round(min(l[max(0, i - 4) : i + 1]) - 0.50 * a, digits)
+                    if lim_cand - st >= 0.80 * a:
+                        propose(
+                            "MICRO_CH_PB", 1, "LIMIT", "SCALP", "TREND",
+                            planned_entry=lim_cand,
+                            lim_desc=f"紧密多头微通道前低 {fmt_px(l[i], digits)}",
+                            bo_origin_stop=st,
+                            origin_floor=lim_cand - 1.40 * a,
+                            custom_valid_bars=1,
+                        )
 
-        if not setup and enable_limit:
             if feat["up_run"][i] >= 20 and feat["ema_slope10"][i] > 0.14 and not (is_bear and bp >= 0.55):
                 lim_cand = round(e20[i] + fr, digits)
                 if lim_cand < c[i] and c[i] - lim_cand <= 1.00 * a:
-                    setup, side, order_style, trade_style, focus_kind = "TWENTY_GB", 1, "LIMIT", "SCALP", "TREND"
-                    planned_entry = lim_cand
-                    lim_desc = f"20GB 上升均线 {fmt_px(e20[i], digits)}"
-                    bo_origin_stop = lim_cand - (pb_stop_atr + 0.10) * a
-                    origin_floor = lim_cand - 1.40 * a
+                    propose(
+                        "TWENTY_GB", 1, "LIMIT", "SCALP", "TREND",
+                        planned_entry=lim_cand,
+                        lim_desc=f"20GB 上升均线 {fmt_px(e20[i], digits)}",
+                        bo_origin_stop=lim_cand - (pb_stop_atr + 0.10) * a,
+                        origin_floor=lim_cand - 1.40 * a,
+                    )
             elif feat["dn_run"][i] >= 20 and feat["ema_slope10"][i] < -0.14 and not (is_bull and bp >= 0.55):
                 lim_cand = round(e20[i] - fr, digits)
                 if lim_cand > c[i] and lim_cand - c[i] <= 1.00 * a:
-                    setup, side, order_style, trade_style, focus_kind = "TWENTY_GB", -1, "LIMIT", "SCALP", "TREND"
-                    planned_entry = lim_cand
-                    lim_desc = f"20GB 下降均线 {fmt_px(e20[i], digits)}"
-                    bo_origin_stop = lim_cand + (pb_stop_atr + 0.10) * a
-                    origin_ceil = lim_cand + 1.40 * a
+                    propose(
+                        "TWENTY_GB", -1, "LIMIT", "SCALP", "TREND",
+                        planned_entry=lim_cand,
+                        lim_desc=f"20GB 下降均线 {fmt_px(e20[i], digits)}",
+                        bo_origin_stop=lim_cand + (pb_stop_atr + 0.10) * a,
+                        origin_ceil=lim_cand + 1.40 * a,
+                    )
 
-        if not setup and enable_limit:
             h1_stop_ready = is_intra and is_bull and bp >= 0.44 and cp >= 0.70 and l[i] <= e20[i] + 1.15 * a and (l[i] < l[i - 1] or c[i - 1] < o[i - 1])
             if (not h1_stop_ready) and strong_macro_bull and ai[i] == 1 and reg[i] in ((1, 2, 3) if is_intra else (2, 3)) and feat["above_ema12"][i] >= (9 if reg[i] == 1 else 7) and feat["ema_slope10"][i] > (0.20 if reg[i] == 1 else 0.16) and not (is_bear and bp >= 0.55):
                 lim_cand = round(e20[i] + max(fr, 0.10 * a), digits)
                 if 0.08 * a <= c[i] - lim_cand <= 0.90 * a and (is_bull or bp < 0.42):
-                    setup, side, order_style, trade_style, focus_kind = "EMA_BOUNCE", 1, "LIMIT", "SCALP", "CHANNEL"
-                    planned_entry = lim_cand
-                    lim_desc = f"20 EMA 承接位 {fmt_px(e20[i], digits)}"
-                    bo_origin_stop = lim_cand - (pb_stop_atr + 0.20) * a
-                    origin_floor = lim_cand - 1.50 * a
+                    propose(
+                        "EMA_BOUNCE", 1, "LIMIT", "SCALP", "CHANNEL",
+                        planned_entry=lim_cand,
+                        lim_desc=f"20 EMA 承接位 {fmt_px(e20[i], digits)}",
+                        bo_origin_stop=lim_cand - (pb_stop_atr + 0.20) * a,
+                        origin_floor=lim_cand - 1.50 * a,
+                    )
             elif ai[i] == -1 and reg[i] in ((-1, -2, -3) if is_intra else (-2, -3)) and feat["below_ema12"][i] >= (8 if reg[i] == -1 else 7) and feat["ema_slope10"][i] < (-0.20 if reg[i] == -1 else -0.16) and (is_intra or c[i] < e200[i]) and not (is_bull and bp >= 0.55):
                 lim_cand = round(e20[i] - max(fr, 0.10 * a), digits)
                 if 0.08 * a <= lim_cand - c[i] <= 0.90 * a and (is_bear or bp < 0.42):
-                    setup, side, order_style, trade_style, focus_kind = "EMA_BOUNCE", -1, "LIMIT", "SCALP", "CHANNEL"
-                    planned_entry = lim_cand
-                    lim_desc = f"20 EMA 压制位 {fmt_px(e20[i], digits)}"
-                    bo_origin_stop = lim_cand + (pb_stop_atr + 0.20) * a
-                    origin_ceil = lim_cand + 1.50 * a
+                    propose(
+                        "EMA_BOUNCE", -1, "LIMIT", "SCALP", "CHANNEL",
+                        planned_entry=lim_cand,
+                        lim_desc=f"20 EMA 压制位 {fmt_px(e20[i], digits)}",
+                        bo_origin_stop=lim_cand + (pb_stop_atr + 0.20) * a,
+                        origin_ceil=lim_cand + 1.50 * a,
+                    )
 
         # -----------------------------------------------------------------
         # 4. TRAP / TWO-BAR REVERSAL 50% LIMIT (Strictly intraday <= 15m)
         # -----------------------------------------------------------------
-        if not setup and enable_limit and is_intra and ("FAILED_BREAKOUT_TRAP" in ek or "TWO_BAR_REVERSAL" in ek) and rng >= 0.80 * a:
+        if enable_limit and is_intra and ("FAILED_BREAKOUT_TRAP" in ek or "TWO_BAR_REVERSAL" in ek) and rng >= 0.80 * a:
             ev = ek.get("FAILED_BREAKOUT_TRAP") or ek["TWO_BAR_REVERSAL"]
             is_t = ("FAILED_BREAKOUT_TRAP" in ek) and (reg[i] == 0)
             rev_stop_better = (
@@ -2116,393 +2475,365 @@ def generate_master_ledger(
                 lim_cand = round(0.5 * (h[i] + l[i]), digits)
                 st = round(min(l[i], l[i - 1]) - 0.25 * a, digits)
                 if 0.65 * a <= lim_cand - st <= 2.30 * a:
-                    setup = "TR_EDGE_BLSHS" if is_t else "TWO_BAR_REV"
-                    side, order_style = 1, "LIMIT"
-                    trade_style = "SWING" if reg[i] != 0 else "SCALP"
-                    focus_kind = "RANGE" if is_t else "CHANNEL"
-                    planned_entry = lim_cand
-                    lim_desc = f"陷阱/双K反转 50% 回踩位 {fmt_px(lim_cand, digits)}"
-                    explicit_stop_px = st
-                    explicit_stop_basis = "计划 · 信号组合极值外"
-                    explicit_stop_desc = "反转结构低点止损"
-                    origin_floor = st
+                    propose(
+                        "TR_EDGE_BLSHS" if is_t else "TWO_BAR_REV", 1, "LIMIT",
+                        "SWING" if reg[i] != 0 else "SCALP",
+                        "RANGE" if is_t else "CHANNEL",
+                        planned_entry=lim_cand,
+                        lim_desc=f"陷阱/双K反转 50% 回踩位 {fmt_px(lim_cand, digits)}",
+                        explicit_stop_px=st,
+                        explicit_stop_basis="计划 · 信号组合极值外",
+                        explicit_stop_desc="反转结构低点止损",
+                        origin_floor=st,
+                    )
             elif not rev_stop_better and ev["side"] == -1 and is_bear and bp >= 0.42 and cp <= 0.35 and reg[i] not in (2, 3):
                 lim_cand = round(0.5 * (h[i] + l[i]), digits)
                 st = round(max(h[i], h[i - 1]) + 0.25 * a, digits)
                 if 0.65 * a <= st - lim_cand <= 2.30 * a:
-                    setup = "TR_EDGE_BLSHS" if is_t else "TWO_BAR_REV"
-                    side, order_style = -1, "LIMIT"
-                    trade_style = "SWING" if reg[i] != 0 else "SCALP"
-                    focus_kind = "RANGE" if is_t else "CHANNEL"
-                    planned_entry = lim_cand
-                    lim_desc = f"陷阱/双K反转 50% 反抽位 {fmt_px(lim_cand, digits)}"
-                    explicit_stop_px = st
-                    explicit_stop_basis = "计划 · 信号组合极值外"
-                    explicit_stop_desc = "反转结构高点止损"
-                    origin_ceil = st
+                    propose(
+                        "TR_EDGE_BLSHS" if is_t else "TWO_BAR_REV", -1, "LIMIT",
+                        "SWING" if reg[i] != 0 else "SCALP",
+                        "RANGE" if is_t else "CHANNEL",
+                        planned_entry=lim_cand,
+                        lim_desc=f"陷阱/双K反转 50% 反抽位 {fmt_px(lim_cand, digits)}",
+                        explicit_stop_px=st,
+                        explicit_stop_basis="计划 · 信号组合极值外",
+                        explicit_stop_desc="反转结构高点止损",
+                        origin_ceil=st,
+                    )
 
         # -----------------------------------------------------------------
         # 5. TRADING RANGE BLSHS LIMIT (Wide Flat Intraday Box -> Midpoint)
         # -----------------------------------------------------------------
-        if not setup and is_intra and tr_box is not None and reg[i] == 0:
+        mid_box_skip = False
+        if is_intra and tr_box is not None and reg[i] == 0:
             span = tr_box["h"]
             pos_r = (c[i] - tr_box["lo"]) / max(1e-9, span)
             if enable_limit and span >= (1.95 if is_rth else tr_lim_box) * a and abs(feat["ema_slope10"][i]) < (0.12 if is_rth else 0.08) and feat["overlap8"][i] >= (0.38 if is_rth else 0.44):
                 mid_px = tr_box["mid"]
                 if tr_box["hi"] - fr > c[i] >= mid_px and not (is_bull and bp >= 0.60):
-                    setup, side, order_style, trade_style, focus_kind = "TR_EDGE_BLSHS", -1, "LIMIT", "SCALP", "RANGE"
-                    planned_entry = round(tr_box["hi"] - fr, digits)
-                    lim_desc = f"震荡箱体上沿 {fmt_px(tr_box['hi'], digits)}"
-                    explicit_stop_px = round(tr_box["hi"] + fade_stop_atr * a, digits)
-                    explicit_stop_basis = "计划 · 箱体上沿扫损缓冲"
-                    explicit_stop_desc = "上沿外止损"
-                    origin_ceil = tr_box["hi"] + 0.50 * a
-                    custom_target = mid_px
-                    custom_basis = "计划 · 震荡箱体中轴"
-                    custom_valid_bars = 1
+                    propose(
+                        "TR_EDGE_BLSHS", -1, "LIMIT", "SCALP", "RANGE",
+                        planned_entry=round(tr_box["hi"] - fr, digits),
+                        lim_desc=f"震荡箱体上沿 {fmt_px(tr_box['hi'], digits)}",
+                        explicit_stop_px=round(tr_box["hi"] + fade_stop_atr * a, digits),
+                        explicit_stop_basis="计划 · 箱体上沿扫损缓冲",
+                        explicit_stop_desc="上沿外止损",
+                        origin_ceil=tr_box["hi"] + 0.50 * a,
+                        custom_target=mid_px,
+                        custom_basis="计划 · 震荡箱体中轴",
+                        custom_valid_bars=1,
+                    )
                 elif tr_box["lo"] + fr < c[i] <= mid_px and not (is_bear and bp >= 0.60):
-                    setup, side, order_style, trade_style, focus_kind = "TR_EDGE_BLSHS", 1, "LIMIT", "SCALP", "RANGE"
-                    planned_entry = round(tr_box["lo"] + fr, digits)
-                    lim_desc = f"震荡箱体下沿 {fmt_px(tr_box['lo'], digits)}"
-                    explicit_stop_px = round(tr_box["lo"] - fade_stop_atr * a, digits)
-                    explicit_stop_basis = "计划 · 箱体下沿扫损缓冲"
-                    explicit_stop_desc = "下沿外止损"
-                    origin_floor = tr_box["lo"] - 0.50 * a
-                    custom_target = mid_px
-                    custom_basis = "计划 · 震荡箱体中轴"
-                    custom_valid_bars = 1
-            if not setup and 0.35 <= pos_r <= 0.65 and (is_bull or is_bear):
-                add_causal_skip(i, 1 if is_bull else -1, "TR_EDGE_BLSHS", c[i], "箱体中段按住手", "处于震荡箱体中间三分之一位置，没有盈亏比优势")
+                    propose(
+                        "TR_EDGE_BLSHS", 1, "LIMIT", "SCALP", "RANGE",
+                        planned_entry=round(tr_box["lo"] + fr, digits),
+                        lim_desc=f"震荡箱体下沿 {fmt_px(tr_box['lo'], digits)}",
+                        explicit_stop_px=round(tr_box["lo"] - fade_stop_atr * a, digits),
+                        explicit_stop_basis="计划 · 箱体下沿扫损缓冲",
+                        explicit_stop_desc="下沿外止损",
+                        origin_floor=tr_box["lo"] - 0.50 * a,
+                        custom_target=mid_px,
+                        custom_basis="计划 · 震荡箱体中轴",
+                        custom_valid_bars=1,
+                    )
+            if 0.35 <= pos_r <= 0.65 and (is_bull or is_bear):
+                mid_box_skip = True
 
         # -----------------------------------------------------------------
         # 6. WEDGE_REV STOP (Zero-Lag Real-Time 3rd Push)
         # -----------------------------------------------------------------
-        if not setup and enable_stop:
+        if enable_stop:
             w_bear = detect_realtime_wedge(i, -1, b, sw_hi, sw_lo, a)
             w_bull = detect_realtime_wedge(i, 1, b, sw_hi, sw_lo, a)
             if w_bear and is_bear and bp >= 0.34 and cp <= 0.40 and (is_intra or c[i] < e200[i] + 1.00 * a):
-                setup, side, order_style, trade_style, focus_kind = "WEDGE_REV", -1, "STOP", "SWING", "WEDGE"
-                explicit_stop_px = round(max(h[max(0, i - 4) : i + 1]) + 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 楔形三推高点外"
-                explicit_stop_desc = "楔形高点止损"
-                max_risk_atr = 2.50
+                propose(
+                    "WEDGE_REV", -1, "STOP", "SWING", "WEDGE",
+                    explicit_stop_px=round(max(h[max(0, i - 4) : i + 1]) + 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 楔形三推高点外",
+                    explicit_stop_desc="楔形高点止损",
+                    max_risk_atr=2.50,
+                )
             elif w_bull and is_swing_tf and is_bull and bp >= 0.34 and cp >= 0.60:
-                setup, side, order_style, trade_style, focus_kind = "WEDGE_REV", 1, "STOP", "SWING", "WEDGE"
-                explicit_stop_px = round(min(l[max(0, i - 4) : i + 1]) - 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 楔形三推低点外"
-                explicit_stop_desc = "楔形低点止损"
-                max_risk_atr = 2.50
+                propose(
+                    "WEDGE_REV", 1, "STOP", "SWING", "WEDGE",
+                    explicit_stop_px=round(min(l[max(0, i - 4) : i + 1]) - 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 楔形三推低点外",
+                    explicit_stop_desc="楔形低点止损",
+                    max_risk_atr=2.50,
+                )
 
         # -----------------------------------------------------------------
         # 7. TWO_BAR_REV STOP (REVERSAL_BAR + Intraday Outside Reversal Bar, with no-knife guard)
         # -----------------------------------------------------------------
-        no_bull_knife = not (reg[i] in (-1, -2) and feat["ema_slope10"][i] < -0.16 and dist_e < -1.00)
-        no_bear_knife = not (reg[i] in (1, 2) and feat["ema_slope10"][i] > 0.16 and dist_e > 1.00)
-        if not setup and enable_stop and "REVERSAL_BAR" in ek:
+        if enable_stop and "REVERSAL_BAR" in ek:
             ev = ek["REVERSAL_BAR"]
             if ev["side"] == -1 and no_bear_knife and is_bear and bp >= 0.42 and cp <= 0.32 and reg[i] not in (2, 3) and (is_intra or c[i] < e200[i] - 0.20 * a or (e200_slp < 0.05 and reg[i] <= 0)):
-                setup, side, order_style, trade_style, focus_kind = "TWO_BAR_REV", -1, "STOP", "SWING", "CHANNEL"
-                explicit_stop_px = round(max(h[i], h[i - 1]) + 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 双K反转高点外"
-                explicit_stop_desc = "反转高点止损"
-                max_risk_atr = 2.30
+                propose(
+                    "TWO_BAR_REV", -1, "STOP", "SWING", "CHANNEL",
+                    explicit_stop_px=round(max(h[i], h[i - 1]) + 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 双K反转高点外",
+                    explicit_stop_desc="反转高点止损",
+                    max_risk_atr=2.30,
+                )
             elif ev["side"] == 1 and no_bull_knife and is_bull and bp >= 0.40 and cp >= 0.66 and (reg[i] >= 0 if is_intra else reg[i] not in (-2, -3)):
-                setup, side, order_style, trade_style, focus_kind = "TWO_BAR_REV", 1, "STOP", "SWING", "CHANNEL"
-                explicit_stop_px = round(min(l[i], l[i - 1]) - 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 双K反转低点外"
-                explicit_stop_desc = "反转低点止损"
-        if not setup and enable_stop and add_out_rev and is_intra and h[i] > h[i - 1] + 0.04 * a and l[i] < l[i - 1] - 0.04 * a:
+                propose(
+                    "TWO_BAR_REV", 1, "STOP", "SWING", "CHANNEL",
+                    explicit_stop_px=round(min(l[i], l[i - 1]) - 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 双K反转低点外",
+                    explicit_stop_desc="反转低点止损",
+                )
+        if enable_stop and add_out_rev and is_intra and h[i] > h[i - 1] + 0.04 * a and l[i] < l[i - 1] - 0.04 * a:
             if is_bull and no_bull_knife and bp >= 0.55 and cp >= 0.75 and reg[i] >= 0:
-                setup, side, order_style, trade_style, focus_kind = "TWO_BAR_REV", 1, "STOP", "SWING", "CHANNEL"
-                explicit_stop_px = round(l[i] - 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 外包反转低点外"
-                explicit_stop_desc = "外包低点止损"
-                max_risk_atr = 2.30
+                propose(
+                    "TWO_BAR_REV", 1, "STOP", "SWING", "CHANNEL",
+                    explicit_stop_px=round(l[i] - 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 外包反转低点外",
+                    explicit_stop_desc="外包低点止损",
+                    max_risk_atr=2.30,
+                )
             elif is_bear and no_bear_knife and bp >= 0.55 and cp <= 0.25 and reg[i] <= 0:
-                setup, side, order_style, trade_style, focus_kind = "TWO_BAR_REV", -1, "STOP", "SWING", "CHANNEL"
-                explicit_stop_px = round(h[i] + 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 外包反转高点外"
-                explicit_stop_desc = "外包高点止损"
-                max_risk_atr = 2.30
+                propose(
+                    "TWO_BAR_REV", -1, "STOP", "SWING", "CHANNEL",
+                    explicit_stop_px=round(h[i] + 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 外包反转高点外",
+                    explicit_stop_desc="外包高点止损",
+                    max_risk_atr=2.30,
+                )
 
         # -----------------------------------------------------------------
         # 8. M2B / M2S / H1 EMA_BOUNCE STOP
         # -----------------------------------------------------------------
-        if not setup and enable_stop:
+        if enable_stop:
             if ai[i] == 1 and (reg[i] in (2, 3) or (reg[i] == 1 and hc[i] == 2)) and feat["above_ema12"][i] >= (5 if is_intra else 1) and feat["ema_slope10"][i] > 0.08 and l[i] <= e20[i] + 0.85 * a and is_bull and bp >= 0.36 and cp >= 0.65:
-                setup, side, order_style, trade_style, focus_kind = ("M2B_PB" if hc[i] == 2 else "EMA_BOUNCE"), 1, "STOP", "SWING", "CHANNEL"
-                explicit_stop_px = round(min(l[max(0, i - 6) : i + 1]) - 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 均线附近回调低点外"
-                explicit_stop_desc = "波段回调低点止损"
+                propose(
+                    "M2B_PB" if hc[i] == 2 else "EMA_BOUNCE", 1, "STOP", "SWING", "CHANNEL",
+                    explicit_stop_px=round(min(l[max(0, i - 6) : i + 1]) - 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 均线附近回调低点外",
+                    explicit_stop_desc="波段回调低点止损",
+                )
             elif ai[i] == -1 and reg[i] in (-1, -2, -3) and lc[i] == 2 and feat["ema_slope10"][i] < -0.10 and feat["below_ema12"][i] >= 6 and (is_intra or c[i] < e200[i] + 0.30 * a) and h[i] >= e20[i] - 0.85 * a and is_bear and bp >= 0.36 and cp <= 0.34:
-                setup, side, order_style, trade_style, focus_kind = "M2S_PB", -1, "STOP", "SWING", "CHANNEL"
-                explicit_stop_px = round(max(h[max(0, i - 6) : i + 1]) + 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 均线附近反抽高点外"
-                explicit_stop_desc = "波段反抽高点止损"
+                propose(
+                    "M2S_PB", -1, "STOP", "SWING", "CHANNEL",
+                    explicit_stop_px=round(max(h[max(0, i - 6) : i + 1]) + 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 均线附近反抽高点外",
+                    explicit_stop_desc="波段反抽高点止损",
+                )
 
-        if not setup and enable_stop and is_intra:
-            abv_req = 4 if is_rth else 5
-            if ai[i] == 1 and reg[i] in (1, 2, 3) and feat["above_ema12"][i] >= abv_req and feat["ema_slope10"][i] > 0.10 and is_bull and bp >= 0.44 and cp >= 0.70 and l[i] <= e20[i] + 1.15 * a and (l[i] < l[i - 1] or c[i - 1] < o[i - 1]):
-                setup, side, order_style, trade_style, focus_kind = "EMA_BOUNCE", 1, "STOP", "SWING", "CHANNEL"
-                explicit_stop_px = round(min(l[i], l[i - 1]) - 0.30 * a, digits)
-                explicit_stop_basis = "计划 · 回调信号低点外"
-                explicit_stop_desc = "回调低点止损"
-                max_risk_atr = 2.30
+            if is_intra:
+                abv_req = 4 if is_rth else 5
+                if ai[i] == 1 and reg[i] in (1, 2, 3) and feat["above_ema12"][i] >= abv_req and feat["ema_slope10"][i] > 0.10 and is_bull and bp >= 0.44 and cp >= 0.70 and l[i] <= e20[i] + 1.15 * a and (l[i] < l[i - 1] or c[i - 1] < o[i - 1]):
+                    propose(
+                        "EMA_BOUNCE", 1, "STOP", "SWING", "CHANNEL",
+                        explicit_stop_px=round(min(l[i], l[i - 1]) - 0.30 * a, digits),
+                        explicit_stop_basis="计划 · 回调信号低点外",
+                        explicit_stop_desc="回调低点止损",
+                        max_risk_atr=2.30,
+                    )
 
         # -----------------------------------------------------------------
         # 9. TR_EDGE_BLSHS STOP (Wide Intraday Trading Range Edge Rejection)
         # -----------------------------------------------------------------
-        if not setup and enable_stop and is_intra and tr_box is not None and tr_box["h"] >= 2.0 * a and reg[i] == 0 and (is_rth or feat["overlap8"][i] >= 0.40):
+        if enable_stop and is_intra and tr_box is not None and tr_box["h"] >= 2.0 * a and reg[i] == 0 and (is_rth or feat["overlap8"][i] >= 0.40):
             if h[i] >= tr_box["hi"] - 0.12 * a and c[i] < tr_box["hi"] and is_bear and bp >= 0.38 and cp <= 0.38 and (l[i] - tr_box["lo"]) >= 1.10 * rng:
-                setup, side, order_style, trade_style, focus_kind = "TR_EDGE_BLSHS", -1, "STOP", "SCALP", "RANGE"
-                explicit_stop_px = round(h[i] + 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 箱体假突破信号高点外"
-                explicit_stop_desc = "信号高点止损"
-                custom_target = tr_box["mid"]
-                custom_basis = "计划 · 震荡箱体中轴"
-                max_risk_atr = 2.30
+                propose(
+                    "TR_EDGE_BLSHS", -1, "STOP", "SCALP", "RANGE",
+                    explicit_stop_px=round(h[i] + 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 箱体假突破信号高点外",
+                    explicit_stop_desc="信号高点止损",
+                    custom_target=tr_box["mid"],
+                    custom_basis="计划 · 震荡箱体中轴",
+                    max_risk_atr=2.30,
+                )
             elif l[i] <= tr_box["lo"] + 0.12 * a and c[i] > tr_box["lo"] and is_bull and bp >= 0.38 and cp >= 0.62 and (tr_box["hi"] - h[i]) >= 1.10 * rng:
-                setup, side, order_style, trade_style, focus_kind = "TR_EDGE_BLSHS", 1, "STOP", "SCALP", "RANGE"
-                explicit_stop_px = round(l[i] - 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 箱体假跌破信号低点外"
-                explicit_stop_desc = "信号低点止损"
-                custom_target = tr_box["mid"]
-                custom_basis = "计划 · 震荡箱体中轴"
-                max_risk_atr = 2.30
+                propose(
+                    "TR_EDGE_BLSHS", 1, "STOP", "SCALP", "RANGE",
+                    explicit_stop_px=round(l[i] - 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 箱体假跌破信号低点外",
+                    explicit_stop_desc="信号低点止损",
+                    custom_target=tr_box["mid"],
+                    custom_basis="计划 · 震荡箱体中轴",
+                    max_risk_atr=2.30,
+                )
 
         # 9b. RTH Intraday Magnet PDH/PDL Failed-Breakout Rejection (strictly flat overlapping TR fade)
-        if not setup and enable_stop and is_rth and is_intra and mag is not None and reg[i] == 0 and abs(feat["ema_slope10"][i]) < 0.09 and feat["overlap8"][i] >= 0.42:
+        if enable_stop and is_rth and is_intra and mag is not None and reg[i] == 0 and abs(feat["ema_slope10"][i]) < 0.09 and feat["overlap8"][i] >= 0.42:
             if h[i] > mag["pdh"] and c[i] < mag["pdh"] and is_bear and bp >= 0.44 and cp <= 0.30:
-                setup, side, order_style, trade_style, focus_kind = "TR_EDGE_BLSHS", -1, "STOP", "SCALP", "RANGE"
-                explicit_stop_px = round(h[i] + 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 昨高假突破信号高点外"
-                explicit_stop_desc = "昨高假突破止损"
-                custom_target = mag["dayOpen"] + fr
-                custom_basis = "计划 · 今日开盘价磁力位"
-                max_risk_atr = 2.30
+                propose(
+                    "TR_EDGE_BLSHS", -1, "STOP", "SCALP", "RANGE",
+                    explicit_stop_px=round(h[i] + 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 昨高假突破信号高点外",
+                    explicit_stop_desc="昨高假突破止损",
+                    custom_target=mag["dayOpen"] + fr,
+                    custom_basis="计划 · 今日开盘价磁力位",
+                    max_risk_atr=2.30,
+                )
             elif l[i] < mag["pdl"] and c[i] > mag["pdl"] and is_bull and bp >= 0.44 and cp >= 0.70:
-                setup, side, order_style, trade_style, focus_kind = "TR_EDGE_BLSHS", 1, "STOP", "SCALP", "RANGE"
-                explicit_stop_px = round(l[i] - 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 昨低假跌破信号低点外"
-                explicit_stop_desc = "昨低假突破止损"
-                custom_target = mag["dayOpen"] - fr
-                custom_basis = "计划 · 今日开盘价磁力位"
-                max_risk_atr = 2.30
+                propose(
+                    "TR_EDGE_BLSHS", 1, "STOP", "SCALP", "RANGE",
+                    explicit_stop_px=round(l[i] - 0.25 * a, digits),
+                    explicit_stop_basis="计划 · 昨低假跌破信号低点外",
+                    explicit_stop_desc="昨低假突破止损",
+                    custom_target=mag["dayOpen"] - fr,
+                    custom_basis="计划 · 今日开盘价磁力位",
+                    max_risk_atr=2.30,
+                )
 
         # -----------------------------------------------------------------
         # 10. REAL-TIME MTR_REVERSAL + DB_DT_TEST + II_BREAKOUT STOP
         # -----------------------------------------------------------------
-        if not setup and enable_stop:
+        if enable_stop:
             dn_brk = feat["tl_brk_dn_at"][i]
             up_brk = feat["tl_brk_up_at"][i]
             if is_bull and up_brk is not None and 4 <= i - up_brk[0] <= 34 and reg[i] not in (-2, -3) and (is_swing_tf or is_rth or abs(e200_slp) >= 0.25) and ((not is_intra) or c[i] >= e20[i] - 0.10 * a):
                 brk_i, ext_lo = up_brk
                 if feat["below_ema12"][brk_i] >= 9 and max(h[brk_i : i + 1]) >= e20[brk_i] - 0.30 * a and ext_lo - 0.60 * a <= l[i] <= ext_lo + 1.30 * a and is_bull and bp >= 0.42 and cp >= 0.68:
-                    setup, side, order_style, trade_style, focus_kind = "MTR_REVERSAL", 1, "STOP", "SWING", "WEDGE"
-                    explicit_stop_px = round(min(l[max(0, i - 4) : i + 1]) - 0.25 * a, digits)
-                    explicit_stop_basis = "计划 · MTR 左低结构外"
-                    explicit_stop_desc = "MTR 结构低点止损"
+                    propose(
+                        "MTR_REVERSAL", 1, "STOP", "SWING", "WEDGE",
+                        explicit_stop_px=round(min(l[max(0, i - 4) : i + 1]) - 0.25 * a, digits),
+                        explicit_stop_basis="计划 · MTR 左低结构外",
+                        explicit_stop_desc="MTR 结构低点止损",
+                    )
             elif is_bear and dn_brk is not None and 4 <= i - dn_brk[0] <= 34 and reg[i] not in (2, 3) and (is_swing_tf or is_rth or abs(e200_slp) >= 0.25) and ((not is_intra) or c[i] <= e20[i] + 0.10 * a):
                 brk_i, ext_hi = dn_brk
                 if feat["above_ema12"][brk_i] >= 9 and min(l[brk_i : i + 1]) <= e20[brk_i] + 0.30 * a and ext_hi - 1.30 * a <= h[i] <= ext_hi + 0.60 * a and is_bear and bp >= 0.42 and cp <= 0.32:
-                    setup, side, order_style, trade_style, focus_kind = "MTR_REVERSAL", -1, "STOP", "SWING", "WEDGE"
-                    explicit_stop_px = round(max(h[max(0, i - 4) : i + 1]) + 0.25 * a, digits)
-                    explicit_stop_basis = "计划 · MTR 左高结构外"
-                    explicit_stop_desc = "MTR 结构高点止损"
+                    propose(
+                        "MTR_REVERSAL", -1, "STOP", "SWING", "WEDGE",
+                        explicit_stop_px=round(max(h[max(0, i - 4) : i + 1]) + 0.25 * a, digits),
+                        explicit_stop_basis="计划 · MTR 左高结构外",
+                        explicit_stop_desc="MTR 结构高点止损",
+                    )
 
-        if not setup and enable_stop and tf_min != 60:
-            db_i = None
-            dt_i = None
-            if is_bull and bp >= 0.44 and cp >= 0.70 and reg[i] in (0, 1, 2):
-                for q1_i, q1_px, _ in reversed(sw_lo[-3:]):
-                    if 6 <= i - q1_i <= 65 and -0.25 * a <= l[i] - q1_px <= 0.25 * a and c[i] >= q1_px:
-                        nk_i = max(range(q1_i + 1, i), key=lambda k: h[k])
-                        nk_px = h[nk_i]
-                        if (nk_px - max(q1_px, l[i])) >= 1.35 * a and min(l[q1_i + 1 : i]) >= min(q1_px, l[i]) - 0.15 * a:
-                            db_i = (q1_i, min(q1_px, l[i]), nk_i, nk_px)
-                            break
-            elif is_bear and bp >= 0.44 and cp <= 0.30 and reg[i] in (0, -1, -2):
-                for p1_i, p1_px, _ in reversed(sw_hi[-3:]):
-                    if 6 <= i - p1_i <= 65 and -0.25 * a <= h[i] - p1_px <= 0.25 * a and c[i] <= p1_px:
-                        nk_i = min(range(p1_i + 1, i), key=lambda k: l[k])
-                        nk_px = l[nk_i]
-                        if (min(p1_px, h[i]) - nk_px) >= 1.35 * a and max(h[p1_i + 1 : i]) <= max(p1_px, h[i]) + 0.15 * a:
-                            dt_i = (p1_i, max(p1_px, h[i]), nk_i, nk_px)
-                            break
-            if db_i:
-                setup, side, order_style, trade_style, focus_kind = "DB_DT_TEST", 1, "STOP", "SCALP", "RANGE" if reg[i] == 0 else "CHANNEL"
-                explicit_stop_px = round(min(l[max(0, i - 4) : i + 1]) - 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 双底测试极值外"
-                explicit_stop_desc = "双底结构止损"
-                db_dt_info = db_i
-                custom_target = db_i[3] - fr
-                custom_basis = "计划 · 双底颈线前抢"
-                max_risk_atr = 2.30
-            elif dt_i:
-                setup, side, order_style, trade_style, focus_kind = "DB_DT_TEST", -1, "STOP", "SCALP", "RANGE" if reg[i] == 0 else "CHANNEL"
-                explicit_stop_px = round(max(h[max(0, i - 4) : i + 1]) + 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 双顶测试极值外"
-                explicit_stop_desc = "双顶结构止损"
-                db_dt_info = dt_i
-                custom_target = dt_i[3] + fr
-                custom_basis = "计划 · 双顶颈线前抢"
-                max_risk_atr = 2.30
+            if tf_min != 60:
+                db_i = None
+                dt_i = None
+                if is_bull and bp >= 0.44 and cp >= 0.70 and reg[i] in (0, 1, 2):
+                    for q1_i, q1_px, _ in reversed(sw_lo[-3:]):
+                        if 6 <= i - q1_i <= 65 and -0.25 * a <= l[i] - q1_px <= 0.25 * a and c[i] >= q1_px:
+                            nk_i = max(range(q1_i + 1, i), key=lambda k: h[k])
+                            nk_px = h[nk_i]
+                            if (nk_px - max(q1_px, l[i])) >= 1.35 * a and min(l[q1_i + 1 : i]) >= min(q1_px, l[i]) - 0.15 * a:
+                                db_i = (q1_i, min(q1_px, l[i]), nk_i, nk_px)
+                                break
+                elif is_bear and bp >= 0.44 and cp <= 0.30 and reg[i] in (0, -1, -2):
+                    for p1_i, p1_px, _ in reversed(sw_hi[-3:]):
+                        if 6 <= i - p1_i <= 65 and -0.25 * a <= h[i] - p1_px <= 0.25 * a and c[i] <= p1_px:
+                            nk_i = min(range(p1_i + 1, i), key=lambda k: l[k])
+                            nk_px = l[nk_i]
+                            if (min(p1_px, h[i]) - nk_px) >= 1.35 * a and max(h[p1_i + 1 : i]) <= max(p1_px, h[i]) + 0.15 * a:
+                                dt_i = (p1_i, max(p1_px, h[i]), nk_i, nk_px)
+                                break
+                if db_i:
+                    propose(
+                        "DB_DT_TEST", 1, "STOP", "SCALP", "RANGE" if reg[i] == 0 else "CHANNEL",
+                        explicit_stop_px=round(min(l[max(0, i - 4) : i + 1]) - 0.25 * a, digits),
+                        explicit_stop_basis="计划 · 双底测试极值外",
+                        explicit_stop_desc="双底结构止损",
+                        db_dt_info=db_i,
+                        custom_target=db_i[3] - fr,
+                        custom_basis="计划 · 双底颈线前抢",
+                        max_risk_atr=2.30,
+                    )
+                elif dt_i:
+                    propose(
+                        "DB_DT_TEST", -1, "STOP", "SCALP", "RANGE" if reg[i] == 0 else "CHANNEL",
+                        explicit_stop_px=round(max(h[max(0, i - 4) : i + 1]) + 0.25 * a, digits),
+                        explicit_stop_basis="计划 · 双顶测试极值外",
+                        explicit_stop_desc="双顶结构止损",
+                        db_dt_info=dt_i,
+                        custom_target=dt_i[3] + fr,
+                        custom_basis="计划 · 双顶颈线前抢",
+                        max_risk_atr=2.30,
+                    )
 
-        if not setup and enable_stop and add_ii_bo and h[i] <= h[i - 1] + 0.03 * a and l[i] >= l[i - 1] - 0.03 * a and h[i - 1] <= h[i - 2] + 0.05 * a and l[i - 1] >= l[i - 2] - 0.05 * a:
-            if ai[i] == 1 and reg[i] >= 1 and feat["above_ema12"][i] >= 5 and feat["ema_slope10"][i] > 0.12:
-                setup, side, order_style, trade_style, focus_kind = "II_BREAKOUT", 1, "STOP", "SWING", "CHANNEL"
-                explicit_stop_px = round(min(l[i], l[i - 1]) - 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 双孕线低点外"
-                explicit_stop_desc = "双孕线低点止损"
-                max_risk_atr = 2.10
-            elif ai[i] == -1 and reg[i] <= -1 and feat["below_ema12"][i] >= 5 and feat["ema_slope10"][i] < -0.12 and (is_intra or c[i] < e200[i]):
-                setup, side, order_style, trade_style, focus_kind = "II_BREAKOUT", -1, "STOP", "SWING", "CHANNEL"
-                explicit_stop_px = round(max(h[i], h[i - 1]) + 0.25 * a, digits)
-                explicit_stop_basis = "计划 · 双孕线高点外"
-                explicit_stop_desc = "双孕线高点止损"
-                max_risk_atr = 2.10
+            if add_ii_bo and h[i] <= h[i - 1] + 0.03 * a and l[i] >= l[i - 1] - 0.03 * a and h[i - 1] <= h[i - 2] + 0.05 * a and l[i - 1] >= l[i - 2] - 0.05 * a:
+                if ai[i] == 1 and reg[i] >= 1 and feat["above_ema12"][i] >= 5 and feat["ema_slope10"][i] > 0.12:
+                    propose(
+                        "II_BREAKOUT", 1, "STOP", "SWING", "CHANNEL",
+                        explicit_stop_px=round(min(l[i], l[i - 1]) - 0.25 * a, digits),
+                        explicit_stop_basis="计划 · 双孕线低点外",
+                        explicit_stop_desc="双孕线低点止损",
+                        max_risk_atr=2.10,
+                    )
+                elif ai[i] == -1 and reg[i] <= -1 and feat["below_ema12"][i] >= 5 and feat["ema_slope10"][i] < -0.12 and (is_intra or c[i] < e200[i]):
+                    propose(
+                        "II_BREAKOUT", -1, "STOP", "SWING", "CHANNEL",
+                        explicit_stop_px=round(max(h[i], h[i - 1]) + 0.25 * a, digits),
+                        explicit_stop_basis="计划 · 双孕线高点外",
+                        explicit_stop_desc="双孕线高点止损",
+                        max_risk_atr=2.10,
+                    )
 
-        # Capture educational weak doji skip near EMA20 when no setup formed
-        if not setup:
-            if bp < 0.25:
+        # Record concise causal per-bar alternatives/rejections for cinema observation
+        winner = valid_candidates[0] if (can_eval_new and valid_candidates) else None
+        should_store_bar_plan = (
+            (winner is not None and (len(valid_candidates) >= 2 or len(rejected_items) >= 1))
+            or (can_eval_new and winner is None and len(rejected_items) >= 1)
+            or (not can_eval_new and len(valid_candidates) >= 1)
+        )
+        if should_store_bar_plan:
+            plan_items: list[dict[str, Any]] = []
+            for idx_c, cand in enumerate(valid_candidates[:3]):
+                c_setup = cand["setup"]
+                c_side = cand["side"]
+                c_label = (
+                    "双底二次测试" if c_setup == "DB_DT_TEST" and c_side > 0
+                    else "双顶二次测试" if c_setup == "DB_DT_TEST" and c_side < 0
+                    else SETUP_LABELS[c_setup]
+                )
+                rr_val = round(abs((cand["targetPx"] - cand["plannedEntry"]) / max(step_u, cand["risk"])), 2)
+                plan_items.append({
+                    "label": c_label,
+                    "side": c_side,
+                    "style": cand["orderStyle"],
+                    "horizon": cand["tradeStyle"],
+                    "entry": cand["plannedEntry"],
+                    "stop": cand["stopPx"],
+                    "target": cand["targetPx"],
+                    "rr": rr_val,
+                    "status": "SELECTED" if (winner is not None and idx_c == 0) else "ALT",
+                })
+            bar_plans[str(i)] = {
+                "blocked": not can_eval_new,
+                "items": plan_items,
+                "rejected": [
+                    {
+                        "label": r["label"],
+                        "side": r["side"],
+                        "reason": r["reason"],
+                        "detail": r["detail"],
+                    }
+                    for r in rejected_items[:3]
+                ],
+            }
+
+        if not can_eval_new:
+            continue
+
+        if winner is None:
+            if rejected_items:
+                top_rej = rejected_items[0]
+                add_causal_skip(i, top_rej["side"], top_rej["setup"], top_rej["price"], top_rej["reason"], top_rej["detail"])
+            elif mid_box_skip:
+                add_causal_skip(i, 1 if is_bull else -1, "TR_EDGE_BLSHS", c[i], "箱体中段按住手", "处于震荡箱体中间三分之一位置，没有盈亏比优势")
+            elif bp < 0.25:
                 if reg[i] in (1, 2, 3) and ai[i] == 1 and abs(l[i] - e20[i]) <= 0.55 * a:
                     add_causal_skip(i, 1, "EMA_BOUNCE", c[i], "弱信号十字星按住手", "回踩均线处仅收出弱小十字星，实体不足，暂不进场")
                 elif reg[i] in (-1, -2, -3) and ai[i] == -1 and abs(h[i] - e20[i]) <= 0.55 * a:
                     add_causal_skip(i, -1, "EMA_BOUNCE", c[i], "弱信号十字星按住手", "反抽均线处仅收出弱小十字星，空头表态不够扎实")
             continue
 
-        # -----------------------------------------------------------------
-        # RESOLVE CAUSAL ENTRY, STOP & TARGET (strictly as of bar i!)
-        # -----------------------------------------------------------------
-        trig_px = 0.0
-        if order_style == "STOP":
-            trig_px = grid((h[i] if side > 0 else l[i]) + side * max(tick, 0.02 * a), side)
-            planned_entry = trig_px
-        elif order_style == "LIMIT":
-            planned_entry = grid(planned_entry, -side)
-        elif order_style == "DIRECT_CLOSE":
-            planned_entry = round(c[i], digits)
-
-        stop_px = 0.0
-        stop_basis = ""
-        stop_reason = ""
-        stop_short_desc = ""
-
-        if explicit_stop_px is not None:
-            stop_px = grid(explicit_stop_px, -side)
-            stop_basis = explicit_stop_basis or "计划 · 结构极值外止损"
-            stop_short_desc = explicit_stop_desc or "结构极值止损"
-            stop_reason = f"止损设在关键结构外侧的 {fmt_px(stop_px, digits)}。若入场逻辑提前失效，按离场规则处理。"
-            if order_style == "STOP":
-                r_chk = (planned_entry - stop_px) * side
-                if not (min_risk_atr * a <= r_chk <= max_risk_atr * a):
-                    continue
-        elif order_style == "LIMIT":
-            sw_start = max(0, i - 8)
-            bo_start = max(0, i - 4)
-            if side > 0:
-                sw_idx = min(range(sw_start, i + 1), key=lambda k: l[k])
-                sw_stop = round(l[sw_idx] - tick_buf, digits)
-                bo4_stop = round(min(l[bo_start : i + 1]) - 0.25 * a, digits)
-                if lim_stop_mode == "SWING" and 0.65 * a <= planned_entry - sw_stop <= 2.40 * a:
-                    stop_px = sw_stop
-                    stop_basis = "计划 · 左侧结构低点外"
-                    stop_short_desc = "结构低点止损"
-                elif lim_stop_mode == "BO_ORIGIN" and 0.60 * a <= planned_entry - bo4_stop <= 2.25 * a:
-                    stop_px = bo4_stop
-                    stop_basis = "计划 · 脉冲起点低点外"
-                    stop_short_desc = "脉冲起点止损"
-                elif bo_origin_stop is not None and 0.55 * a <= planned_entry - bo_origin_stop <= 3.60 * a:
-                    stop_px = round(bo_origin_stop, digits)
-                    stop_basis = "计划 · 突破结构止损"
-                    stop_short_desc = "突破结构止损"
-                else:
-                    stop_px = round(planned_entry - pb_stop_atr * a, digits)
-                    stop_basis = "计划 · 限价结构止损"
-                    stop_short_desc = "结构止损"
-            else:
-                sw_idx = max(range(sw_start, i + 1), key=lambda k: h[k])
-                sw_stop = round(h[sw_idx] + tick_buf, digits)
-                bo4_stop = round(max(h[bo_start : i + 1]) + 0.25 * a, digits)
-                if lim_stop_mode == "SWING" and 0.65 * a <= sw_stop - planned_entry <= 2.40 * a:
-                    stop_px = sw_stop
-                    stop_basis = "计划 · 左侧结构高点外"
-                    stop_short_desc = "结构高点止损"
-                elif lim_stop_mode == "BO_ORIGIN" and 0.60 * a <= bo4_stop - planned_entry <= 2.25 * a:
-                    stop_px = bo4_stop
-                    stop_basis = "计划 · 脉冲起点高点外"
-                    stop_short_desc = "脉冲起点止损"
-                elif bo_origin_stop is not None and 0.55 * a <= bo_origin_stop - planned_entry <= 3.60 * a:
-                    stop_px = round(bo_origin_stop, digits)
-                    stop_basis = "计划 · 突破结构止损"
-                    stop_short_desc = "突破结构止损"
-                else:
-                    stop_px = round(planned_entry + pb_stop_atr * a, digits)
-                    stop_basis = "计划 · 限价结构止损"
-                    stop_short_desc = "结构止损"
-            stop_px = grid(stop_px, -side)
-            stop_reason = f"限价单成交后，止损设在 {fmt_px(stop_px, digits)}。"
-
-        planned_risk = round((planned_entry - stop_px) * side, digits)
-        if planned_risk < max(step_u, 0.45 * a):
-            continue
-
-        tgt_res = resolve_target_and_mm(
-            i, i, side, planned_entry, planned_risk, a, setup, trade_style,
-            custom_target, custom_basis, db_dt_info,
-        )
-        if tgt_res is None:
-            add_causal_skip(i, side, setup, planned_entry, "盈亏比不足放弃", "到目标价的盈亏比不足，或途中已有日内" + ("阻力位" if side > 0 else "支撑位"))
-            continue
-
-        target_px, target_basis, target_reason, used_mm, tp1_px, tp1_basis = tgt_res
-        if tp1_px is not None:
-            target_reason = f"{target_reason[:-1]}；结构空间充裕，先在 {fmt_px(tp1_px, digits)}（{tp1_basis}）平半仓，余仓止损移至保本位，第二目标 {fmt_px(target_px, digits)}。"
-
-        f_start = max(0, i - (20 if focus_kind == "RANGE" else 16))
-        focus_range = {
-            "startIdx": f_start,
-            "endIdx": i,
-            "highPx": round(max(h[f_start : i + 1]), digits),
-            "lowPx": round(min(l[f_start : i + 1]), digits),
-            "kind": focus_kind,
-            "label": {
-                "TREND": "左侧推进参考段",
-                "CHANNEL": "左侧通道参考段",
-                "RANGE": "左侧震荡箱体",
-                "WEDGE": "左侧楔形/反转段",
-            }[focus_kind],
-            "criteria": compute_focus_criteria(b, f_start, i, focus_kind, side, gap_anchor["price"] if gap_anchor else None),
-        }
-
-        val_bars = custom_valid_bars if custom_valid_bars is not None else (lim_exp if order_style == "LIMIT" else 1)
-        order_obj = {
-            "market": market_id,
-            "signalIdx": i,
-            "setup": setup,
-            "tradeStyle": trade_style,
-            "side": side,
-            "orderStyle": order_style,
-            "plannedEntry": planned_entry,
-            "trigPx": trig_px,
-            "stopPx": stop_px,
-            "targetPx": target_px,
-            "risk": planned_risk,
-            "tp1Px": tp1_px,
-            "tp1Basis": tp1_basis,
-            "mmGuide": used_mm,
-            "gapAnchor": gap_anchor,
-            "focusRange": focus_range,
-            "stopBasis": stop_basis,
-            "stopReason": stop_reason,
-            "stopShortDesc": stop_short_desc,
-            "targetBasis": target_basis,
-            "targetReason": target_reason,
-            "limitLevelDesc": lim_desc,
-            "validUntil": i + val_bars,
-            "originFloor": origin_floor,
-            "originCeil": origin_ceil,
-        }
+        order_obj = winner
+        setup = order_obj["setup"]
+        side = order_obj["side"]
+        order_style = order_obj["orderStyle"]
+        trade_style = order_obj["tradeStyle"]
+        planned_entry = order_obj["plannedEntry"]
+        stop_px = order_obj["stopPx"]
+        target_px = order_obj["targetPx"]
+        val_bars = order_obj["validUntil"] - i
+        lim_desc = order_obj["limitLevelDesc"]
+        gap_anchor = order_obj["gapAnchor"]
 
         # Capture the observable plan before resolving any subsequent candle.
         if order_style != "DIRECT_CLOSE":
@@ -2608,6 +2939,7 @@ def generate_master_ledger(
             "addOnCount": 0,
         },
         "plans": plans,
+        "barPlans": bar_plans,
         "trades": trades_out,
         "skipped": skipped_out,
         "focusZones": focus_zones,

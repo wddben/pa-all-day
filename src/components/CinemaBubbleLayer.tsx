@@ -30,6 +30,7 @@ interface CinemaBubbleLayerProps {
   isPlaying: boolean;
   bundleId: string;
   bars: PAColumnarBars;
+  confirmedThrough: number;
   latestBubble: AnchoredBubbleSignal | null;
   viewport: ChartViewport | null;
   obstacles?: { x: number; y: number; w: number; h: number }[];
@@ -58,6 +59,7 @@ export function CinemaBubbleLayer({
   isPlaying,
   bundleId,
   bars,
+  confirmedThrough,
   latestBubble,
   viewport,
   obstacles = [],
@@ -205,7 +207,7 @@ export function CinemaBubbleLayer({
   };
 
   for (const item of bubbles) {
-    if (item.barIdx < viewport.startIdx || item.barIdx > viewport.endIdx) continue;
+    if (item.barIdx > confirmedThrough || item.barIdx < viewport.startIdx || item.barIdx > viewport.endIdx) continue;
     const displayText = compactBubbleText(item.text, 52);
     const displayWatch = item.watchNext ? compactBubbleText(item.watchNext, 44) : undefined;
     const ax = viewport.indexToX(item.barIdx);

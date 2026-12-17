@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 
 const compiled = await build({
   stdin: {
-    contents: ['engine/forwardPractice', 'engine/progressStore', 'engine/replayController', 'types/schema', 'content/paNarratives', 'content/paMasterclassNotes', 'engine/quizEngine', 'engine/contrastPractice', 'engine/orderFlowGame', 'engine/multiTimeframe']
+    contents: ['engine/forwardPractice', 'engine/progressStore', 'engine/replayController', 'engine/barReadingEngine', 'engine/shadowReviewEngine', 'types/schema', 'content/paNarratives', 'content/paMasterclassNotes', 'engine/quizEngine', 'engine/contrastPractice', 'engine/orderFlowGame', 'engine/multiTimeframe']
       .map(file => 'export * from "./src/' + file + '.ts";').join('\n'),
     resolveDir: process.cwd(), loader: 'ts',
   },
@@ -54,7 +54,8 @@ for (const { id } of api.MARKET_CATALOG) {
   const saved = api.recordReading(first, record);
   assert.equal(api.recordReading(saved, record), saved);
   assert.equal(api.calibration(saved.forwardReadings)[2].count, 1);
-  assert.ok(api.availableAnchors(data, [record]).every(j => j < i - api.HISTORY + 1 - api.HORIZON || j >= i + api.HORIZON));
+  assert.ok(api.availableAnchors(data, [record]).every(j => j < i - api.HISTORY + 1 - api.HORIZON || j >= i + api.HISTORY + api.HORIZON));
+  assert.equal(api.hasPriorWindow(data, i, [record]), true);
   const ofAnatomy = api.analyzeMarketOrderFlow(data, i);
   const mutatedForOf = structuredClone(data);
   for (const key of ['o','h','l','c','ema20','ema200','atr','hCount','lCount','regime','alwaysIn']) {
@@ -150,7 +151,7 @@ for (const { id } of api.MARKET_CATALOG) {
     const open = before.visibleTrades.find(x => x.id === t.id);
     if (t.entryIdx === t.exitIdx) assert.equal(open, undefined);
     else {
-      for (const k of ['outcome','exitIdx','rMult','exitPx','reviewNote','exitBasis','targetReacted']) assert.ok(!(k in open));
+      for (const k of ['outcome','exitIdx','rMult','exitPx','reviewNote','exitBasis','targetReacted','ambiguous']) assert.ok(!(k in open));
       const entry = snap(t.entryIdx).masterState.visibleTrades.find(x => x.id === t.id);
       for (const k of ['addOnEvent','scaleOutEvent','midHoldEvent','trailEvent']) {
         if (entry[k]) assert.ok(entry[k].idx <= t.entryIdx);
@@ -287,7 +288,7 @@ console.log('Order-flow blind game causality, reveal reactions and 80 contrast p
         .filter(t => t.entryIdx <= cut)
         .map(t => {
           if (t.exitIdx > cut) {
-            const { exitIdx, outcome, rMult, exitPx, exitBasis, reviewNote, targetReacted, ...rest } = t;
+            const { exitIdx, outcome, rMult, exitPx, exitBasis, reviewNote, targetReacted, ambiguous, ...rest } = t;
             return rest;
           }
           return t;
@@ -534,4 +535,142 @@ console.log('Order-flow blind game causality, reveal reactions and 80 contrast p
     assert.equal(medal.check(v4ActiveProgress).unlocked, true, `Medal ${medal.id} (${medal.title}) must be unlockable in V4`);
   }
   console.log(`Deep-link matrix (${coreTargetHits}/390), runner ledger (${overlapChecked} overlaps), backup sanitizer, and 12/12 V4 medals passed.`);
+}
+
+// Verify Phase 2 Passive Observation Engines:
+// 1) Causal 3-line barReadingEngine prefix invariance
+// 2) Dual-path shadowReviewEngine prefix invariance & zero premature leak
+// 3) Concise master.barPlans schema integrity across all 10 classic markets
+{
+  const cloneAndMutateFuture = (src, cut) => {
+    const cl = structuredClone(src);
+    for (const key of ['o', 'h', 'l', 'c', 'ema20', 'ema200', 'atr', 'hCount', 'lCount', 'regime', 'alwaysIn']) {
+      cl.bars[key].fill(-999, cut + 1);
+    }
+    cl.bars.t.fill(1e12, cut + 1);
+    cl.events = cl.events.filter(e => e.confirmIdx <= cut);
+    if (cl.master) {
+      cl.master.trades = cl.master.trades
+        .filter(t => t.entryIdx <= cut)
+        .map(t => {
+          if (t.exitIdx > cut) {
+            const { exitIdx, outcome, rMult, exitPx, exitBasis, reviewNote, targetReacted, ambiguous, ...rest } = t;
+            return rest;
+          }
+          return t;
+        });
+    }
+    return cl;
+  };
+
+  let barPlanBars = 0;
+  let barPlanRejections = 0;
+  let totalShadowReviews = 0;
+  let readingPrefixChecks = 0;
+  let shadowPrefixChecks = 0;
+
+  for (const { id } of api.MARKET_CATALOG) {
+    const data = json('markets/' + id);
+    const total = data.meta.totalBars;
+    const warm = data.meta.warmupEndIdx;
+
+    // 1. barPlans schema & bounds checks
+    const bp = data.master?.barPlans;
+    assert.ok(bp && typeof bp === 'object', `${id} expected master.barPlans`);
+    const bpKeys = Object.keys(bp);
+    assert.ok(bpKeys.length > 0, `${id} expected non-empty master.barPlans`);
+    barPlanBars += bpKeys.length;
+    for (const k of bpKeys) {
+      const idx = Number(k);
+      assert.ok(Number.isInteger(idx) && idx >= 0 && idx < total, `${id} invalid barPlans key ${k}`);
+      const entry = bp[k];
+      assert.equal(typeof entry.blocked, 'boolean');
+      assert.ok(Array.isArray(entry.items) && entry.items.length <= 3);
+      assert.ok(Array.isArray(entry.rejected) && entry.rejected.length <= 3);
+      for (const opt of entry.items) {
+        assert.ok(opt.label && (opt.side === 1 || opt.side === -1));
+        assert.ok(['STOP', 'LIMIT', 'DIRECT_CLOSE'].includes(opt.style));
+        assert.ok(['SCALP', 'SWING'].includes(opt.horizon));
+        assert.ok(['SELECTED', 'ALT'].includes(opt.status));
+        assert.ok(opt.rr > 0);
+      }
+      for (const rej of entry.rejected) {
+        assert.ok(rej.label && rej.reason && rej.detail);
+        barPlanRejections++;
+      }
+    }
+
+    // 2. barReadingEngine strict prefix invariance
+    const sampleCuts = [
+      Math.min(total - 5, warm + 20),
+      Math.min(total - 5, Math.floor((warm + total) / 2)),
+      Math.max(warm, total - 15),
+    ];
+    for (const cut of sampleCuts) {
+      const mut = cloneAndMutateFuture(data, cut);
+      assert.deepEqual(
+        api.computeCausalBarReadings(data, cut),
+        api.computeCausalBarReadings(mut, cut),
+        `${id} computeCausalBarReadings leaked future at ${cut}`,
+      );
+      const liveOrig = api.getLiveBarReadingView(data, cut);
+      const liveMut = api.getLiveBarReadingView(mut, cut);
+      assert.deepEqual(liveOrig, liveMut, `${id} getLiveBarReadingView leaked future at ${cut}`);
+      assert.ok(liveOrig.verifyText.length > 0 && liveOrig.expectText.length > 0 && liveOrig.invalidText.length > 0);
+      assert.ok(liveOrig.tape.length >= 1 && liveOrig.tape.length <= 12);
+      readingPrefixChecks++;
+    }
+
+    // 3. shadowReviewEngine zero-leak & prefix invariance
+    const shadowMap = api.buildShadowExitComparisons(data);
+    let checkedForMarket = 0;
+    for (const [settledIdx, list] of shadowMap.entries()) {
+      for (const rev of list) {
+        totalShadowReviews++;
+        assert.equal(rev.settledIdx, settledIdx);
+        assert.equal(rev.settledIdx, Math.max(rev.managedExitIdx, rev.fixedExitIdx));
+        assert.ok(Math.abs(rev.deltaR) >= 0.05);
+        assert.ok(rev.summary.length > 0);
+        // Must NEVER be visible even 1 bar before settledIdx
+        if (settledIdx > 0) {
+          const beforeList = api.getVisibleShadowReviews(data, settledIdx - 1, 6);
+          assert.ok(
+            !beforeList.some(x => x.tradeId === rev.tradeId),
+            `${id} shadow review for trade #${rev.tradeId} leaked at ${settledIdx - 1} before settledIdx=${settledIdx}`,
+          );
+        }
+        // Must be visible at settledIdx
+        const atList = api.getVisibleShadowReviews(data, settledIdx, 6);
+        assert.ok(
+          atList.some(x => x.tradeId === rev.tradeId),
+          `${id} shadow review for trade #${rev.tradeId} missing at settledIdx=${settledIdx}`,
+        );
+        // Prefix invariance check on first 3 comparisons per market
+        if (checkedForMarket < 3) {
+          const mutAt = cloneAndMutateFuture(data, settledIdx);
+          assert.deepEqual(
+            api.getVisibleShadowReviews(data, settledIdx, 6),
+            api.getVisibleShadowReviews(mutAt, settledIdx, 6),
+            `${id} shadow review prefix invariance failed at ${settledIdx}`,
+          );
+          if (settledIdx > 0) {
+            const mutBefore = cloneAndMutateFuture(data, settledIdx - 1);
+            assert.deepEqual(
+              api.getVisibleShadowReviews(data, settledIdx - 1, 6),
+              api.getVisibleShadowReviews(mutBefore, settledIdx - 1, 6),
+              `${id} shadow review pre-settle prefix invariance failed at ${settledIdx - 1}`,
+            );
+          }
+          checkedForMarket++;
+          shadowPrefixChecks++;
+        }
+      }
+    }
+  }
+
+  assert.ok(totalShadowReviews >= 100, `Expected >= 100 shadow exit comparisons across 10 markets, got ${totalShadowReviews}`);
+  assert.ok(barPlanRejections >= 100, `Expected >= 100 structural rejections recorded in barPlans, got ${barPlanRejections}`);
+  console.log(
+    `Causal passive observation passed (${readingPrefixChecks} reading prefix checks, ${totalShadowReviews} shadow reviews / ${shadowPrefixChecks} prefix checks, ${barPlanBars} barPlan bars / ${barPlanRejections} rejections).`,
+  );
 }

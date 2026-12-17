@@ -1,5 +1,5 @@
 import { Award, X } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   ActiveReflexPrompt,
   BookmarkItem,
@@ -85,15 +85,42 @@ import { MicroQuizBar } from './components/MicroQuizBar';
 import { MentorPanel } from './components/MentorPanel';
 import { MasteryDrawer } from './components/MasteryDrawer';
 import { ProfileModal } from './components/ProfileModal';
-import { MicroTheaterView } from './components/MicroTheaterView';
-import { FlashcardDojoView, type DojoMode } from './components/FlashcardDojoView';
-import { VaultLibraryView } from './components/VaultLibraryView';
-import { DojoHubView, type DojoSubTab } from './components/DojoHubView';
+import type { DojoMode } from './components/FlashcardDojoView';
+import type { DojoSubTab } from './components/DojoHubView';
 import { CommandPalette } from './components/CommandPalette';
 import { HistoricalNewsBanner } from './components/HistoricalNewsBanner';
 
+const MicroTheaterView = lazy(() =>
+  import('./components/MicroTheaterView').then((m) => ({ default: m.MicroTheaterView })),
+);
+const FlashcardDojoView = lazy(() =>
+  import('./components/FlashcardDojoView').then((m) => ({ default: m.FlashcardDojoView })),
+);
+const VaultLibraryView = lazy(() =>
+  import('./components/VaultLibraryView').then((m) => ({ default: m.VaultLibraryView })),
+);
+const DojoHubView = lazy(() =>
+  import('./components/DojoHubView').then((m) => ({ default: m.DojoHubView })),
+);
+
 export default function App() {
-  const [progress, setProgress] = useState<UserProgressState>(() => loadProgress());
+  const [storedProgress, setProgress] = useState<UserProgressState>(() => loadProgress());
+  const [autoWatch, setAutoWatch] = useState<boolean>(false);
+  const progress = useMemo<UserProgressState>(
+    () =>
+      autoWatch
+        ? {
+            ...storedProgress,
+            preferences: {
+              ...storedProgress.preferences,
+              quizEnabled: false,
+              blindMode: false,
+              focusChart: false,
+            },
+          }
+        : storedProgress,
+    [storedProgress, autoWatch],
+  );
   const [activeView, setActiveView] = useState<StudioView>(() => {
     const init = loadProgress();
     const isFreshLearner =
@@ -157,8 +184,8 @@ export default function App() {
   const [activeQuiz, setActiveQuiz] = useState<ActiveReflexPrompt | null>(null);
   const [quizAnswered, setQuizAnswered] = useState<boolean>(false);
 
-  const progressRef = useRef(progress);
-  progressRef.current = progress;
+  const progressRef = useRef(storedProgress);
+  progressRef.current = storedProgress;
   const lastActivityRef = useRef<number>(Date.now());
   const pendingJumpRef = useRef<{ bundleId: MarketBundleId; barIdx: number; autoPlay: boolean } | null>(null);
   const handledQuizKeysRef = useRef<Set<string>>(new Set());
@@ -230,15 +257,17 @@ export default function App() {
     return () => window.removeEventListener('keydown', onGlobalKey);
   }, [masteryOpen, profileOpen, paletteOpen, newsArchiveOpen, celebrationRealm]);
 
-  // Debounced persistence
+  const [saveFailed, setSaveFailed] = useState<boolean>(false);
+
+  // Debounced persistence (persists storedProgress only, never temporary Auto-Watch overrides)
   useEffect(() => {
     if (!isPlaying) {
-      saveProgress(progress);
+      setSaveFailed(!saveProgress(storedProgress));
       return;
     }
-    const id = window.setTimeout(() => saveProgress(progressRef.current), 1200);
+    const id = window.setTimeout(() => setSaveFailed(!saveProgress(progressRef.current)), 1200);
     return () => window.clearTimeout(id);
-  }, [progress, isPlaying]);
+  }, [storedProgress, isPlaying]);
 
   useEffect(() => {
     const flush = () => saveProgress(progressRef.current);
@@ -295,6 +324,7 @@ export default function App() {
     }
     if (activeView !== 'CINEMA') {
       setIsPlaying(false);
+      setAutoWatch(false);
     }
   }, [activeView, blindDrills.length]);
 
@@ -356,8 +386,9 @@ export default function App() {
     };
   }, [bundleId]);
 
-  // Check Six-Realm promotion milestones
+  // Check Six-Realm promotion milestones (defer celebration modal while Auto-Watch is running)
   useEffect(() => {
+    if (autoWatch) return;
     const earned = computeEarnedRealm(progress);
     const key = `realm_${earned}`;
     if (earned > progress.unlockedRealm && !progress.seenCelebrations.includes(key)) {
@@ -367,6 +398,7 @@ export default function App() {
       setProgress((prev) => setRealmUnlocked(prev, earned, key));
     }
   }, [
+    autoWatch,
     progress.totalWatchSec,
     progress.totalBarsWatched,
     progress.totalEventsStudied,
@@ -635,7 +667,7 @@ export default function App() {
         text: at.liveThought,
         watchNext:
           at.stage === 'OPEN' && at.scaledOut && tr.scaleOutEvent && snap.cursorIdx === tr.scaleOutEvent.idx
-            ? `已平 ${tr.scaleOutEvent.pct}% 锁 +${tr.scaleOutEvent.lockedR.toFixed(2)}R · 保本止损 ${tr.scaleOutEvent.newStopPx.toFixed(dg)} → 目标 ${tr.targetPx.toFixed(dg)}`
+            ? `已平 ${tr.scaleOutEvent.pct}% 锁 +${tr.scaleOutEvent.lockedR.toFixed(2)}R · 保护价 ${tr.scaleOutEvent.newStopPx.toFixed(dg)} → 目标 ${tr.targetPx.toFixed(dg)}`
             : at.stage === 'OPEN' && at.addedOn && tr.addOnEvent && snap.cursorIdx === tr.addOnEvent.idx
             ? `在 ${tr.addOnEvent.price.toFixed(dg)} 顺势加仓半仓，两笔止损统一调整至 ${tr.addOnEvent.newStopPx.toFixed(dg)}，跳空仍可能扩大损失。`
             : at.stage === 'OPEN'
@@ -649,6 +681,23 @@ export default function App() {
             : `本笔模拟结果 ${at.trade.rMult >= 0 ? '+' : ''}${at.trade.rMult.toFixed(2)}R · 已平仓。`,
         tone,
         ttlMs: 13000,
+      };
+    }
+
+    const pp = ms.pendingPlan;
+    if (pp && snap.barSettled && snap.cursorIdx === pp.signalIdx) {
+      const dg = bundle.meta.digits;
+      return {
+        key: `mpbub_${bundle.meta.id}_${pp.signalIdx}_${pp.setup}`,
+        bundleId: bundle.meta.id,
+        barIdx: pp.signalIdx,
+        price: pp.side > 0 ? bundle.bars.l[pp.signalIdx] : bundle.bars.h[pp.signalIdx],
+        anchor: pp.side > 0 ? 'below' : 'above',
+        badge: `待触发挂单 · ${pp.setupLabel}`,
+        text: pp.stalkNote || `在 ${pp.plannedEntry.toFixed(dg)} 预挂${pp.orderStyle === 'STOP' ? '突破' : '限价'}单，静待触发。`,
+        watchNext: `${pp.orderStyle === 'STOP' ? '触发' : '限价'} ${pp.plannedEntry.toFixed(dg)} · 止损 ${pp.stopPx.toFixed(dg)} · 目标 ${pp.targetPx.toFixed(dg)}`,
+        tone: pp.side > 0 ? 'bull' : 'bear',
+        ttlMs: 11000,
       };
     }
 
@@ -689,11 +738,32 @@ export default function App() {
   }, [bundle, snap, quizMaskActive, activeQuiz, progress.preferences.blindMode]);
 
   const updatePrefs = useCallback((patch: Partial<UserPreferences>) => {
+    if (patch.blindMode === true || patch.quizEnabled === true || patch.focusChart === true) {
+      setAutoWatch(false);
+    }
     setProgress((p) => ({
       ...p,
       preferences: { ...p.preferences, ...patch },
     }));
   }, []);
+
+  const handleToggleAutoWatch = useCallback(() => {
+    setActiveQuiz(null);
+    setQuizAnswered(false);
+    setSketchTool('none');
+    if (!autoWatch) {
+      if (bundle && cursorIdx >= bundle.meta.totalBars - 2) {
+        const restartIdx = bundle.meta.warmupEndIdx;
+        setCursorIdx(restartIdx);
+        setSettledCursorKey(`${bundle.meta.id}_${restartIdx}`);
+      }
+      setAutoWatch(true);
+      setIsPlaying(true);
+    } else {
+      setAutoWatch(false);
+      setIsPlaying(false);
+    }
+  }, [autoWatch, bundle, cursorIdx]);
 
   const handleTogglePlay = useCallback(() => {
     if (activeQuiz && !quizAnswered) return;
@@ -824,6 +894,9 @@ export default function App() {
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         handleStep(-1);
+      } else if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        handleToggleAutoWatch();
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         handleRandomBlindBox();
@@ -862,6 +935,7 @@ export default function App() {
     paletteOpen,
     activeQuiz,
     handleTogglePlay,
+    handleToggleAutoWatch,
     handleStep,
     handleRandomBlindBox,
     handleJumpToBar,
@@ -947,6 +1021,40 @@ export default function App() {
 
   return (
     <div className="workspace-shell">
+      {saveFailed && (
+        <div
+          className="type-meta"
+          role="alert"
+          style={{
+            padding: '8px 16px',
+            color: 'var(--bear)',
+            backgroundColor: 'var(--bg-elevated)',
+            borderBottom: '1px solid var(--border-hairline)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+          }}
+        >
+          <span>浏览器本地存储未能写入进度（可能是隐私模式或空间已满），关闭页面前请在右上角设置中导出 JSON 备份。</span>
+          <button
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            className="ui-interactive type-meta"
+            style={{
+              padding: '3px 9px',
+              borderRadius: '6px',
+              border: '1px solid var(--border-hairline)',
+              backgroundColor: 'var(--bg-canvas)',
+              color: 'var(--ink-primary)',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            打开设置导出
+          </button>
+        </div>
+      )}
       <TopMasthead
         activeView={activeView}
         onChangeView={(v) => {
@@ -1062,7 +1170,8 @@ export default function App() {
                 onTargetCore={handleTargetCoreInCinema}
               >
                 {/* Gentle Beginner Ramp Tip when entering Cinema with 0 foundation */}
-                {!dismissedCinemaTip &&
+                {!autoWatch &&
+                  !dismissedCinemaTip &&
                   !isPlaying &&
                   !quizMaskActive &&
                   progress.totalBarsWatched < 12 &&
@@ -1168,6 +1277,7 @@ export default function App() {
 
                 <PlaybackDock
                   isPlaying={isPlaying}
+                  autoWatch={autoWatch}
                   speed={progress.preferences.speed}
                   smartDirector={progress.preferences.smartDirector}
                   quizEnabled={progress.preferences.quizEnabled}
@@ -1179,6 +1289,7 @@ export default function App() {
                   hasNewsMilestones={bundleNewsMilestones.length > 0}
                   focusChart={progress.preferences.focusChart}
                   onTogglePlay={handleTogglePlay}
+                  onToggleAutoWatch={handleToggleAutoWatch}
                   onStepPrev={() => handleStep(-1)}
                   onStepNext={() => handleStep(1)}
                   onCycleSpeed={() => updatePrefs({ speed: nextSpeed(progress.preferences.speed) })}
@@ -1221,6 +1332,8 @@ export default function App() {
                 progress={progress}
                 htfContext={htfContext}
                 sessionContext={sessionContext}
+                autoWatch={autoWatch}
+                onToggleAutoWatch={handleToggleAutoWatch}
                 blindMode={progress.preferences.blindMode}
                 quizMaskActive={quizMaskActive || progress.preferences.blindMode}
                 mobileQuizSlot={progress.preferences.focusChart ? null : quizNode}
@@ -1239,6 +1352,17 @@ export default function App() {
         </main>
       )}
 
+      <Suspense
+        fallback={
+          <div
+            className="type-meta"
+            role="status"
+            style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-muted)' }}
+          >
+            正在载入模块…
+          </div>
+        }
+      >
       {/* VIEW 2: GROWTH WORKSHOP — SIX-REALM PATH, CANDLE ANATOMY SANDBOX, EQUATION & CYCLE LABS */}
       {activeView === 'LABS' && (
         <DojoHubView
@@ -1260,8 +1384,12 @@ export default function App() {
             setActiveView('CINEMA');
           }}
           onEnterCinemaObserve={() => {
-            updatePrefs({ quizEnabled: false });
+            setActiveQuiz(null);
+            setQuizAnswered(false);
+            setSketchTool('none');
+            setAutoWatch(true);
             setActiveView('CINEMA');
+            setIsPlaying(true);
           }}
           onOpenDojoMode={(m, realm, sub) => {
             setTargetDojoMode(m);
@@ -1340,6 +1468,7 @@ export default function App() {
           onTargetCoreInCinema={handleTargetCoreInCinema}
         />
       )}
+      </Suspense>
 
       {/* Six-Realm Mastery & 39-Core Radar Slide-Over Drawer */}
       <MasteryDrawer
@@ -1366,7 +1495,7 @@ export default function App() {
       <ProfileModal
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
-        progress={progress}
+        progress={storedProgress}
         onUpdatePrefs={updatePrefs}
         onSelectTheme={(t) => setProgress((p) => ({ ...p, theme: t }))}
         onOpenCommandPalette={() => setPaletteOpen(true)}

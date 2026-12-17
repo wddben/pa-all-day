@@ -16,12 +16,12 @@ import type {
   PlaybackSpeed,
 } from '../types/schema';
 
-type ExitFields = 'exitIdx' | 'exitPx' | 'exitBasis' | 'outcome' | 'rMult' | 'reviewNote' | 'targetReacted';
+type ExitFields = 'exitIdx' | 'exitPx' | 'exitBasis' | 'outcome' | 'rMult' | 'reviewNote' | 'targetReacted' | 'ambiguous';
 type OpenTrade = Omit<MasterTrade, ExitFields> & { [K in ExitFields]?: never };
 export type FrameTrade = MasterTrade | OpenTrade;
 
 function openTradeAt(tr: MasterTrade, cutoff: number): OpenTrade {
-  const { exitIdx, exitPx, exitBasis, outcome, rMult, reviewNote, targetReacted, ...visible } = tr;
+  const { exitIdx, exitPx, exitBasis, outcome, rMult, reviewNote, targetReacted, ambiguous, ...visible } = tr;
   for (const key of ['trailEvent', 'midHoldEvent', 'addOnEvent', 'scaleOutEvent'] as const) {
     if ((visible[key]?.idx ?? 0) > cutoff) delete visible[key];
   }

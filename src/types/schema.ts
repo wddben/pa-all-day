@@ -334,6 +334,8 @@ export interface MasterTrade {
     mmKind?: 'GAP_MM' | 'BOX_MM' | 'SPIKE_MM' | 'LEG1_LEG2' | 'DTDB_MM';
   };
   targetReacted?: boolean;
+  /** True when intrabar OHLC ordering between entry, stop, and target is unresolved (settled conservatively). */
+  ambiguous?: boolean;
   scaleOutEvent?: {
     idx: number;
     price: number;
@@ -380,8 +382,35 @@ export interface OrderPlan {
   reasons?: string[];
 }
 
+export interface BarPlanOption {
+  label: string;
+  side: 1 | -1;
+  style: 'STOP' | 'LIMIT' | 'DIRECT_CLOSE';
+  horizon: 'SCALP' | 'SWING';
+  entry: number;
+  stop: number;
+  target: number;
+  rr: number;
+  status: 'SELECTED' | 'ALT';
+}
+
+export interface BarPlanRejection {
+  label: string;
+  side: 1 | -1;
+  reason: string;
+  detail: string;
+}
+
+export interface BarPlanSummary {
+  blocked: boolean;
+  items: BarPlanOption[];
+  rejected: BarPlanRejection[];
+}
+
 export interface PAMasterLedger {
   plans?: (OrderPlan & { resolvedIdx?: number; filled?: boolean })[];
+  /** Concise causal per-bar alternative setups and structural rejections for cinema observation. */
+  barPlans?: Record<string, BarPlanSummary>;
   version: 1;
   stats: {
     totalTrades: number;

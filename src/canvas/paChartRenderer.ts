@@ -1531,7 +1531,7 @@ export function renderPACandlestickFrame(
           // Live R floating pill FIRST — anchored close to entry line yEn (NEVER drifts 150px off-price on mobile!)
           const liveR = posNow.liveR;
           const livePrefix = scaledOut
-            ? '余仓'
+            ? '合计'
             : addedOn
             ? '加仓'
             : isLong
@@ -1592,7 +1592,7 @@ export function renderPACandlestickFrame(
             ctx.stroke();
             ctx.setLineDash([]);
             const stText = `${
-              addedOn ? '统一止损' : scaledOut ? '保本止损' : trailed ? '移动止损' : '结构止损'
+              addedOn ? '统一止损' : scaledOut ? '余仓保护' : trailed ? '移动止损' : '结构止损'
             } ${formatPrice(liveStop, meta.digits)}`;
             const stW = Math.ceil(ctx.measureText(stText).width) + 10;
             const clampStX = (cx: number) => Math.min(plotLeft + plotWidth - stW - 6, Math.max(plotLeft + 4, cx));

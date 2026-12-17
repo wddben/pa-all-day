@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Compass,
   Dices,
+  Eye,
   EyeOff,
   Layers,
   Lock,
@@ -22,6 +23,7 @@ const SPEEDS: PlaybackSpeed[] = [0.25, 0.5, 1, 2, 4];
 
 interface PlaybackDockProps {
   isPlaying: boolean;
+  autoWatch: boolean;
   speed: PlaybackSpeed;
   smartDirector: boolean;
   quizEnabled: boolean;
@@ -33,6 +35,7 @@ interface PlaybackDockProps {
   hasNewsMilestones: boolean;
   focusChart: boolean;
   onTogglePlay: () => void;
+  onToggleAutoWatch: () => void;
   onStepPrev: () => void;
   onStepNext: () => void;
   onCycleSpeed: () => void;
@@ -54,6 +57,7 @@ export function nextSpeed(cur: PlaybackSpeed): PlaybackSpeed {
 
 export function PlaybackDock({
   isPlaying,
+  autoWatch,
   speed,
   smartDirector,
   quizEnabled,
@@ -65,6 +69,7 @@ export function PlaybackDock({
   hasNewsMilestones,
   focusChart,
   onTogglePlay,
+  onToggleAutoWatch,
   onStepPrev,
   onStepNext,
   onCycleSpeed,
@@ -169,19 +174,43 @@ export function PlaybackDock({
 
         <button
           type="button"
-          onClick={onToggleQuiz}
-          aria-pressed={quizEnabled}
-          title="在模拟计划或观望节点暂停，先做自己的判断，再对照规则。不计对错。"
+          onClick={onToggleAutoWatch}
+          aria-pressed={autoWatch}
+          title={
+            autoWatch
+              ? '正在自动观摩（不弹问答、不遮盲测）。点击暂停并恢复原偏好 (A)'
+              : '一键进入纯观摩模式：自动连续播放、不弹暂停问答，退出后原样恢复偏好 (A)'
+          }
           className="dock-btn dock-btn-text ui-interactive type-meta"
           style={{
-            backgroundColor: quizEnabled ? 'var(--bull-soft)' : 'transparent',
-            color: quizEnabled ? 'var(--bull)' : 'var(--ink-muted)',
-            fontWeight: quizEnabled ? 650 : 500,
+            backgroundColor: autoWatch ? 'var(--accent-soft)' : 'transparent',
+            color: autoWatch ? 'var(--accent)' : 'var(--ink-primary)',
+            fontWeight: autoWatch ? 700 : 600,
+            border: autoWatch ? '1px solid var(--accent)' : '1px solid transparent',
           }}
         >
-          <Compass size={14} />
-          <span>先判断</span>
+          <Eye size={14} />
+          <span className="hidden sm:inline">{autoWatch ? '退出观摩' : '自动观摩'}</span>
+          <span className="sm:hidden">{autoWatch ? '退出' : '观摩'}</span>
         </button>
+
+        {!autoWatch && (
+          <button
+            type="button"
+            onClick={onToggleQuiz}
+            aria-pressed={quizEnabled}
+            title="在模拟计划或观望节点暂停，先做自己的判断，再对照规则。不计对错。"
+            className="dock-btn dock-btn-text ui-interactive type-meta hidden md:inline-flex"
+            style={{
+              backgroundColor: quizEnabled ? 'var(--bull-soft)' : 'transparent',
+              color: quizEnabled ? 'var(--bull)' : 'var(--ink-muted)',
+              fontWeight: quizEnabled ? 650 : 500,
+            }}
+          >
+            <Compass size={14} />
+            <span>先判断</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -253,6 +282,16 @@ export function PlaybackDock({
               zIndex: 40,
             }}
           >
+            <MenuRow
+              icon={<Compass size={14} />}
+              label="关键节点先判断"
+              active={!autoWatch && quizEnabled}
+              badge={!autoWatch && quizEnabled ? '开' : '关'}
+              onClick={() => {
+                onToggleQuiz();
+                setMoreOpen(false);
+              }}
+            />
             <MenuRow
               icon={<Dices size={14} />}
               label="随机时空盲盒"

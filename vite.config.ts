@@ -19,9 +19,9 @@ export default defineConfig({
         runtimeCaching: [
           {
             urlPattern: /\/data\/.*\.json(\?.*)?$/i,
-            handler: 'StaleWhileRevalidate',
+            handler: 'NetworkFirst',
             options: {
-              cacheName: 'pa-all-day-data-v3',
+              cacheName: 'pa-all-day-data-v4',
               expiration: {
                 maxEntries: 120,
                 maxAgeSeconds: 60 * 60 * 24 * 30,

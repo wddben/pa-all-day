@@ -47,9 +47,9 @@ export function availableAnchors(
   if (used.size > 0) {
     for (let u = 0; u < bars.t.length; u++) {
       if (!used.has(bars.t[u])) continue;
-      // Exclude windows whose 5-bar future [i+1..i+HORIZON] overlaps any bar shown during reading u ([u-HISTORY+1..u+HORIZON]).
+      // Exclude complete 40 + 5 bar windows from overlapping in either direction.
       const lo = Math.max(0, u - HISTORY + 1 - HORIZON);
-      const hi = Math.min(bars.t.length - 1, u + HORIZON - 1);
+      const hi = Math.min(bars.t.length - 1, u + HISTORY - 1 + HORIZON);
       if (lo <= hi) {
         blocked[lo] += 1;
         blocked[hi + 1] -= 1;
@@ -115,4 +115,39 @@ export function earlierOutcomes(data: PAMarketBundle, anchor: number, event: PAE
     n++;
   }
   return { event, n, counts };
+}
+
+/**
+ * Checks whether the candidate 40 + 5 bar window overlaps any previously completed
+ * reading on the same underlying instrument (including across different timeframes).
+ */
+export function hasPriorWindow(
+  data: Pick<PAMarketBundle, 'meta' | 'bars'>,
+  i: number,
+  history: Reading[],
+): boolean {
+  if (history.length === 0) return false;
+  const { meta, bars } = data;
+  const firstIdx = Math.max(0, i - HISTORY + 1);
+  const lastIdx = Math.min(bars.t.length - 1, i + HORIZON);
+  const firstTs = bars.t[firstIdx];
+  const lastTs = bars.t[lastIdx] + meta.tfMinutes * 60;
+  const underlying = (id: string) => id.split('_')[0];
+  const curUnderlying = underlying(meta.id);
+  const tfMinutesMap: Record<string, number> = { '5m': 5, '15m': 15, '1h': 60, '4h': 240, '1d': 1440 };
+
+  for (const prev of history) {
+    if (underlying(prev.market) !== curUnderlying) continue;
+    if (prev.market === meta.id) {
+      const prevIdx = bars.t.indexOf(prev.timestamp);
+      if (prevIdx >= 0 && Math.abs(i - prevIdx) < HISTORY + HORIZON) return true;
+      continue;
+    }
+    const prevMinutes = tfMinutesMap[prev.market.split('_')[1]];
+    if (!prevMinutes) continue;
+    const prevStart = prev.timestamp - (HISTORY - 1) * prevMinutes * 60;
+    const prevEnd = prev.timestamp + (HORIZON + 1) * prevMinutes * 60;
+    if (prevStart < lastTs && prevEnd > firstTs) return true;
+  }
+  return false;
 }

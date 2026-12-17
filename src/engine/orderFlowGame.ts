@@ -12,7 +12,7 @@ import type {
   PAMarketBundle,
   V4ChartMark,
 } from '../types/schema';
-import { availableAnchors, HISTORY, readPath } from './forwardPractice';
+import { availableAnchors, hasPriorWindow, HISTORY, readPath } from './forwardPractice';
 import {
   CUT,
   eligible,
@@ -297,7 +297,9 @@ export function pickSingleGameAnchor(
   mix: SampleMix = 'MIXED',
   rng: () => number = Math.random,
 ): { anchor: number | null; isConflict: boolean; conflictCount: number; totalCount: number } {
-  const anchors = availableAnchors(data, history);
+  const baseAnchors = availableAnchors(data, history);
+  const crossFresh = baseAnchors.filter((i) => !hasPriorWindow(data, i, history));
+  const anchors = crossFresh.length > 0 ? crossFresh : baseAnchors;
   if (anchors.length === 0) {
     return { anchor: null, isConflict: false, conflictCount: 0, totalCount: 0 };
   }
@@ -942,7 +944,7 @@ function buildConfluenceFactors(params: {
 
   const regime = extra?.regime;
   if (expDir !== 0 && regime !== undefined) {
-    const tightAgainst = (expDir === 1 && regime <= -2) || (expDir === -1 && regime >= 2);
+    const tightAgainst = Math.abs(regime) <= 3 && expDir * regime <= -2;
     if (tightAgainst) {
       counterFactors.push({
         category: 'MA_TRENDLINE',
@@ -999,40 +1001,66 @@ function finalizeConfluenceSynthesis(params: {
       ? (trappedZone.trappedSide === 1 ? -1 : 1)
       : 0;
 
+  // Merge related factor families and overlapping price levels (< 0.25 ATR)
+  // so the same support/resistance region is never double-counted as artificial confluence.
+  const deduplicateFactors = (items: ConfluenceFactor[]): ConfluenceFactor[] => {
+    const kept: ConfluenceFactor[] = [];
+    const familyOf = (f: ConfluenceFactor): string =>
+      f.category === 'MULTI_PUSH' || f.category === 'SECONDARY_TEST'
+        ? 'STRUCTURE'
+        : f.category === 'SWING_WALL' || f.category === 'FVG_GAP'
+        ? 'BOUNDARY'
+        : f.category;
+    for (const f of items) {
+      const duplicate = kept.some(
+        (existing) =>
+          existing.side === f.side &&
+          (familyOf(existing) === familyOf(f) ||
+            (f.price !== undefined &&
+              existing.price !== undefined &&
+              Math.abs(f.price - existing.price) < 0.25 * atrSafe)),
+      );
+      if (!duplicate) kept.push(f);
+    }
+    return kept;
+  };
+
   let chosen: ConfluenceFactor[];
   let confluenceCount: number;
   if (defendingSide !== 0) {
-    chosen = allFactors.filter((f) => f.side === defendingSide).slice(0, 6);
+    const alignedUnique = deduplicateFactors(allFactors.filter((f) => f.side === defendingSide));
+    chosen = alignedUnique.slice(0, 6);
     if (chosen.length === 0) {
-      chosen = allFactors.slice(0, 2);
+      chosen = deduplicateFactors(allFactors).slice(0, 2);
     }
-    confluenceCount = allFactors.filter((f) => f.side === defendingSide).length;
+    confluenceCount = alignedUnique.length;
+    const opposingUnique = deduplicateFactors([
+      ...counterFactors,
+      ...allFactors.filter((f) => f.side === -defendingSide),
+    ]);
+    counterFactors.splice(0, counterFactors.length, ...opposingUnique.slice(0, 4));
   } else {
-    chosen = allFactors.slice(0, 3);
+    chosen = deduplicateFactors(allFactors).slice(0, 3);
     confluenceCount = 0;
   }
 
   let confluenceHeadline: string;
   if (defendingSide === 1) {
     confluenceHeadline =
-      confluenceCount >= 4
-        ? `${confluenceCount} 重买方共振 · 空头在这里极难砸穿`
-        : confluenceCount === 3
-        ? '3 重买方共振 · 下方买盘与回补力集中'
+      confluenceCount >= 3
+        ? `${confluenceCount} 类买方线索叠合 · 观察下方承接与跟进`
         : confluenceCount === 2
-        ? '2 重买方呼应 · 存在支撑仍须看跟进'
-        : '仅 1 重孤立支撑 · 缺乏多因素叠加，谨慎摸底';
+        ? '2 类买方线索呼应 · 存在支撑仍须看跟进'
+        : '仅 1 类孤立线索 · 缺乏多维度叠合，谨防下破';
   } else if (defendingSide === -1) {
     confluenceHeadline =
-      confluenceCount >= 4
-        ? `${confluenceCount} 重卖方共振 · 多头很难直接冲过去`
-        : confluenceCount === 3
-        ? '3 重卖方共振 · 上方抛压与解套阻击集中'
+      confluenceCount >= 3
+        ? `${confluenceCount} 类卖方线索叠合 · 观察上方遇阻与跟进`
         : confluenceCount === 2
-        ? '2 重卖方呼应 · 上方遇阻仍须防再试'
-        : '仅 1 重孤立阻力 · 缺乏多因素叠加，谨慎摸顶';
+        ? '2 类卖方线索呼应 · 上方遇阻仍须防再试'
+        : '仅 1 类孤立线索 · 缺乏多维度叠合，谨防上破';
   } else {
-    confluenceHeadline = '多空因素分散 / 铁丝网均衡 · 暂无压倒性单边合力';
+    confluenceHeadline = '多空线索分散 / 铁丝网均衡 · 等待脱离区间后再定';
   }
 
   // Extract up to 2 deduplicated visual reference lines on the canvas
@@ -1068,7 +1096,7 @@ function finalizeConfluenceSynthesis(params: {
 
   const brooksNote =
     confluenceCount >= 2 && defendingSide !== 0
-      ? `这里之所以「${defendingSide === 1 ? '跌不动' : '涨不动'}」，正是 ${factorNames} 共 ${confluenceCount} 重结构在同一区域叠合：${fallbackBrooks}`
+      ? `此处共有 ${factorNames} 等 ${confluenceCount} 类同向结构线索叠合（注：仅基于 OHLC 价格推演假设，实际挂单与持仓不可见）：${fallbackBrooks}`
       : fallbackBrooks;
 
   const liquidityNote =
@@ -1552,6 +1580,8 @@ export function analyzeRevealReactions(
   let invalidated = false;
   let breakevenTested = false;
   let fuelTriggered = false;
+  let testAt = -1;
+  let moveAt = -1;
   let trapFailed = false;
 
   const zone = anatomy.trappedZone;
@@ -1581,12 +1611,13 @@ export function analyzeRevealReactions(
       const closedOutsideAway = zone.trappedSide === 1 ? c < zone.pBot : c > zone.pTop;
       if (touchedZone && closedOutsideAway) {
         breakevenTested = true;
+        testAt = k;
         reactions.push({
           bar1Based: bar1,
           kind: 'BREAKEVEN_TEST',
-          label: '回抽解套受阻',
+          label: '回测后收回',
           tone: 'accent',
-          detail: `#${bar1} 回探被套成本带后立刻遇压收回——浮亏盘抢着保本出局。`,
+          detail: `#${bar1} 回探假设成本带后收回，原受压区域继续构成阻挡。`,
         });
       }
     }
@@ -1598,30 +1629,31 @@ export function analyzeRevealReactions(
         reactions.push({
           bar1Based: bar1,
           kind: 'TRAP_FAILED',
-          label: '被套方反杀成功',
+          label: '反向收穿',
           tone: 'bear',
-          detail: `#${bar1} 收穿被套成本带外沿，原来认为被套的一方实际抢回控盘。`,
+          detail: `#${bar1} 收穿假设成本带外沿，原受压假设失效。`,
         });
       }
     }
 
-    if (!fuelTriggered) {
+    if (!fuelTriggered && (stance !== 'PASS' || zone)) {
       const favDist = ((c - entry) * dir) / atrSafe;
       if (favDist >= 0.75) {
         fuelTriggered = true;
+        moveAt = k;
         reactions.push({
           bar1Based: bar1,
           kind: 'STOP_FUEL',
-          label: '止损燃料加速',
+          label: '顺向位移',
           tone: dir === 1 ? 'bull' : 'bear',
-          detail: `#${bar1} 顺势拉出 ${favDist.toFixed(2)} ATR 位移，对手砍仓盘助推脱离。`,
+          detail: `#${bar1} 沿观察方向拉出 ${favDist.toFixed(2)} ATR 位移。`,
         });
       }
     }
   }
 
   const lastClose = revealedEnd > cutLen ? fullBars[revealedEnd - 1][3] : entry;
-  const netAtr = ((lastClose - entry) * (stance === 'SHORT' ? -1 : 1)) / atrSafe;
+  const netAtr = ((lastClose - entry) * dir) / atrSafe;
   const favP = dir === 1 ? (maxHi - entry) / atrSafe : (entry - minLo) / atrSafe;
   const advP = dir === 1 ? (entry - minLo) / atrSafe : (maxHi - entry) / atrSafe;
 
@@ -1629,17 +1661,22 @@ export function analyzeRevealReactions(
   if (step === 0) {
     summary = '尚未放出后续 K 线。';
   } else if (invalidated) {
-    summary = '价格随后触发了你的反证位：被套方没有认输，或行情空间被对手夺回。';
-  } else if (fuelTriggered && breakevenTested) {
-    summary = '先回抽成本带引发解套出逃，随后在止损燃料推动下顺势拉出清晰位移。';
-  } else if (fuelTriggered) {
-    summary = '对手来不及回抽解套，价格直接顺着失衡方向快速推进。';
-  } else if (breakevenTested) {
-    summary = '曾回抽测试被套成本带并收到预期反应，但尚未走出大段单边延续。';
+    summary = '价格随后触发了你的反证位：需区分方向判断、入场位置与止损宽度。';
   } else if (trapFailed) {
-    summary = '看似被套的一方直接收穿成本带解围，“假动作”未能阻止原方向重启。';
+    summary = '价格曾反向收穿假设成本带外沿，原受压假设失效。';
+  } else if (fuelTriggered && breakevenTested) {
+    summary =
+      moveAt < testAt
+        ? '先沿观察方向走出位移，随后再回测假设成本带并收回。'
+        : moveAt === testAt
+        ? '回测与顺向位移发生在同一根 K 线上，棒内先后顺序未知。'
+        : '先回测假设成本带并收回，随后沿观察方向走出清晰位移。';
+  } else if (fuelTriggered) {
+    summary = '收盘沿观察方向推进至少 0.75 ATR，尚未出现先回测再收回的动作。';
+  } else if (breakevenTested) {
+    summary = '价格曾回测假设成本带并收回，但尚未走出大段单边延续。';
   } else {
-    summary = '后续数根仍在原位震荡消化，双方止损池尚未被彻底引爆。';
+    summary = '后续数根仍在原位震荡消化，暂未出现设定的回测或大幅位移条件。';
   }
 
   return {

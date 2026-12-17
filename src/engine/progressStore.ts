@@ -215,11 +215,12 @@ export function loadProgress(): UserProgressState {
   }
 }
 
-export function saveProgress(state: UserProgressState): void {
+export function saveProgress(state: UserProgressState): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
   } catch {
-    // Ignore storage quota / Safari private mode errors
+    return false;
   }
 }
 

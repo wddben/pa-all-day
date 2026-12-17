@@ -12,6 +12,8 @@ import os
 import socket
 import socketserver
 import sys
+import urllib.request
+import webbrowser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST_DIR = os.path.join(ROOT, "dist")
@@ -37,20 +39,37 @@ def get_lan_ip() -> str:
 
 
 def main() -> None:
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 4188
+    port = next((int(arg) for arg in sys.argv[1:] if arg.isdigit()), 4188)
     if not os.path.isdir(DIST_DIR):
         print("dist/ not found. Please run `npm run build` first.")
         sys.exit(1)
 
+    open_browser = "--open" in sys.argv
+    local_only = "--local" in sys.argv
+    local_url = f"http://127.0.0.1:{port}/"
+    if open_browser:
+        try:
+            with urllib.request.urlopen(local_url, timeout=1) as response:
+                if b"<title>PA All Day" in response.read(4096):
+                    print(f"PA All Day 已在 {local_url} 运行，正在直接打开页面…")
+                    webbrowser.open(local_url)
+                    return
+        except OSError:
+            pass
+
     socketserver.TCPServer.allow_reuse_address = os.name != "nt"
-    with socketserver.ThreadingTCPServer(("0.0.0.0", port), PACinemaHandler) as httpd:
-        lan_ip = get_lan_ip()
+    host = "127.0.0.1" if local_only else "0.0.0.0"
+    with socketserver.ThreadingTCPServer((host, port), PACinemaHandler) as httpd:
+        lan_ip = get_lan_ip() if host == "0.0.0.0" else None
         print("=" * 64)
         print("  PA All Day · 价格行为肌肉记忆影院 已启动")
-        print(f"  本机桌面打开 : http://127.0.0.1:{port}/")
-        print(f"  iPad/iPhone  : http://{lan_ip}:{port}/  (同一 Wi-Fi 下打开)")
+        print(f"  本机桌面打开 : {local_url}")
+        if lan_ip:
+            print(f"  iPad/iPhone  : http://{lan_ip}:{port}/  (同一 Wi-Fi 下打开)")
         print("  关闭本窗口即可安全停止服务")
         print("=" * 64)
+        if open_browser:
+            webbrowser.open(local_url)
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
